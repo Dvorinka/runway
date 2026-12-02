@@ -30,11 +30,8 @@ pub fn mint_session(secret: &str, user_id: i64, max_age: u64) -> anyhow::Result<
         iat: now,
         exp: now + max_age,
     };
-    Ok(jsonwebtoken::encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )?)
+    let key = EncodingKey::from_secret(secret.as_bytes())?;
+    Ok(jsonwebtoken::encode(&Header::default(), &claims, &key)?)
 }
 
 /// Pre-2FA token — issued after a valid password when `totp_enabled`;
@@ -49,35 +46,26 @@ pub fn mint_pending(secret: &str, user_id: i64) -> anyhow::Result<String> {
         iat: now,
         exp: now + 300,
     };
-    Ok(jsonwebtoken::encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )?)
+    let key = EncodingKey::from_secret(secret.as_bytes())?;
+    Ok(jsonwebtoken::encode(&Header::default(), &claims, &key)?)
 }
 
 pub fn decode_pending(secret: &str, token: &str) -> Option<i64> {
     let mut validation = Validation::default();
     validation.set_audience(&["runway:pre2fa"]);
-    jsonwebtoken::decode::<SessionClaims>(
-        token,
-        &DecodingKey::from_secret(secret.as_bytes()),
-        &validation,
-    )
-    .ok()
-    .map(|d| d.claims.sub)
+    let key = DecodingKey::from_secret(secret.as_bytes()).ok()?;
+    jsonwebtoken::decode::<SessionClaims>(token, &key, &validation)
+        .ok()
+        .map(|d| d.claims.sub)
 }
 
 fn decode_session(secret: &str, token: &str) -> Option<SessionClaims> {
     let mut validation = Validation::default();
     validation.set_audience(&["runway:auth"]);
-    jsonwebtoken::decode::<SessionClaims>(
-        token,
-        &DecodingKey::from_secret(secret.as_bytes()),
-        &validation,
-    )
-    .ok()
-    .map(|d| d.claims)
+    let key = DecodingKey::from_secret(secret.as_bytes()).ok()?;
+    jsonwebtoken::decode::<SessionClaims>(token, &key, &validation)
+        .ok()
+        .map(|d| d.claims)
 }
 
 /// User id from a session JWT, if valid and unexpired.
