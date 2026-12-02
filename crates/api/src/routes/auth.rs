@@ -444,28 +444,27 @@ pub(crate) async fn unique_username(state: &AppState, login: &str) -> ApiResult<
 
 // ---- TOTP two-factor ------------------------------------------------
 
-fn totp_for(secret_b32: &str, email: &str) -> ApiResult<totp_rs::TOTP> {
-    use totp_rs::{Algorithm, Secret};
-    let secret = Secret::Encoded(secret_b32.to_string());
-    totp_rs::TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        secret
-            .to_bytes()
-            .map_err(|_| ApiError::bad_request("invalid totp secret"))?,
-        Some("Runway".into()),
-        email.to_string(),
-    )
-    .map_err(ApiError::internal)
+fn totp_for(secret_b32: &str, email: &str) -> ApiResult<totp_rs::Totp> {
+    use totp_rs::{Algorithm, Builder, Secret};
+    let secret = Secret::try_from_base32(secret_b32)
+        .map_err(|_| ApiError::bad_request("invalid totp secret"))?;
+    Builder::new()
+        .with_algorithm(Algorithm::SHA1)
+        .with_digits(6)
+        .with_skew(1)
+        .with_step_duration(30)
+        .with_secret(secret)
+        .with_issuer(Some("Runway"))
+        .with_account_name(email.to_string())
+        .build()
+        .map_err(ApiError::internal)
 }
 
 fn check_totp(user: &User, code: &str, secret_b32: &str) -> bool {
     let code: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
     code.len() == 6
         && totp_for(secret_b32, &user.email)
-            .map(|t| t.check_current(&code).unwrap_or(false))
+            .map(|t| t.check_current(&code).is_some())
             .unwrap_or(false)
 }
 
@@ -483,7 +482,7 @@ pub async fn totp_enroll(user: AuthUser, State(state): State<AppState>) -> ApiRe
     if user.user.totp_enabled {
         return Err(ApiError::bad_request("two-factor already enabled"));
     }
-    let secret = Secret::generate_secret().to_encoded().to_string();
+    let secret = Secret::generate().to_base32();
     let enc = state.crypto.encrypt(&secret).map_err(ApiError::internal)?;
     sqlx::query("UPDATE \"user\" SET totp_secret_enc = $1, updated_at = now() WHERE id = $2")
         .bind(&enc)
@@ -493,7 +492,7 @@ pub async fn totp_enroll(user: AuthUser, State(state): State<AppState>) -> ApiRe
     let totp = totp_for(&secret, &user.user.email)?;
     Ok(axum::Json(json!({
         "secret": secret,
-        "otpauth_url": totp.get_url(),
+        "otpauth_url": totp.to_url().map_err(ApiError::internal)?,
     }))
     .into_response())
 }
