@@ -75,7 +75,10 @@ services:
       - traefik.enable=true
 
   runway:
-    build: ..
+    build:
+      context: ..
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
     restart: unless-stopped
     depends_on:
       pgsql:
