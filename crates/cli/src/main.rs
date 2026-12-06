@@ -278,6 +278,17 @@ enum Command {
     },
 }
 
+/// Install error reporting when SENTRY_DSN is set; inert otherwise.
+fn init_sentry() -> Option<sentry::ClientInitGuard> {
+    let dsn = std::env::var("SENTRY_DSN").ok()?;
+    // ClientOptions is #[non_exhaustive], so it is built by mutation.
+    let mut options = sentry::ClientOptions::default();
+    options.release = Some(env!("CARGO_PKG_VERSION").into());
+    options.environment = std::env::var("SENTRY_ENVIRONMENT").ok().map(Into::into);
+    options.send_default_pii = false;
+    Some(sentry::init((dsn, options)))
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // tracing-log is enabled by default in tracing-subscriber: sqlx's
@@ -300,6 +311,10 @@ async fn main() -> anyhow::Result<()> {
                 tracing::info!("migrations applied");
                 return Ok(());
             }
+
+            // Error reporting to the self-hosted Rustrak instance. Dropping the
+            // guard flushes on shutdown; SENTRY_DSN unset leaves it inert.
+            let _sentry = init_sentry();
 
             let crypto = runway_core::crypto::Crypto::new(&settings.encryption_key)?;
             let bus = runway_core::events::EventBus::new();

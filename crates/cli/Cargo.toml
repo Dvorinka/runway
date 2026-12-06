@@ -20,6 +20,7 @@ hex.workspace = true
 reqwest.workspace = true
 rpassword = "7.5.4"
 runway-api = { path = "../api" }
+sentry.workspace = true
 runway-core = { path = "../core" }
 runway-worker = { path = "../worker" }
 serde.workspace = true

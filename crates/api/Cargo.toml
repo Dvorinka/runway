@@ -24,6 +24,7 @@ runway-core = { path = "../core" }
 runway-worker = { path = "../worker" }
 serde.workspace = true
 serde_json.workspace = true
+sentry.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 time.workspace = true

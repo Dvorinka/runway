@@ -132,6 +132,8 @@ jobs:
           platforms: linux/${{ matrix.platform }}
           push: true
           tags: ${{ env.IMAGE }}:build-${{ matrix.platform }}
+          build-args: |
+            VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
 

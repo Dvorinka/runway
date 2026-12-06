@@ -4,8 +4,10 @@
 
 FROM node:22-bookworm-slim AS dashboard
 WORKDIR /src/dashboard
+ARG VITE_SENTRY_DSN=
+ENV VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
 RUN corepack enable
-COPY dashboard/package.json dashboard/pnpm-lock.yaml ./
+COPY dashboard/package.json dashboard/pnpm-lock.yaml dashboard/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY dashboard/ ./
 RUN pnpm build

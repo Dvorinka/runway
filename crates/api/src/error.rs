@@ -10,6 +10,8 @@ pub struct ApiError(pub StatusCode, pub String, pub &'static str);
 impl ApiError {
     pub fn internal(e: impl std::fmt::Display) -> Self {
         tracing::error!(error = %e, "internal error");
+        // Reported to Rustrak; a no-op when SENTRY_DSN is unset.
+        sentry::capture_message(&format!("{e}"), sentry::Level::Error);
         Self(
             StatusCode::INTERNAL_SERVER_ERROR,
             "internal server error".into(),

@@ -75,7 +75,10 @@ services:
       - traefik.enable=true
 
   runway:
-    build: ..
+    build:
+      context: ..
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
     restart: unless-stopped
     depends_on:
       pgsql:
@@ -116,6 +119,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_TLS: ${SMTP_TLS:-true}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
     volumes:
       - ${HOST_DATA_DIR:?set HOST_DATA_DIR to an absolute host path}:/home/runway/data
     labels:
