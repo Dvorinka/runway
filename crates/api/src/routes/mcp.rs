@@ -456,6 +456,21 @@ fn touch_mcp_session(
     }
 }
 
+fn require_mcp_session(
+    sessions: &Mutex<HashMap<String, (i64, Instant)>>,
+    headers: &HeaderMap,
+    user_id: i64,
+    now: Instant,
+) -> ApiResult<()> {
+    let sid = headers
+        .get(&HEADER_SESSION_ID)
+        .ok_or_else(|| ApiError::bad_request("missing Mcp-Session-Id header"))?
+        .to_str()
+        .map_err(|_| ApiError::bad_request("invalid Mcp-Session-Id header"))?
+        .trim();
+    touch_mcp_session(sessions, sid, user_id, now)
+}
+
 fn delete_mcp_session(
     sessions: &Mutex<HashMap<String, (i64, Instant)>>,
     sid: &str,
@@ -488,16 +503,18 @@ fn rpc_err(id: &Value, code: i64, message: &str) -> Response {
     .into_response()
 }
 
-fn classify_rpc_message(method: &str, id: &Value) -> Result<bool, Response> {
+fn classify_rpc_message(method: &str, id: &Value) -> Result<bool, Box<Response>> {
     if method.starts_with("notifications/") {
         return Ok(true);
     }
     if id.is_null() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            rpc_err(&Value::Null, -32600, "Invalid Request: missing request id"),
-        )
-            .into_response());
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                rpc_err(&Value::Null, -32600, "Invalid Request: missing request id"),
+            )
+                .into_response(),
+        ));
     }
     Ok(false)
 }
@@ -514,18 +531,12 @@ pub async fn rpc(
     let id = &req["id"];
     if method != "initialize" {
         validate_protocol_header(&headers)?;
-        if let Some(raw_sid) = headers.get(&HEADER_SESSION_ID) {
-            let sid = raw_sid
-                .to_str()
-                .map_err(|_| ApiError::bad_request("invalid Mcp-Session-Id header"))?
-                .trim();
-            touch_mcp_session(&state.mcp_sessions, sid, user.user.id, Instant::now())?;
-        }
+        require_mcp_session(&state.mcp_sessions, &headers, user.user.id, Instant::now())?;
     }
     match classify_rpc_message(method, id) {
         Ok(true) => return Ok(StatusCode::ACCEPTED.into_response()),
         Ok(false) => {}
-        Err(resp) => return Ok(resp),
+        Err(resp) => return Ok(*resp),
     }
 
     match method {
@@ -1350,14 +1361,26 @@ mod tests {
         let mut hdrs = HeaderMap::new();
         assert!(validate_protocol_header(&hdrs).is_ok());
 
-        hdrs.insert("mcp-protocol-version", HeaderValue::from_static("2025-06-18"));
+        hdrs.insert(
+            "mcp-protocol-version",
+            HeaderValue::from_static("2025-06-18"),
+        );
         assert!(validate_protocol_header(&hdrs).is_ok());
 
-        hdrs.insert("mcp-protocol-version", HeaderValue::from_static("2024-11-05"));
+        hdrs.insert(
+            "mcp-protocol-version",
+            HeaderValue::from_static("2024-11-05"),
+        );
         assert!(validate_protocol_header(&hdrs).is_ok());
 
-        hdrs.insert("mcp-protocol-version", HeaderValue::from_static("9999-00-00"));
-        assert_eq!(validate_protocol_header(&hdrs).unwrap_err().0, StatusCode::BAD_REQUEST);
+        hdrs.insert(
+            "mcp-protocol-version",
+            HeaderValue::from_static("9999-00-00"),
+        );
+        assert_eq!(
+            validate_protocol_header(&hdrs).unwrap_err().0,
+            StatusCode::BAD_REQUEST
+        );
     }
 
     #[test]
@@ -1371,7 +1394,10 @@ mod tests {
 
         let mut same = HeaderMap::new();
         same.insert(HOST, HeaderValue::from_static("deploy.example.com"));
-        same.insert(ORIGIN, HeaderValue::from_static("https://deploy.example.com"));
+        same.insert(
+            ORIGIN,
+            HeaderValue::from_static("https://deploy.example.com"),
+        );
         assert!(validate_origin(&same).is_ok());
 
         let mut evil = HeaderMap::new();
@@ -1409,11 +1435,33 @@ mod tests {
 
         let sid2 = mint_mcp_session(&store, 7, t0);
         assert_eq!(
-            touch_mcp_session(&store, &sid2, 7, t0 + MCP_SESSION_TTL + Duration::from_secs(1))
-                .unwrap_err()
-                .0,
+            touch_mcp_session(
+                &store,
+                &sid2,
+                7,
+                t0 + MCP_SESSION_TTL + Duration::from_secs(1)
+            )
+            .unwrap_err()
+            .0,
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn non_initialize_requests_require_session_id() {
+        let store = Mutex::new(HashMap::new());
+        let t0 = Instant::now();
+        let sid = mint_mcp_session(&store, 7, t0);
+
+        let missing = HeaderMap::new();
+        assert_eq!(
+            require_mcp_session(&store, &missing, 7, t0).unwrap_err().0,
+            StatusCode::BAD_REQUEST
+        );
+
+        let mut present = HeaderMap::new();
+        present.insert(&HEADER_SESSION_ID, HeaderValue::from_str(&sid).unwrap());
+        assert!(require_mcp_session(&store, &present, 7, t0).is_ok());
     }
 
     #[test]
@@ -1426,13 +1474,26 @@ mod tests {
         for entry in arr {
             let name = entry["name"].as_str().expect("tool name");
             let ann = &entry["annotations"];
-            assert!(ann["readOnlyHint"].is_boolean(), "{name} missing readOnlyHint");
-            assert!(ann["destructiveHint"].is_boolean(), "{name} missing destructiveHint");
-            assert!(ann["idempotentHint"].is_boolean(), "{name} missing idempotentHint");
+            assert!(
+                ann["readOnlyHint"].is_boolean(),
+                "{name} missing readOnlyHint"
+            );
+            assert!(
+                ann["destructiveHint"].is_boolean(),
+                "{name} missing destructiveHint"
+            );
+            assert!(
+                ann["idempotentHint"].is_boolean(),
+                "{name} missing idempotentHint"
+            );
             assert_eq!(ann["openWorldHint"], json!(false), "{name} openWorldHint");
             if ann["readOnlyHint"] == json!(true) {
                 read_only += 1;
-                assert_eq!(ann["destructiveHint"], json!(false), "{name} readOnly cannot be destructive");
+                assert_eq!(
+                    ann["destructiveHint"],
+                    json!(false),
+                    "{name} readOnly cannot be destructive"
+                );
             }
             if ann["destructiveHint"] == json!(true) {
                 destructive += 1;
@@ -1443,14 +1504,8 @@ mod tests {
 
     #[test]
     fn rejects_null_id_for_non_notifications() {
-        assert_eq!(
-            classify_rpc_message("notifications/initialized", &Value::Null).unwrap(),
-            true
-        );
-        assert_eq!(
-            classify_rpc_message("ping", &json!(1)).unwrap(),
-            false
-        );
+        assert!(classify_rpc_message("notifications/initialized", &Value::Null).unwrap());
+        assert!(!classify_rpc_message("ping", &json!(1)).unwrap());
         let resp = classify_rpc_message("tools/list", &Value::Null).unwrap_err();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     }
