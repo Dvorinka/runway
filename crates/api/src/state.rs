@@ -23,4 +23,8 @@ pub struct AppState {
     pub login_attempts: std::sync::Arc<
         std::sync::Mutex<std::collections::HashMap<String, (u32, std::time::Instant)>>,
     >,
+    /// Active Streamable HTTP MCP sessions: session_id → (user_id, last_seen).
+    pub mcp_sessions: std::sync::Arc<
+        std::sync::Mutex<std::collections::HashMap<String, (i64, std::time::Instant)>>,
+    >,
 }

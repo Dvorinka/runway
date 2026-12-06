@@ -351,6 +351,9 @@ async fn main() -> anyhow::Result<()> {
                 login_attempts: std::sync::Arc::new(std::sync::Mutex::new(
                     std::collections::HashMap::new(),
                 )),
+                mcp_sessions: std::sync::Arc::new(std::sync::Mutex::new(
+                    std::collections::HashMap::new(),
+                )),
             };
             let app = runway_api::router(state);
             let listener = tokio::net::TcpListener::bind(&settings.listen_addr).await?;

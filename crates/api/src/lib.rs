@@ -383,8 +383,11 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/teams/{id}/cloudflare/zones",
             get(routes::cloudflare::zones),
         )
-        // MCP (JSON-RPC 2.0) + OpenAPI
-        .route("/api/mcp", post(routes::mcp::rpc))
+        // MCP (JSON-RPC 2.0 / Streamable HTTP) + OpenAPI
+        .route(
+            "/api/mcp",
+            post(routes::mcp::rpc).delete(routes::mcp::close_session),
+        )
         .route("/api/v1/openapi.json", get(routes::api::openapi))
         .route(
             "/api/v1/projects/{id}/events",

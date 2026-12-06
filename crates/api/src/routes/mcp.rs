@@ -1,8 +1,14 @@
-//! Real MCP endpoint — JSON-RPC 2.0 over `POST /api/mcp`.
+//! MCP endpoint — JSON-RPC 2.0 over Streamable HTTP (`/api/mcp`).
 //! Auth: `Authorization: Bearer ak_...` (same extractor as REST).
-//! Read-mostly tool set + `redeploy_deployment` for agent-driven ops.
+//! Supports `2025-06-18` / `2025-03-26` / `2024-11-05` negotiation, `Origin` checks,
+//! `Mcp-Session-Id` lifecycle (`POST` initialize + `DELETE` teardown), and tool annotations.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use axum::extract::State;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
@@ -11,10 +17,57 @@ use crate::auth::AuthUser;
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
-const PROTOCOL_VERSION: &str = "2024-11-05";
+const PROTOCOL_VERSION: &str = "2025-06-18";
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
+const MCP_SESSION_TTL: Duration = Duration::from_secs(30 * 60);
+const MAX_MCP_SESSIONS: usize = 4096;
+static HEADER_SESSION_ID: HeaderName = HeaderName::from_static("mcp-session-id");
 
-fn tool(name: &str, description: &str, schema: Value) -> Value {
-    json!({ "name": name, "description": description, "inputSchema": schema })
+#[derive(Clone, Copy)]
+struct ToolHints {
+    read_only: bool,
+    destructive: bool,
+    idempotent: bool,
+}
+
+const READ_ONLY: ToolHints = ToolHints {
+    read_only: true,
+    destructive: false,
+    idempotent: true,
+};
+const MUTATE_IDEMPOTENT: ToolHints = ToolHints {
+    read_only: false,
+    destructive: false,
+    idempotent: true,
+};
+const MUTATE_CREATE: ToolHints = ToolHints {
+    read_only: false,
+    destructive: false,
+    idempotent: false,
+};
+const DESTRUCTIVE_OP: ToolHints = ToolHints {
+    read_only: false,
+    destructive: true,
+    idempotent: false,
+};
+const DESTRUCTIVE_IDEMPOTENT: ToolHints = ToolHints {
+    read_only: false,
+    destructive: true,
+    idempotent: true,
+};
+
+fn tool(name: &str, description: &str, schema: Value, hints: ToolHints) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": schema,
+        "annotations": {
+            "readOnlyHint": hints.read_only,
+            "destructiveHint": hints.destructive,
+            "idempotentHint": hints.idempotent,
+            "openWorldHint": false,
+        }
+    })
 }
 
 fn tools() -> Value {
@@ -22,65 +75,75 @@ fn tools() -> Value {
         tool(
             "list_projects",
             "List all projects the API key can access",
-            json!({"type": "object", "properties": {}})
+            json!({"type": "object", "properties": {}}),
+            READ_ONLY
         ),
         tool(
             "get_project",
             "Project details incl. config, environments, domains",
             json!({"type": "object", "required": ["project_id"],
-                   "properties": {"project_id": {"type": "string"}}})
+                   "properties": {"project_id": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "list_deployments",
             "Recent deployments for a project",
             json!({"type": "object", "required": ["project_id"],
                    "properties": {"project_id": {"type": "string"},
-                                  "limit": {"type": "integer", "default": 20}}})
+                                  "limit": {"type": "integer", "default": 20}}}),
+            READ_ONLY
         ),
         tool(
             "get_deployment",
             "Deployment details incl. status, conclusion, URLs",
             json!({"type": "object", "required": ["deployment_id"],
-                   "properties": {"deployment_id": {"type": "string"}}})
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "deployment_stats",
             "Live container resource snapshot (cpu %, memory, network, pids)",
             json!({"type": "object", "required": ["deployment_id"],
-                   "properties": {"deployment_id": {"type": "string"}}})
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "get_project_usage",
             "Usage metering for a project: deploy counts, build seconds, artifact/image/bandwidth bytes over N days",
             json!({"type": "object", "required": ["project_id"],
                    "properties": {"project_id": {"type": "string"},
-                                  "days": {"type": "integer", "default": 30}}})
+                                  "days": {"type": "integer", "default": 30}}}),
+            READ_ONLY
         ),
         tool(
             "get_team_usage",
             "Usage rollup across all projects in a team: deploy counts, build seconds, artifact/image/bandwidth bytes over N days",
             json!({"type": "object", "required": ["team_id"],
                    "properties": {"team_id": {"type": "string"},
-                                  "days": {"type": "integer", "default": 30}}})
+                                  "days": {"type": "integer", "default": 30}}}),
+            READ_ONLY
         ),
         tool(
             "get_deployment_logs",
             "Tail of a deployment's build/runtime log",
             json!({"type": "object", "required": ["deployment_id"],
                    "properties": {"deployment_id": {"type": "string"},
-                                  "tail": {"type": "integer", "default": 200}}})
+                                  "tail": {"type": "integer", "default": 200}}}),
+            READ_ONLY
         ),
         tool(
             "list_domains",
             "Custom domains configured on a project",
             json!({"type": "object", "required": ["project_id"],
-                   "properties": {"project_id": {"type": "string"}}})
+                   "properties": {"project_id": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "redeploy_deployment",
             "Create a new deployment reusing the same commit",
             json!({"type": "object", "required": ["deployment_id"],
-                   "properties": {"deployment_id": {"type": "string"}}})
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            MUTATE_CREATE
         ),
         tool(
             "deploy_project",
@@ -89,53 +152,61 @@ fn tools() -> Value {
                    "properties": {"project_id": {"type": "string"},
                                   "branch": {"type": "string"},
                                   "idempotency_key": {"type": "string",
-                                     "description": "dedupe key — same key returns the existing deployment instead of queueing a duplicate"}}})
+                                     "description": "dedupe key — same key returns the existing deployment instead of queueing a duplicate"}}}),
+            MUTATE_CREATE
         ),
         tool(
             "cancel_deployment",
             "Cancel a running deployment and stop its container",
             json!({"type": "object", "required": ["deployment_id"],
-                   "properties": {"deployment_id": {"type": "string"}}})
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            DESTRUCTIVE_IDEMPOTENT
         ),
         tool(
             "skip_deployment",
             "Skip a queued deployment so it never runs",
             json!({"type": "object", "required": ["deployment_id"],
-                   "properties": {"deployment_id": {"type": "string"}}})
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            DESTRUCTIVE_IDEMPOTENT
         ),
         tool(
             "rollback_environment",
             "Roll an environment back to its previous deployment",
             json!({"type": "object", "required": ["project_id"],
                    "properties": {"project_id": {"type": "string"},
-                                  "environment_id": {"type": "string", "default": "prod"}}})
+                                  "environment_id": {"type": "string", "default": "prod"}}}),
+            DESTRUCTIVE_OP
         ),
         tool(
             "promote_deployment",
             "Point an environment's alias at a successful deployment",
             json!({"type": "object", "required": ["deployment_id"],
                    "properties": {"deployment_id": {"type": "string"},
-                                  "environment_id": {"type": "string", "default": "prod"}}})
+                                  "environment_id": {"type": "string", "default": "prod"}}}),
+            MUTATE_IDEMPOTENT
         ),
         tool(
             "promotion_diff",
             "Preview what promoting a deployment would change. Env and config values are omitted. Does not promote.",
             json!({"type": "object", "required": ["deployment_id"],
                    "properties": {"deployment_id": {"type": "string"},
-                                  "environment_id": {"type": "string", "default": "prod"}}})
+                                  "environment_id": {"type": "string", "default": "prod"}}}),
+            READ_ONLY
         ),
         tool(
             "list_env",
             "List a project's env vars (values masked)",
             json!({"type": "object", "required": ["project_id"],
-                   "properties": {"project_id": {"type": "string"}}})
+                   "properties": {"project_id": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "set_env",
             "Upsert or delete env vars: [{key, value?, environment?, delete?}]",
             json!({"type": "object", "required": ["project_id", "vars"],
                    "properties": {"project_id": {"type": "string"},
-                                  "vars": {"type": "array"}}})
+                                  "vars": {"type": "array"}}}),
+            DESTRUCTIVE_IDEMPOTENT
         ),
         tool(
             "list_audit",
@@ -145,7 +216,8 @@ fn tools() -> Value {
                                   "action": {"type": "string"},
                                   "limit": {"type": "integer"},
                                   "before_id": {"type": "integer"},
-                                  "before_at": {"type": "string"}}})
+                                  "before_at": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "export_audit",
@@ -153,13 +225,15 @@ fn tools() -> Value {
             json!({"type": "object",
                    "properties": {"team_id": {"type": "string"},
                                   "action": {"type": "string"},
-                                  "limit": {"type": "integer"}}})
+                                  "limit": {"type": "integer"}}}),
+            READ_ONLY
         ),
         tool(
             "list_cron_jobs",
             "List a project's scheduled deployment jobs",
             json!({"type": "object", "required": ["project_id"],
-                   "properties": {"project_id": {"type": "string"}}})
+                   "properties": {"project_id": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "create_cron_job",
@@ -169,7 +243,8 @@ fn tools() -> Value {
                                   "name": {"type": "string"},
                                   "schedule": {"type": "string"},
                                   "branch": {"type": "string"},
-                                  "environment_id": {"type": "string"}}})
+                                  "environment_id": {"type": "string"}}}),
+            MUTATE_CREATE
         ),
         tool(
             "set_cron_job",
@@ -177,14 +252,16 @@ fn tools() -> Value {
             json!({"type": "object", "required": ["project_id", "job_id", "enabled"],
                    "properties": {"project_id": {"type": "string"},
                                   "job_id": {"type": "string"},
-                                  "enabled": {"type": "boolean"}}})
+                                  "enabled": {"type": "boolean"}}}),
+            MUTATE_IDEMPOTENT
         ),
         tool(
             "update_project_config",
             "Shallow-merge keys into a project's config (deployment_rules incl. preview policy, build/start/output settings). Pass a partial config object.",
             json!({"type": "object", "required": ["project_id", "config"],
                    "properties": {"project_id": {"type": "string"},
-                                  "config": {"type": "object"}}})
+                                  "config": {"type": "object"}}}),
+            MUTATE_IDEMPOTENT
         ),
         tool(
             "create_deploy_hook",
@@ -192,21 +269,24 @@ fn tools() -> Value {
             json!({"type": "object", "required": ["project_id"],
                    "properties": {"project_id": {"type": "string"},
                                   "name": {"type": "string"},
-                                  "branch": {"type": "string"}}})
+                                  "branch": {"type": "string"}}}),
+            MUTATE_CREATE
         ),
         tool(
             "delete_deploy_hook",
             "Revoke a deploy hook by id",
             json!({"type": "object", "required": ["project_id", "hook_id"],
                    "properties": {"project_id": {"type": "string"},
-                                  "hook_id": {"type": "string"}}})
+                                  "hook_id": {"type": "string"}}}),
+            DESTRUCTIVE_IDEMPOTENT
         ),
         tool(
             "delete_cron_job",
             "Remove a scheduled deployment job",
             json!({"type": "object", "required": ["project_id", "job_id"],
                    "properties": {"project_id": {"type": "string"},
-                                  "job_id": {"type": "string"}}})
+                                  "job_id": {"type": "string"}}}),
+            DESTRUCTIVE_IDEMPOTENT
         ),
         tool(
             "add_domain",
@@ -215,27 +295,31 @@ fn tools() -> Value {
                    "properties": {"project_id": {"type": "string"},
                                   "hostname": {"type": "string"},
                                   "type": {"type": "string", "enum": ["route","301","302","307","308"]},
-                                  "environment_id": {"type": "string"}}})
+                                  "environment_id": {"type": "string"}}}),
+            MUTATE_CREATE
         ),
         tool(
             "verify_domain",
             "Mark a project domain active (manual flow until DNS verification lands)",
             json!({"type": "object", "required": ["project_id", "domain_id"],
                    "properties": {"project_id": {"type": "string"},
-                                  "domain_id": {"type": "integer"}}})
+                                  "domain_id": {"type": "integer"}}}),
+            MUTATE_IDEMPOTENT
         ),
         tool(
             "delete_domain",
             "Remove a domain from a project and rewrite routing. Cloudflare record cleanup is skipped — report shows the hostname for manual cleanup.",
             json!({"type": "object", "required": ["project_id", "domain_id"],
                    "properties": {"project_id": {"type": "string"},
-                                  "domain_id": {"type": "integer"}}})
+                                  "domain_id": {"type": "integer"}}}),
+            DESTRUCTIVE_IDEMPOTENT
         ),
         tool(
             "list_storage",
             "List storage resources across the caller's teams (optionally scoped to team_id)",
             json!({"type": "object",
-                   "properties": {"team_id": {"type": "string"}}})
+                   "properties": {"team_id": {"type": "string"}}}),
+            READ_ONLY
         ),
         tool(
             "create_storage",
@@ -244,7 +328,8 @@ fn tools() -> Value {
                    "properties": {"team_id": {"type": "string"},
                                   "name": {"type": "string"},
                                   "type": {"type": "string", "enum": ["database","volume","kv","queue"]},
-                                  "engine": {"type": "string"}}})
+                                  "engine": {"type": "string"}}}),
+            MUTATE_CREATE
         ),
         tool(
             "link_storage",
@@ -253,9 +338,157 @@ fn tools() -> Value {
                    "properties": {"team_id": {"type": "string"},
                                   "storage_id": {"type": "string"},
                                   "project_id": {"type": "string"},
-                                  "environment_ids": {"type": "array", "items": {"type": "string"}}}})
+                                  "environment_ids": {"type": "array", "items": {"type": "string"}}}}),
+            MUTATE_IDEMPOTENT
         ),
     ])
+}
+
+fn validate_origin(headers: &HeaderMap) -> ApiResult<()> {
+    let Some(raw_origin) = headers.get(axum::http::header::ORIGIN) else {
+        return Ok(());
+    };
+    let origin = raw_origin
+        .to_str()
+        .map_err(|_| ApiError::forbidden("invalid Origin header"))?
+        .trim();
+    let rest = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+        .ok_or_else(|| ApiError::forbidden("unsupported Origin scheme"))?;
+    let authority = rest.split('/').next().unwrap_or("");
+    let bare_host = strip_authority_port(authority);
+    if matches!(
+        bare_host.to_ascii_lowercase().as_str(),
+        "localhost" | "127.0.0.1" | "::1"
+    ) {
+        return Ok(());
+    }
+    if let Some(host_hdr) = headers
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok())
+    {
+        if authority.eq_ignore_ascii_case(host_hdr.trim()) {
+            return Ok(());
+        }
+    }
+    Err(ApiError::forbidden("Origin not allowed for MCP endpoint"))
+}
+
+fn strip_authority_port(authority: &str) -> &str {
+    if let Some(rest) = authority.strip_prefix('[') {
+        if let Some((host, _)) = rest.split_once(']') {
+            return host;
+        }
+    }
+    authority
+        .rsplit_once(':')
+        .map(|(h, _)| h)
+        .unwrap_or(authority)
+}
+
+fn validate_protocol_header(headers: &HeaderMap) -> ApiResult<()> {
+    let Some(raw) = headers.get("mcp-protocol-version") else {
+        return Ok(());
+    };
+    let ver = raw
+        .to_str()
+        .map_err(|_| ApiError::bad_request("invalid MCP-Protocol-Version header"))?
+        .trim();
+    if SUPPORTED_PROTOCOL_VERSIONS.contains(&ver) {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request(format!(
+            "unsupported MCP-Protocol-Version '{ver}'"
+        )))
+    }
+}
+
+fn negotiate_protocol_version(req: &Value) -> &'static str {
+    let requested = req["params"]["protocolVersion"].as_str().unwrap_or("");
+    SUPPORTED_PROTOCOL_VERSIONS
+        .iter()
+        .copied()
+        .find(|&v| v == requested)
+        .unwrap_or(PROTOCOL_VERSION)
+}
+
+fn prune_expired_sessions(sessions: &mut HashMap<String, (i64, Instant)>, now: Instant) {
+    sessions.retain(|_, (_, seen)| now.saturating_duration_since(*seen) < MCP_SESSION_TTL);
+}
+
+fn mint_mcp_session(
+    sessions: &Mutex<HashMap<String, (i64, Instant)>>,
+    user_id: i64,
+    now: Instant,
+) -> String {
+    let mut map = sessions.lock().unwrap_or_else(|p| p.into_inner());
+    prune_expired_sessions(&mut map, now);
+    if map.len() >= MAX_MCP_SESSIONS {
+        if let Some(oldest_key) = map
+            .iter()
+            .min_by_key(|(_, (_, ts))| *ts)
+            .map(|(k, _)| k.clone())
+        {
+            map.remove(&oldest_key);
+        }
+    }
+    let sid = uuid::Uuid::new_v4().to_string();
+    map.insert(sid.clone(), (user_id, now));
+    sid
+}
+
+fn touch_mcp_session(
+    sessions: &Mutex<HashMap<String, (i64, Instant)>>,
+    sid: &str,
+    user_id: i64,
+    now: Instant,
+) -> ApiResult<()> {
+    let mut map = sessions.lock().unwrap_or_else(|p| p.into_inner());
+    prune_expired_sessions(&mut map, now);
+    match map.get_mut(sid) {
+        None => Err(ApiError::not_found("mcp session")),
+        Some((owner, seen)) if *owner == user_id => {
+            *seen = now;
+            Ok(())
+        }
+        Some(_) => Err(ApiError::forbidden("mcp session belongs to another user")),
+    }
+}
+
+fn require_mcp_session(
+    sessions: &Mutex<HashMap<String, (i64, Instant)>>,
+    headers: &HeaderMap,
+    user_id: i64,
+    now: Instant,
+) -> ApiResult<()> {
+    let sid = headers
+        .get(&HEADER_SESSION_ID)
+        .ok_or_else(|| ApiError::bad_request("missing Mcp-Session-Id header"))?
+        .to_str()
+        .map_err(|_| ApiError::bad_request("invalid Mcp-Session-Id header"))?
+        .trim();
+    touch_mcp_session(sessions, sid, user_id, now)
+}
+
+fn delete_mcp_session(
+    sessions: &Mutex<HashMap<String, (i64, Instant)>>,
+    sid: &str,
+    user_id: i64,
+    now: Instant,
+) -> ApiResult<()> {
+    let mut map = sessions.lock().unwrap_or_else(|p| p.into_inner());
+    prune_expired_sessions(&mut map, now);
+    match map.get(sid) {
+        None => Err(ApiError::not_found("mcp session")),
+        Some((owner, _)) if *owner != user_id => {
+            Err(ApiError::forbidden("mcp session belongs to another user"))
+        }
+        Some(_) => {
+            map.remove(sid);
+            Ok(())
+        }
+    }
 }
 
 fn ok(id: &Value, result: Value) -> Response {
@@ -270,28 +503,59 @@ fn rpc_err(id: &Value, code: i64, message: &str) -> Response {
     .into_response()
 }
 
-/// `POST /api/mcp` — JSON-RPC dispatcher.
+fn classify_rpc_message(method: &str, id: &Value) -> Result<bool, Box<Response>> {
+    if method.starts_with("notifications/") {
+        return Ok(true);
+    }
+    if id.is_null() {
+        return Err(Box::new(
+            (
+                StatusCode::BAD_REQUEST,
+                rpc_err(&Value::Null, -32600, "Invalid Request: missing request id"),
+            )
+                .into_response(),
+        ));
+    }
+    Ok(false)
+}
+
+/// `POST /api/mcp` — Streamable HTTP JSON-RPC dispatcher.
 pub async fn rpc(
     user: AuthUser,
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(req): Json<Value>,
 ) -> ApiResult<Response> {
+    validate_origin(&headers)?;
     let method = req["method"].as_str().unwrap_or("");
     let id = &req["id"];
-    // Notifications carry no id — acknowledge silently.
-    if method.starts_with("notifications/") || id.is_null() {
-        return Ok(axum::http::StatusCode::ACCEPTED.into_response());
+    if method != "initialize" {
+        validate_protocol_header(&headers)?;
+        require_mcp_session(&state.mcp_sessions, &headers, user.user.id, Instant::now())?;
+    }
+    match classify_rpc_message(method, id) {
+        Ok(true) => return Ok(StatusCode::ACCEPTED.into_response()),
+        Ok(false) => {}
+        Err(resp) => return Ok(*resp),
     }
 
     match method {
-        "initialize" => Ok(ok(
-            id,
-            json!({
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": { "tools": {} },
-                "serverInfo": { "name": "runway", "version": env!("CARGO_PKG_VERSION") },
-            }),
-        )),
+        "initialize" => {
+            let version = negotiate_protocol_version(&req);
+            let sid = mint_mcp_session(&state.mcp_sessions, user.user.id, Instant::now());
+            let mut resp = ok(
+                id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": "runway", "version": env!("CARGO_PKG_VERSION") },
+                }),
+            );
+            if let Ok(hv) = HeaderValue::from_str(&sid) {
+                resp.headers_mut().insert(HEADER_SESSION_ID.clone(), hv);
+            }
+            Ok(resp)
+        }
         "ping" => Ok(ok(id, json!({}))),
         "tools/list" => Ok(ok(id, json!({ "tools": tools() }))),
         "tools/call" => {
@@ -1048,4 +1312,201 @@ async fn deployment_for(
         .ok_or_else(|| ApiError::not_found("deployment"))?;
     let p = project_for(state, user_id, &d.project_id).await?;
     Ok((d, p))
+}
+
+/// `DELETE /api/mcp` — tear down an active Streamable HTTP MCP session.
+pub async fn close_session(
+    user: AuthUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    validate_origin(&headers)?;
+    let sid = headers
+        .get(&HEADER_SESSION_ID)
+        .ok_or_else(|| ApiError::bad_request("missing Mcp-Session-Id header"))?
+        .to_str()
+        .map_err(|_| ApiError::bad_request("invalid Mcp-Session-Id header"))?
+        .trim();
+    delete_mcp_session(&state.mcp_sessions, sid, user.user.id, Instant::now())?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::header::{HOST, ORIGIN};
+
+    #[test]
+    fn negotiates_supported_protocol_versions_with_modern_default() {
+        assert_eq!(
+            negotiate_protocol_version(&json!({"params": {"protocolVersion": "2024-11-05"}})),
+            "2024-11-05"
+        );
+        assert_eq!(
+            negotiate_protocol_version(&json!({"params": {"protocolVersion": "2025-03-26"}})),
+            "2025-03-26"
+        );
+        assert_eq!(
+            negotiate_protocol_version(&json!({"params": {"protocolVersion": "2025-06-18"}})),
+            "2025-06-18"
+        );
+        assert_eq!(
+            negotiate_protocol_version(&json!({"params": {"protocolVersion": "1999-01-01"}})),
+            "2025-06-18"
+        );
+    }
+
+    #[test]
+    fn validates_protocol_version_header() {
+        let mut hdrs = HeaderMap::new();
+        assert!(validate_protocol_header(&hdrs).is_ok());
+
+        hdrs.insert(
+            "mcp-protocol-version",
+            HeaderValue::from_static("2025-06-18"),
+        );
+        assert!(validate_protocol_header(&hdrs).is_ok());
+
+        hdrs.insert(
+            "mcp-protocol-version",
+            HeaderValue::from_static("2024-11-05"),
+        );
+        assert!(validate_protocol_header(&hdrs).is_ok());
+
+        hdrs.insert(
+            "mcp-protocol-version",
+            HeaderValue::from_static("9999-00-00"),
+        );
+        assert_eq!(
+            validate_protocol_header(&hdrs).unwrap_err().0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[test]
+    fn validates_origin_against_localhost_and_host() {
+        let empty = HeaderMap::new();
+        assert!(validate_origin(&empty).is_ok());
+
+        let mut local = HeaderMap::new();
+        local.insert(ORIGIN, HeaderValue::from_static("http://localhost:3000"));
+        assert!(validate_origin(&local).is_ok());
+
+        let mut same = HeaderMap::new();
+        same.insert(HOST, HeaderValue::from_static("deploy.example.com"));
+        same.insert(
+            ORIGIN,
+            HeaderValue::from_static("https://deploy.example.com"),
+        );
+        assert!(validate_origin(&same).is_ok());
+
+        let mut evil = HeaderMap::new();
+        evil.insert(HOST, HeaderValue::from_static("deploy.example.com"));
+        evil.insert(ORIGIN, HeaderValue::from_static("https://evil.example.net"));
+        assert_eq!(validate_origin(&evil).unwrap_err().0, StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn session_lifecycle_enforces_ownership_ttl_and_delete() {
+        let store = Mutex::new(HashMap::new());
+        let t0 = Instant::now();
+        let sid = mint_mcp_session(&store, 7, t0);
+
+        assert!(touch_mcp_session(&store, &sid, 7, t0 + Duration::from_secs(60)).is_ok());
+        assert_eq!(
+            touch_mcp_session(&store, &sid, 99, t0 + Duration::from_secs(60))
+                .unwrap_err()
+                .0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            delete_mcp_session(&store, &sid, 99, t0 + Duration::from_secs(60))
+                .unwrap_err()
+                .0,
+            StatusCode::FORBIDDEN
+        );
+        assert!(delete_mcp_session(&store, &sid, 7, t0 + Duration::from_secs(60)).is_ok());
+        assert_eq!(
+            touch_mcp_session(&store, &sid, 7, t0 + Duration::from_secs(61))
+                .unwrap_err()
+                .0,
+            StatusCode::NOT_FOUND
+        );
+
+        let sid2 = mint_mcp_session(&store, 7, t0);
+        assert_eq!(
+            touch_mcp_session(
+                &store,
+                &sid2,
+                7,
+                t0 + MCP_SESSION_TTL + Duration::from_secs(1)
+            )
+            .unwrap_err()
+            .0,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[test]
+    fn non_initialize_requests_require_session_id() {
+        let store = Mutex::new(HashMap::new());
+        let t0 = Instant::now();
+        let sid = mint_mcp_session(&store, 7, t0);
+
+        let missing = HeaderMap::new();
+        assert_eq!(
+            require_mcp_session(&store, &missing, 7, t0).unwrap_err().0,
+            StatusCode::BAD_REQUEST
+        );
+
+        let mut present = HeaderMap::new();
+        present.insert(&HEADER_SESSION_ID, HeaderValue::from_str(&sid).unwrap());
+        assert!(require_mcp_session(&store, &present, 7, t0).is_ok());
+    }
+
+    #[test]
+    fn all_tools_have_complete_annotations() {
+        let list = tools();
+        let arr = list.as_array().expect("tools array");
+        assert_eq!(arr.len(), 33);
+        let mut destructive = 0;
+        let mut read_only = 0;
+        for entry in arr {
+            let name = entry["name"].as_str().expect("tool name");
+            let ann = &entry["annotations"];
+            assert!(
+                ann["readOnlyHint"].is_boolean(),
+                "{name} missing readOnlyHint"
+            );
+            assert!(
+                ann["destructiveHint"].is_boolean(),
+                "{name} missing destructiveHint"
+            );
+            assert!(
+                ann["idempotentHint"].is_boolean(),
+                "{name} missing idempotentHint"
+            );
+            assert_eq!(ann["openWorldHint"], json!(false), "{name} openWorldHint");
+            if ann["readOnlyHint"] == json!(true) {
+                read_only += 1;
+                assert_eq!(
+                    ann["destructiveHint"],
+                    json!(false),
+                    "{name} readOnly cannot be destructive"
+                );
+            }
+            if ann["destructiveHint"] == json!(true) {
+                destructive += 1;
+            }
+        }
+        assert!(read_only >= 10 && destructive >= 5);
+    }
+
+    #[test]
+    fn rejects_null_id_for_non_notifications() {
+        assert!(classify_rpc_message("notifications/initialized", &Value::Null).unwrap());
+        assert!(!classify_rpc_message("ping", &json!(1)).unwrap());
+        let resp = classify_rpc_message("tools/list", &Value::Null).unwrap_err();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    }
 }

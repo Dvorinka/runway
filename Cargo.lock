@@ -3033,7 +3033,6 @@ dependencies = [
  "regex",
  "reqwest",
  "runway-core",
- "runway-worker",
  "sentry",
  "serde",
  "serde_json",
