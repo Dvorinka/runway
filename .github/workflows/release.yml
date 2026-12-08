@@ -113,7 +113,7 @@ jobs:
       matrix:
         include:
           - { platform: amd64, ro: [self-hosted, linux, x64] }
-          - { platform: arm64, ro: [self-hosted, linux, x64] }
+          - { platform: arm64, ro: [self-hosted, linux, arm64] }
     runs-on: ${{ matrix.ro }}
     permissions:
       contents: read
