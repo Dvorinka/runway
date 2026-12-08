@@ -24,7 +24,7 @@ jobs:
       # stays warm between runs on KERN.
       TRIVY_CACHE_DIR: /kern/cache/trivy
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: install trivy
         # The aquasec/trivy image's bare `trivy` entrypoint gets SIGKILLed
         # mid-step inside GitHub-hosted job containers, so install the
@@ -44,16 +44,21 @@ jobs:
           --skip-dirs .git --format table .
       - name: json report
         if: always()
-        run: >
-          trivy fs --scanners vuln,misconfig,secret
-          --severity HIGH,CRITICAL --skip-dirs .git
-          --format json -o trivy-fs.json .
+        run: |
+          trivy fs --scanners vuln,misconfig,secret \
+            --severity HIGH,CRITICAL --skip-dirs .git \
+            --format json -o trivy-fs.raw.json .
+          # Trivy masks the causing line but can carry neighbouring context
+          # lines in Code. Artifacts only need rule/location/severity evidence.
+          jq '(.Results[]? | select(.Class == "secret") | .Secrets[]?) |= del(.Code, .Match)' \
+            trivy-fs.raw.json > trivy-fs.json
+          rm trivy-fs.raw.json
       - name: cyclonedx SBOM
         if: always()
         run: >
           trivy fs --format cyclonedx --list-all-pkgs
           --skip-dirs .git -o sbom.cdx.json .
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: trivy-${{ github.run_id }}-${{ github.run_attempt }}
@@ -66,7 +71,7 @@ jobs:
     runs-on: [self-hosted, linux, x64]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: install osv-scanner
         # Same reason as trivy: CLI-tool images die mid-step inside
         # GitHub-hosted job containers. Pinned binary + sha256 instead.
@@ -75,13 +80,14 @@ jobs:
           base="https://github.com/google/osv-scanner/releases/download/v2.7.1"
           curl -sfL "$base/osv-scanner_SHA256SUMS" -o /tmp/osv-sums.txt
           curl -sfL "$base/osv-scanner_linux_amd64" -o /tmp/osv-scanner_linux_amd64
-          expected=$(grep "osv-scanner_linux_amd64" /tmp/osv-sums.txt | awk '{print $1}')
+          expected=$(awk '$2 == "osv-scanner_linux_amd64" { print $1 }' /tmp/osv-sums.txt)
+          test -n "$expected"
           echo "$expected  /tmp/osv-scanner_linux_amd64" | sha256sum -c -
           install -m 755 /tmp/osv-scanner_linux_amd64 "$HOME/.local/bin/osv-scanner"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: dependency scan (OSV)
         run: osv-scanner scan source --recursive --format json --output-file osv-results.json .
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: osv-${{ github.run_id }}-${{ github.run_attempt }}
@@ -92,7 +98,7 @@ jobs:
     runs-on: [self-hosted, linux, x64]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: install gitleaks
         # Same reason as trivy: CLI-tool images die mid-step inside
         # GitHub-hosted job containers. Pinned binary + sha256 instead.
@@ -109,7 +115,7 @@ jobs:
         # warn rather than silently scan partial history if it fails.
         run: |
           if command -v git >/dev/null 2>&1 && [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then
-            git fetch --unshallow origin || echo "gitleaks: unshallow failed — scanning available history only"
+            git fetch --unshallow origin || { echo "::error::gitleaks history scan requires a complete clone"; exit 1; }
           fi
       - name: working tree
         run: >
@@ -120,7 +126,7 @@ jobs:
         run: >
           gitleaks git --redact --exit-code 1 --no-banner --verbose
           --report-format json --report-path gitleaks-git.json .
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: gitleaks-${{ github.run_id }}-${{ github.run_attempt }}
