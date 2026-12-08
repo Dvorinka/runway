@@ -1,0 +1,11 @@
+# Unmaintained-crate advisories are tracked here rather than silently hidden:
+# both replacements are dependency-architecture work, not lockfile patch bumps.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+effectiveUntil = 2027-03-08T00:00:00Z
+reason = "chrono is pulled directly and through sqlx; replacing it requires a deliberate timestamp-type migration"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0449"
+effectiveUntil = 2027-03-08T00:00:00Z
+reason = "unsafe-libyaml arrives through deprecated serde_yaml; replacing the YAML crate requires compatibility validation"
