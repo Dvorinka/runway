@@ -80,16 +80,34 @@ fn deployment_json(state: &AppState, d: &Deployment, project: &Project) -> Value
 
 /// `GET /api/v1/deployments` — latest deployments across all projects the
 /// user can see. Powers the global Deployments view + dashboard.
-pub async fn index(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
+#[derive(Deserialize)]
+pub struct IndexQuery {
+    /// Max rows, newest first (default 50, max 500).
+    pub limit: Option<i64>,
+    /// Only deployments created within the last N hours (max 90 days).
+    pub hours: Option<i64>,
+}
+
+pub async fn index(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Query(q): Query<IndexQuery>,
+) -> ApiResult<Response> {
     let projects = crate::routes::projects::user_projects(&state, user.user.id).await?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let by_id: std::collections::HashMap<&str, &Project> =
         projects.iter().map(|p| (p.id.as_str(), p)).collect();
+    let limit = q.limit.unwrap_or(50).clamp(1, 500);
+    // None = no time bound; the window only narrows what `limit` returns.
+    let hours = q.hours.map(|h| h.clamp(1, 24 * 90) as i32);
     let deployments: Vec<Deployment> = sqlx::query_as(
         "SELECT * FROM deployment WHERE project_id = ANY($1) \
-         ORDER BY created_at DESC LIMIT 50",
+         AND ($3::int IS NULL OR created_at > now() - make_interval(hours => $3)) \
+         ORDER BY created_at DESC LIMIT $2",
     )
     .bind(&ids)
+    .bind(limit)
+    .bind(hours)
     .fetch_all(&state.db)
     .await?;
     let items: Vec<Value> = deployments

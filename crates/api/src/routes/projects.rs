@@ -154,8 +154,10 @@ pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Re
         .map(|p| {
             json!({
                 "id": p.id,
+                "team_id": p.team_id,
                 "name": p.name,
                 "slug": p.slug,
+                "has_avatar": p.has_avatar,
                 "url": p.url(&state.settings),
                 "repo_provider": p.repo_provider,
                 "repo_full_name": p.repo_full_name,

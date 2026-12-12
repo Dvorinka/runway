@@ -210,6 +210,7 @@ pub async fn openapi() -> Response {
         ("/api/deploy-hook/{token}", &[("post", "Unauthenticated deploy trigger — the hook token is the credential")]),
         ("/api/v1/projects/{id}/environments/{env_id}/rollback", &[("post", "Roll back an environment to its previous deployment")]),
         ("/api/v1/projects/{id}/events", &[("get", "SSE stream of project deployment events")]),
+        ("/api/v1/deployments", &[("get", "Recent deployments across accessible projects, newest first (?limit=1..500, default 50; ?hours=N window)")]),
         ("/api/v1/deployments/{id}", &[("get", "Deployment details incl. status/conclusion/urls")]),
         ("/api/v1/deployments/{id}/cancel", &[("post", "Cancel a running deployment")]),
         ("/api/v1/deployments/{id}/skip", &[("post", "Skip a queued deployment")]),
