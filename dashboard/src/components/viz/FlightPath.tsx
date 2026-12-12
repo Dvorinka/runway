@@ -1,0 +1,310 @@
+// The deployment lifecycle drawn on the logo's geometry: a taxiway
+// curving into the runway, the orange dot where they merge, the climb
+// out at the far end. prepare → deploy → finalize → completed.
+import type { Deployment } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { isRunning } from "@/components/ui";
+import { useMemo } from "react";
+
+const W = 1000;
+const H = 190;
+
+type Pt = { x: number; y: number };
+
+// Taxi: cubic from the gate to the merge point M; runway: straight line
+// through M climbing at ~10° (the mark, rotated toward horizontal).
+const S: Pt = { x: 34, y: 166 };
+const M: Pt = { x: 392, y: 118 };
+const DIR: Pt = { x: 0.985, y: -0.174 };
+const C1: Pt = { x: 196, y: 170 };
+const C2: Pt = { x: M.x - 84 * DIR.x, y: M.y - 84 * DIR.y };
+const A: Pt = { x: M.x - 116 * DIR.x, y: M.y - 116 * DIR.y };
+const B: Pt = { x: M.x + 572 * DIR.x, y: M.y + 572 * DIR.y };
+
+function bezier(t: number): Pt {
+  const u = 1 - t;
+  return {
+    x: u * u * u * S.x + 3 * u * u * t * C1.x + 3 * u * t * t * C2.x + t * t * t * M.x,
+    y: u * u * u * S.y + 3 * u * u * t * C1.y + 3 * u * t * t * C2.y + t * t * t * M.y,
+  };
+}
+
+// Sampled route with cumulative length, so stage positions and partial
+// strokes are true arc-length fractions.
+const ROUTE: (Pt & { len: number })[] = (() => {
+  const pts: Pt[] = [];
+  for (let i = 0; i <= 80; i++) pts.push(bezier(i / 80));
+  for (let i = 1; i <= 20; i++)
+    pts.push({ x: M.x + (B.x - M.x) * (i / 20), y: M.y + (B.y - M.y) * (i / 20) });
+  let len = 0;
+  return pts.map((p, i) => {
+    if (i > 0) len += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+    return { ...p, len };
+  });
+})();
+const TOTAL = ROUTE[ROUTE.length - 1].len;
+const MERGE = ROUTE[80].len / TOTAL;
+
+function at(f: number): Pt {
+  const target = Math.max(0, Math.min(1, f)) * TOTAL;
+  for (let i = 1; i < ROUTE.length; i++) {
+    const a = ROUTE[i - 1];
+    const b = ROUTE[i];
+    if (b.len >= target) {
+      const k = b.len === a.len ? 0 : (target - a.len) / (b.len - a.len);
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    }
+  }
+  return B;
+}
+
+function segment(from: number, to: number): string {
+  if (to <= from) return "";
+  const a = from * TOTAL;
+  const b = to * TOTAL;
+  const start = at(from);
+  const mid = ROUTE.filter((p) => p.len > a && p.len < b);
+  const end = at(to);
+  return [start, ...mid, end].map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+}
+
+const ROUTE_D = `M${S.x} ${S.y} C${C1.x} ${C1.y} ${C2.x.toFixed(1)} ${C2.y.toFixed(1)} ${M.x} ${M.y} L${B.x.toFixed(1)} ${B.y.toFixed(1)}`;
+const RUNWAY_D = `M${A.x.toFixed(1)} ${A.y.toFixed(1)} L${B.x.toFixed(1)} ${B.y.toFixed(1)}`;
+
+export interface Stage {
+  key: "queued" | "prepare" | "deploy" | "finalize" | "live";
+  label: string;
+  at: number;
+}
+
+// Queued at the gate, Building along the taxiway, Deploying from the
+// merge (the mark's dot), Finalizing on the roll, Ready at lift-off.
+export const STAGES: Stage[] = [
+  { key: "queued", label: "Queued", at: 0 },
+  { key: "prepare", label: "Building", at: MERGE * 0.42 },
+  { key: "deploy", label: "Deploying", at: MERGE },
+  { key: "finalize", label: "Finalizing", at: MERGE + (1 - MERGE) * 0.55 },
+  { key: "live", label: "Ready", at: 1 },
+];
+
+type StageState = "done" | "active" | "failed" | "stopped" | "pending";
+
+/** Where a deployment is on the route, from evidence on the row. */
+export function flightState(
+  dep: Deployment,
+  marks?: Partial<Record<string, string>> | null,
+): { states: StageState[]; current: number; queued: boolean } {
+  const ok = dep.conclusion === "succeeded";
+  const failed = dep.conclusion === "failed" || (!dep.conclusion && dep.status === "fail");
+  const stopped = dep.conclusion === "canceled" || dep.conclusion === "skipped";
+  const running = isRunning(dep.status, dep.conclusion);
+  // error.status carries the failing phase when present.
+  const errPhase = typeof dep.error === "object" && dep.error ? dep.error.status : null;
+  const phase = failed ? (errPhase ?? "prepare") : dep.status;
+  // The worker writes a `prepare` step marker when it claims the job;
+  // until then a `prepare` row is still waiting at the gate.
+  const queued = running && dep.status === "prepare" && !!marks && !marks.prepare;
+  const idx = queued ? 0 : Math.max(1, ["queued", "prepare", "deploy", "finalize"].indexOf(phase));
+  if (ok) return { states: STAGES.map(() => "done"), current: STAGES.length - 1, queued: false };
+  const states = STAGES.map((_, i): StageState => {
+    if (i < idx) return "done";
+    if (i === idx) return failed ? "failed" : stopped ? "stopped" : running ? "active" : "pending";
+    return "pending";
+  });
+  return { states, current: idx, queued };
+}
+
+const fmt = (s: number) => {
+  if (!isFinite(s) || s < 0) return null;
+  if (s < 1) return "<1s";
+  const h = Math.floor(s / 3600);
+  if (h) return `${h}h ${Math.floor((s % 3600) / 60)}m`;
+  const m = Math.floor(s / 60);
+  return m ? `${m}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`;
+};
+
+/** Seconds spent in each stage, from step-marker timestamps in the log. */
+function stageDurations(
+  dep: Deployment,
+  marks: Partial<Record<string, string>>,
+  now: number,
+): (string | null)[] {
+  const t = (iso?: string | null) => (iso ? new Date(iso).getTime() : NaN);
+  const starts = [
+    t(dep.created_at),
+    t(marks.prepare),
+    t(marks.deploy),
+    t(marks.finalize),
+    t(marks.live ?? dep.concluded_at ?? null),
+  ];
+  const end = dep.concluded_at ? t(dep.concluded_at) : now;
+  return STAGES.map((s, i) => {
+    if (s.key === "live") return null;
+    const a = starts[i];
+    if (isNaN(a)) return null;
+    const next = starts.slice(i + 1).find((v) => !isNaN(v));
+    const b = next ?? end;
+    if (next === undefined && !isRunning(dep.status, dep.conclusion) && !dep.concluded_at) return null;
+    return fmt((b - a) / 1000);
+  });
+}
+
+export function FlightPath({
+  dep,
+  marks,
+  className,
+}: {
+  dep: Deployment;
+  /** Step-marker timestamps parsed from the log stream; null until the
+   *  log has loaded (so "no prepare marker" can mean "still queued"). */
+  marks?: Partial<Record<string, string>> | null;
+  className?: string;
+}) {
+  const { states, current, queued } = flightState(dep, marks);
+  const durations = stageDurations(dep, marks ?? {}, Date.now());
+  const motion = queued ? "var(--rw-taxi)" : "var(--rw-intent)";
+  const ok = dep.conclusion === "succeeded";
+  const failed = states.includes("failed");
+  const active = states[current] === "active";
+
+  const paths = useMemo(() => {
+    const litTo = ok ? 1 : STAGES[current].at;
+    const legFrom = STAGES[current].at;
+    const legTo = STAGES[Math.min(current + 1, STAGES.length - 1)].at;
+    return {
+      lit: segment(0, litTo),
+      leg: !ok && current < STAGES.length - 1 ? segment(legFrom, legTo) : "",
+    };
+  }, [ok, current]);
+
+  const dot = ok ? at(1) : at(STAGES[current].at);
+
+  const label = (i: number) => {
+    const s = STAGES[i];
+    const st = states[i];
+    return (
+      <>
+        <div
+          className={cn(
+            "truncate font-medium",
+            st === "pending" && "text-faint",
+            st === "done" && "text-foreground",
+            st === "active" && (queued ? "text-taxi" : "text-brand-ink"),
+            st === "failed" && "text-stop",
+            st === "stopped" && "text-muted-foreground",
+          )}
+        >
+          {s.key === "live" && !ok && failed ? "Not ready" : s.label}
+        </div>
+        <div className="font-mono text-[11px] text-muted-foreground">{durations[i] ?? (st === "pending" ? "" : "\u00a0")}</div>
+      </>
+    );
+  };
+
+  return (
+    <div className={cn("relative", className)}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block h-auto w-full overflow-visible"
+        role="img"
+        aria-label={`Deployment route: ${STAGES.map((s, i) => `${s.label} ${states[i]}`).join(", ")}`}
+      >
+        {/* Unlit route + the runway behind the merge. */}
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d={RUNWAY_D} stroke="var(--rw-rule)" strokeWidth={18} />
+          <path d={ROUTE_D} stroke="var(--rw-rule)" strokeWidth={18} />
+          {paths.lit && <path d={paths.lit} stroke="var(--rw-ink)" strokeWidth={18} />}
+          {paths.leg && (
+            <path
+              d={paths.leg}
+              stroke={failed ? "var(--rw-stop)" : active ? motion : "var(--rw-rule-strong)"}
+              strokeWidth={failed ? 18 : 6}
+              strokeDasharray={failed ? undefined : "12 12"}
+              className={active ? "taxi-dash" : undefined}
+              opacity={failed ? 0.85 : 1}
+            />
+          )}
+          {/* Runway centerline: painted markings over the asphalt. */}
+          <path
+            d={`M${(M.x + 30 * DIR.x).toFixed(1)} ${(M.y + 30 * DIR.y).toFixed(1)} L${(B.x - 26 * DIR.x).toFixed(1)} ${(B.y - 26 * DIR.y).toFixed(1)}`}
+            stroke="var(--rw-canvas)"
+            strokeWidth={2.5}
+            strokeDasharray="16 14"
+            opacity={0.9}
+          />
+        </g>
+        {STAGES.map((s, i) => {
+          const p = at(s.at);
+          const st = states[i];
+          if (i === current && !ok) return null;
+          if (s.key === "live" && ok) return null;
+          return (
+            <circle
+              key={s.key}
+              cx={p.x}
+              cy={p.y}
+              r={st === "done" ? 4 : 5}
+              fill={st === "done" ? "var(--rw-canvas)" : "var(--rw-surface)"}
+              stroke={st === "done" ? "var(--rw-canvas)" : "var(--rw-rule-strong)"}
+              strokeWidth={2}
+            />
+          );
+        })}
+        {/* The dot: orange while in motion (the mark), a light once it's
+            settled — green airborne, red stopped short. */}
+        <g transform={`translate(${dot.x.toFixed(1)} ${dot.y.toFixed(1)})`}>
+          {(ok || failed || active) && (
+            <circle
+              r={20}
+              fill={ok ? "var(--rw-go)" : failed ? "var(--rw-stop)" : motion}
+              opacity={0.16}
+              className={active ? "beacon" : undefined}
+            />
+          )}
+          <circle
+            r={12}
+            fill={
+              ok
+                ? "var(--rw-go)"
+                : failed
+                  ? "var(--rw-stop)"
+                  : active
+                    ? motion
+                    : "var(--rw-faint)"
+            }
+            stroke="var(--rw-surface)"
+            strokeWidth={3}
+          />
+        </g>
+      </svg>
+      {/* Labels sit under their stage on wide screens; on phones the
+          stages crowd together, so they fall into five even columns. */}
+      <ol className="relative mt-3 hidden h-10 text-[12px] sm:block" aria-hidden>
+        {STAGES.map((s, i) => {
+          const left = (at(s.at).x / W) * 100;
+          const edge = i === 0 ? "left" : i === STAGES.length - 1 ? "right" : "center";
+          return (
+            <li
+              key={s.key}
+              className={cn(
+                "absolute top-0 whitespace-nowrap",
+                edge === "center" && "-translate-x-1/2 text-center",
+                edge === "right" && "-translate-x-full text-right",
+              )}
+              style={{ left: `${left}%` }}
+            >
+              {label(i)}
+            </li>
+          );
+        })}
+      </ol>
+      <ol className="mt-3 grid grid-cols-5 gap-1 text-center text-[11.5px] sm:hidden" aria-hidden>
+        {STAGES.map((s, i) => (
+          <li key={s.key} className="min-w-0 truncate">
+            {label(i)}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

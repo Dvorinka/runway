@@ -128,10 +128,10 @@ export default function ActivityPage() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold">Activity</h1>
+          <h1 className="title-condensed text-[28px] leading-[1.1]">Activity</h1>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
             Who changed what. Team admins see their teams. Members see their own
             actions. The instance admin sees every team.

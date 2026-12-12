@@ -31,10 +31,10 @@ export default function TeamsPage() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Teams</h1>
+          <h1 className="title-condensed text-[28px] leading-[1.1]">Teams</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             People, roles, shared storage, and webhooks per team.
           </p>

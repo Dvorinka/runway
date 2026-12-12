@@ -20,16 +20,16 @@ type StatusData = {
 };
 
 const BANNER: Record<string, { text: string; cls: string; dot: string }> = {
-  operational: { text: "All systems operational", cls: "text-emerald-400", dot: "bg-emerald-500" },
-  degraded: { text: "Partially degraded", cls: "text-amber-400", dot: "bg-amber-500" },
-  outage: { text: "Service disruption", cls: "text-red-400", dot: "bg-red-500" },
+  operational: { text: "All systems operational", cls: "text-go", dot: "bg-go" },
+  degraded: { text: "Partially degraded", cls: "text-hold", dot: "bg-hold" },
+  outage: { text: "Service disruption", cls: "text-stop", dot: "bg-stop" },
   unknown: { text: "Status unknown", cls: "text-muted-foreground", dot: "bg-muted-foreground" },
 };
 
 const DOT: Record<string, string> = {
-  operational: "bg-emerald-500",
-  degraded: "bg-amber-500",
-  outage: "bg-red-500",
+  operational: "bg-go",
+  degraded: "bg-hold",
+  outage: "bg-stop",
   unknown: "bg-muted-foreground",
 };
 

@@ -3,20 +3,31 @@ import Layout from "@/components/Layout";
 import { ErrorBoundary } from "@/components/ui";
 import Login from "@/pages/Login";
 import Overview from "@/pages/Overview";
-import Projects from "@/pages/Projects";
-import DeploymentsPage from "@/pages/Deployments";
-import ProjectPage from "@/pages/Project";
-import DeploymentPage from "@/pages/Deployment";
-import SettingsPage from "@/pages/Settings";
-import TeamsPage from "@/pages/Teams";
-import TeamPage from "@/pages/Team";
-import NotificationsPage from "@/pages/Notifications";
-import InvitePage from "@/pages/Invite";
-import NotFound from "@/pages/NotFound";
-import StatusPage from "@/pages/Status";
-import ActivityPage from "@/pages/Activity";
-import { useEffect, useState } from "react";
+import { ApproachLights } from "@/components/brand";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+
+// Overview and Login ship in the entry chunk; every other page loads on
+// first visit so the first paint doesn't pay for Settings or Team.
+const Projects = lazy(() => import("@/pages/Projects"));
+const DeploymentsPage = lazy(() => import("@/pages/Deployments"));
+const ProjectPage = lazy(() => import("@/pages/Project"));
+const DeploymentPage = lazy(() => import("@/pages/Deployment"));
+const SettingsPage = lazy(() => import("@/pages/Settings"));
+const TeamsPage = lazy(() => import("@/pages/Teams"));
+const TeamPage = lazy(() => import("@/pages/Team"));
+const NotificationsPage = lazy(() => import("@/pages/Notifications"));
+const InvitePage = lazy(() => import("@/pages/Invite"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const StatusPage = lazy(() => import("@/pages/Status"));
+const ActivityPage = lazy(() => import("@/pages/Activity"));
+const UsagePage = lazy(() => import("@/pages/Usage"));
+
+const pageFallback = (
+  <div className="flex min-h-[50vh] items-center justify-center">
+    <ApproachLights count={5} label="Loading" />
+  </div>
+);
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -34,7 +45,14 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* Public status pages render without auth. */}
-        <Route path="/status/:slug" element={<StatusPage />} />
+        <Route
+          path="/status/:slug"
+          element={
+            <Suspense fallback={pageFallback}>
+              <StatusPage />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<Authed me={me} loading={loading} />} />
       </Routes>
     </BrowserRouter>
@@ -42,12 +60,20 @@ export default function App() {
 }
 
 function Authed({ me, loading }: { me: Me | null; loading: boolean }) {
-  if (loading) return null;
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <ApproachLights count={7} label="Loading Runway" />
+      </div>
+    );
+  }
   if (!me) return <Login />;
 
   const page = (el: React.ReactNode) => (
     <Layout me={me}>
-      <ErrorBoundary>{el}</ErrorBoundary>
+      <ErrorBoundary>
+        <Suspense fallback={pageFallback}>{el}</Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 
@@ -63,6 +89,7 @@ function Authed({ me, loading }: { me: Me | null; loading: boolean }) {
       <Route path="/invites/:id" element={page(<InvitePage />)} />
       <Route path="/notifications" element={page(<NotificationsPage />)} />
       <Route path="/activity" element={page(<ActivityPage />)} />
+      <Route path="/usage" element={page(<UsagePage />)} />
       <Route path="/settings" element={page(<SettingsPage me={me} />)} />
       {/* Already signed in — /login bounces home instead of 404ing. */}
       <Route path="/login" element={<Navigate to="/" replace />} />

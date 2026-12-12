@@ -206,7 +206,7 @@ function GithubApp() {
           <Button size="sm" className="w-fit" onClick={register} disabled={busy}>
             {busy ? "Redirecting…" : "Register with GitHub"}
           </Button>
-          {error && <p className="text-xs text-red-400">{error}</p>}
+          {error && <p className="text-xs text-stop">{error}</p>}
           <p className="text-xs text-muted-foreground">
             Creates a private GitHub App on your account with the permissions Runway needs —
             credentials are stored encrypted on this instance. The GITHUB_APP_* environment
@@ -267,8 +267,8 @@ function ApiKeys() {
         </Button>
       </form>
       {created && (
-        <div className="mb-4 rounded-md border border-border bg-black/40 p-3">
-          <p className="mb-2 text-xs text-amber-400">
+        <div className="mb-4 rounded-md border border-border bg-sunken p-3">
+          <p className="mb-2 text-xs text-hold">
             This token is shown only once — store it somewhere safe.
           </p>
           <div className="flex items-center gap-2">
@@ -421,19 +421,19 @@ function JobQueue() {
   const jobs = data?.jobs ?? [];
   const jobDot = (status: string) =>
     status === "failed"
-      ? "bg-red-500"
+      ? "bg-stop"
       : status === "running"
-        ? "bg-amber-400 animate-pulse"
+        ? "bg-hold animate-pulse"
         : status === "done" || status === "succeeded" || status === "completed"
-          ? "bg-emerald-500"
-          : "bg-zinc-500";
+          ? "bg-go"
+          : "bg-faint";
   return (
     <Card className="p-5">
       <SectionHead icon={ListOrdered} title="Job queue">
         <span className="inline-flex items-center gap-1.5">
           <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span className="absolute h-full w-full animate-ping rounded-full bg-go opacity-60" />
+            <span className="h-1.5 w-1.5 rounded-full bg-go" />
           </span>
           Live — background work: deploys, cleanups, tunnel syncs. Failed jobs can be retried.
         </span>
@@ -473,8 +473,8 @@ function JobQueue() {
       {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
       {jobs.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-8 text-center">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10">
-            <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-go/30 bg-go/10">
+            <CheckCircle2 className="h-5 w-5 text-go" />
           </div>
           <p className="text-xs text-muted-foreground">Queue is clear — nothing pending.</p>
         </div>
@@ -512,7 +512,7 @@ function JobQueue() {
                     {j.attempts > 0 &&
                       ` · ${j.attempts} attempt${j.attempts === 1 ? "" : "s"}`}
                     {j.last_error && (
-                      <span className="text-red-400/80" title={j.last_error}>
+                      <span className="text-stop/80" title={j.last_error}>
                         {" · "}
                         {j.last_error.length > 120
                           ? `${j.last_error.slice(0, 120)}…`
@@ -975,7 +975,7 @@ function Account({ me }: { me: Me }) {
             <Button type="submit" size="sm">
               Save
             </Button>
-            {profileMsg && <span className="text-xs text-emerald-500">{profileMsg}</span>}
+            {profileMsg && <span className="text-xs text-go">{profileMsg}</span>}
             {profileErr && <span className="text-xs text-destructive">{profileErr}</span>}
           </div>
         </form>
@@ -1004,7 +1004,7 @@ function Account({ me }: { me: Me }) {
             <Button type="submit" size="sm">
               Change
             </Button>
-            {pwMsg && <span className="text-xs text-emerald-500">{pwMsg}</span>}
+            {pwMsg && <span className="text-xs text-go">{pwMsg}</span>}
             {pwErr && <span className="text-xs text-destructive">{pwErr}</span>}
           </div>
         </form>
@@ -1123,7 +1123,7 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
             )}
             <div className="text-xs text-muted-foreground">
               <p className="mb-2">Scan with your authenticator app, or enter manually:</p>
-              <code className="block break-all rounded-md border border-border bg-black/40 p-2 font-mono">
+              <code className="block break-all rounded-md border border-border bg-sunken p-2 font-mono">
                 {secret}
               </code>
             </div>
@@ -1148,11 +1148,11 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
 
       {phase === "codes" && (
         <div className="grid grid-cols-1 gap-3">
-          <p className="text-xs text-amber-400">
+          <p className="text-xs text-hold">
             Save these recovery codes — each works once in place of an
             authenticator code. They are shown only now.
           </p>
-          <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-black/40 p-3 font-mono text-xs sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-sunken p-3 font-mono text-xs sm:grid-cols-4">
             {codes.map((c) => (
               <span key={c}>{c}</span>
             ))}
@@ -1191,8 +1191,8 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
 
 export default function SettingsPage({ me }: { me: Me }) {
   return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
-      <h1 className="text-xl font-semibold">Settings</h1>
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <h1 className="title-condensed text-[28px] leading-[1.1]">Settings</h1>
       <p className="mb-4 mt-1 text-sm text-muted-foreground">
         Your account, providers, access control, and instance infrastructure.
       </p>

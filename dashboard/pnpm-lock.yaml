@@ -185,12 +185,12 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/geist':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource-variable/geist-mono':
-        specifier: ^5.3.0
-        version: 5.3.0
+      '@fontsource-variable/ubuntu-sans':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/ubuntu-sans-mono':
+        specifier: 5.3.1
+        version: 5.3.1
       '@sentry/react':
         specifier: 11.20.0
         version: 11.20.0(react-router@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
@@ -405,11 +405,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource-variable/geist-mono@5.3.0':
-    resolution: {integrity: sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw==}
+  '@fontsource-variable/ubuntu-sans-mono@5.3.1':
+    resolution: {integrity: sha512-4dUeT1Y2NaxoXVQFPPruOXwlqIA0N/4FE7JXkOxFhCpRI19eTD0tTK5Sc58IoveEU+1l1LwHWrYX6T2ouhIxwA==}
 
-  '@fontsource-variable/geist@5.3.0':
-    resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
+  '@fontsource-variable/ubuntu-sans@5.3.1':
+    resolution: {integrity: sha512-UdRwjw7X83UJofYiMocPw1m5PZquX50DctmU4Tz1IvyND/abcTNrJ3tRmGbGLS0zTd5R2V/0xgYQ7KHbHsT5NQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1272,9 +1272,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource-variable/geist-mono@5.3.0': {}
+  '@fontsource-variable/ubuntu-sans-mono@5.3.1': {}
 
-  '@fontsource-variable/geist@5.3.0': {}
+  '@fontsource-variable/ubuntu-sans@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

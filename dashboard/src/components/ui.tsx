@@ -1,21 +1,34 @@
-// Minimal shadcn-style primitives — extended on demand.
+// Product primitives for the "Airfield" system (dashboard/DESIGN.md).
+// Neutral surfaces, ink actions, airfield lights for state, orange for
+// intent only.
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn, timeAgo } from "@/lib/utils";
 import { api } from "@/lib/api";
-import { AlertTriangle, ArrowUpRight, Check, ChevronsUpDown, MoreHorizontal, Search } from "lucide-react";
+import { Lamp, type Tone } from "@/components/brand";
+import { AlertTriangle, ArrowUpRight, Check, ChevronsUpDown, Copy, MoreHorizontal, Search } from "lucide-react";
 import { Component, forwardRef, useEffect, useRef, useState } from "react";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border border-border hover:bg-accent",
-        ghost: "hover:bg-accent",
-        destructive: "bg-destructive text-white hover:bg-destructive/90",
+        default:
+          "bg-primary text-primary-foreground shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)] hover:bg-primary/88",
+        brand:
+          "bg-brand text-brand-foreground shadow-[inset_0_-1px_0_rgb(0_0_0/0.2)] hover:bg-[color-mix(in_oklab,var(--rw-intent)_88%,white)]",
+        outline:
+          "border border-border bg-card text-foreground hover:border-rule-strong hover:bg-raised",
+        ghost: "text-muted-foreground hover:bg-raised hover:text-foreground",
+        destructive:
+          "border border-stop/40 bg-stop/10 text-stop hover:border-stop/70 hover:bg-stop/16",
       },
-      size: { default: "h-9 px-4", sm: "h-8 px-3", lg: "h-10 px-6" },
+      size: {
+        default: "h-9 px-3.5 text-[13.5px]",
+        sm: "h-8 px-3 text-[13px] [&_svg]:size-3.5",
+        lg: "h-11 px-5 text-[15px]",
+        icon: "h-8 w-8 [&_svg]:size-4",
+      },
     },
     defaultVariants: { variant: "default", size: "default" },
   },
@@ -32,16 +45,14 @@ Button.displayName = "Button";
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-lg border border-border bg-card text-card-foreground", className)}
+      className={cn("rounded-card border border-border bg-card text-card-foreground", className)}
       {...props}
     />
   );
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return (
-    <div className={cn("animate-pulse rounded-lg border border-border bg-card/60", className)} />
-  );
+  return <div aria-hidden className={cn("skeleton rounded-card", className)} />;
 }
 
 // Route-level crash containment — a render throw shows an honest
@@ -60,16 +71,16 @@ export class ErrorBoundary extends Component<
     if (!this.state.error) return this.props.children;
     return (
       <div className="mx-auto max-w-5xl p-4 sm:p-8">
-        <Card className="border-dashed p-8 text-center">
-          <AlertTriangle className="mx-auto mb-3 h-6 w-6 text-warning" />
-          <p className="text-sm font-medium">Something went wrong rendering this page.</p>
-          <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
+        <Card className="p-8 text-center">
+          <AlertTriangle className="mx-auto mb-3 h-6 w-6 text-hold" />
+          <p className="font-medium">This page failed to render.</p>
+          <p className="mx-auto mt-1 max-w-md font-mono text-xs text-muted-foreground">
             {this.state.error?.message}
           </p>
           <Button
             size="sm"
             variant="outline"
-            className="mt-4"
+            className="mt-5"
             onClick={() => window.location.assign("/")}
           >
             Back to overview
@@ -88,8 +99,10 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
       ref={ref}
       aria-label={props["aria-label"] ?? props.placeholder}
       className={cn(
-        "flex h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm",
-        "placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring",
+        "flex h-9 w-full rounded-control border border-border bg-card px-3 text-[13.5px] text-foreground transition-[border-color,box-shadow]",
+        "placeholder:text-faint hover:border-rule-strong",
+        "focus:border-brand/70 focus:outline-none focus:ring-3 focus:ring-brand/15",
+        "disabled:opacity-50",
         className,
       )}
       {...props}
@@ -99,22 +112,25 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
 Input.displayName = "Input";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium",
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-chip border px-1.5 py-px text-[12px] font-medium leading-[18px]",
   {
     variants: {
       variant: {
         default: "border-transparent bg-primary text-primary-foreground",
-        secondary: "border-transparent bg-muted text-muted-foreground",
-        brand: "border-transparent bg-brand/15 text-brand",
-        success: "border-transparent bg-emerald-500/15 text-emerald-400",
-        warning: "border-transparent bg-amber-500/15 text-amber-400",
-        destructive: "border-transparent bg-destructive/15 text-red-400",
+        secondary: "border-border bg-raised text-muted-foreground",
+        brand: "border-intent-border bg-intent-soft text-brand-ink",
+        success: "border-go/30 bg-go/10 text-go",
+        warning: "border-hold/35 bg-hold/10 text-hold",
+        destructive: "border-stop/30 bg-stop/10 text-stop",
+        info: "border-taxi/30 bg-taxi/10 text-taxi",
         outline: "border-border text-foreground",
       },
     },
     defaultVariants: { variant: "default" },
   },
 );
+
+export type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
 
 export function Badge({
   className,
@@ -124,12 +140,17 @@ export function Badge({
   return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
+const RUNNING = ["pending", "prepare", "deploy", "finalize", "queued"];
+
+export function isRunning(status: string, conclusion?: string | null) {
+  return !conclusion && RUNNING.includes(status);
+}
+
 export function statusVariant(status: string, conclusion?: string | null) {
   if (conclusion === "succeeded") return "success" as const;
-  if (conclusion === "failed" || conclusion === "canceled" || status === "fail")
-    return "destructive" as const;
-  if (status === "deploy" || status === "prepare" || status === "finalize")
-    return "warning" as const;
+  if (conclusion === "failed" || status === "fail") return "destructive" as const;
+  if (conclusion === "canceled" || conclusion === "skipped") return "secondary" as const;
+  if (isRunning(status, conclusion)) return "brand" as const;
   return "secondary" as const;
 }
 
@@ -144,30 +165,63 @@ export function isFailed(d: { status: string; conclusion?: string | null }) {
 // out — deliberate teardown keeps the succeeded badge.
 const NOT_SERVING = ["crashed", "dead", "paused", "missing", "orphaned", "stopped", "unhealthy"];
 
-/** What the badge should say once the deploy pipeline finished — the
- *  observed container state wins when it's anything but running. */
-export function displayStatus(d: {
+// What each lifecycle word reads as. The prepare phase *is* the Build
+// (CONTEXT.md), so it reads "Building".
+const LABELS: Record<string, string> = {
+  succeeded: "Ready",
+  failed: "Failed",
+  fail: "Failed",
+  canceled: "Canceled",
+  skipped: "Skipped",
+  pending: "Queued",
+  queued: "Queued",
+  prepare: "Building",
+  deploy: "Deploying",
+  finalize: "Finalizing",
+  completed: "Completed",
+};
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+type StatusLike = {
   status: string;
   conclusion?: string | null;
   computed_status?: string | null;
-}): { label: string; variant: "success" | "destructive" | "warning" | "secondary" } {
+  container_status?: string | null;
+};
+
+/** What the status should say once the deploy pipeline finished — the
+ *  observed container state wins when it's anything but running. */
+export function displayStatus(d: StatusLike): {
+  label: string;
+  variant: "success" | "destructive" | "warning" | "secondary" | "brand";
+} {
   const c = d.computed_status;
   if (d.conclusion === "succeeded" && c && NOT_SERVING.includes(c)) {
     return {
-      label: c,
-      variant: c === "crashed" || c === "dead" ? "destructive" : "warning",
+      label: cap(c),
+      // A container Runway stopped on purpose (superseded, retired) is a
+      // closed runway: lights off, not a warning.
+      variant:
+        c === "crashed" || c === "dead"
+          ? "destructive"
+          : c === "stopped" && d.container_status === "stopped"
+            ? "secondary"
+            : "warning",
     };
   }
-  return {
-    label: d.conclusion ?? (d.status === "fail" ? "failed" : d.status),
-    variant: statusVariant(d.status, d.conclusion),
-  };
+  const key = d.conclusion ?? (d.status === "fail" ? "failed" : d.status);
+  return { label: LABELS[key] ?? cap(key), variant: statusVariant(d.status, d.conclusion) };
 }
 
-const RUNNING = ["pending", "prepare", "deploy", "finalize", "queued"];
-
-export function isRunning(status: string, conclusion?: string | null) {
-  return !conclusion && RUNNING.includes(status);
+/** The airfield light a deployment shows. */
+export function deployTone(d: StatusLike): Tone {
+  const v = displayStatus(d).variant;
+  if (v === "success") return "go";
+  if (v === "destructive") return "stop";
+  if (v === "warning") return "hold";
+  if (v === "brand") return "intent";
+  return "off";
 }
 
 export function StatusDot({
@@ -175,42 +229,54 @@ export function StatusDot({
   conclusion,
   computed,
   className,
+  size = 8,
 }: {
   status: string;
   conclusion?: string | null;
   computed?: string | null;
   className?: string;
+  size?: number;
 }) {
-  const unhealthy =
-    conclusion === "succeeded" && computed && NOT_SERVING.includes(computed);
-  const bad =
-    conclusion === "failed" ||
-    conclusion === "canceled" ||
-    status === "fail" ||
-    (unhealthy === true && (computed === "crashed" || computed === "dead"));
-  const ok =
-    (conclusion === "succeeded" || status === "active" || status === "running") &&
-    !unhealthy;
-  const color = bad
-    ? "bg-red-500"
-    : isRunning(status, conclusion) || unhealthy
-      ? "bg-amber-400"
-      : ok
-        ? "bg-emerald-500"
-        : "bg-zinc-500";
+  const d = { status, conclusion, computed_status: computed };
+  const running = isRunning(status, conclusion);
+  const tone: Tone =
+    status === "active" || status === "running" ? "go" : deployTone(d);
   return (
-    <span className={cn("relative flex h-2 w-2 shrink-0", className)}>
-      {isRunning(status, conclusion) && (
-        <span
-          className={cn("absolute inline-flex h-full w-full animate-ping rounded-full opacity-60", color)}
-        />
-      )}
-      <span className={cn("relative inline-flex h-2 w-2 rounded-full", color)} />
+    <Lamp
+      tone={tone}
+      pulse={running}
+      size={size}
+      className={className}
+      label={running ? "In progress" : displayStatus(d).label}
+    />
+  );
+}
+
+/** Status word with its light — the one way a deployment's state is
+ *  printed in rows and headers. */
+export function StatusLabel({ d, className }: { d: StatusLike; className?: string }) {
+  const s = displayStatus(d);
+  const running = isRunning(d.status, d.conclusion);
+  return (
+    <span className={cn("inline-flex items-center gap-2 text-[13px] font-medium", className)}>
+      <Lamp tone={deployTone(d)} pulse={running} size={7} />
+      <span
+        className={cn(
+          s.variant === "success" && "text-foreground",
+          s.variant === "destructive" && "text-stop",
+          s.variant === "warning" && "text-hold",
+          s.variant === "brand" && "text-brand-ink",
+          s.variant === "secondary" && "text-muted-foreground",
+        )}
+      >
+        {s.label}
+      </span>
     </span>
   );
 }
 
-/** Entity avatar — `/api/avatars/{kind}/{id}` when set, initial else. */
+/** Entity avatar — `/api/avatars/{kind}/{id}` when set, initial else.
+ *  Projects get a squared tile (things), people and teams a circle. */
 export function Avatar({
   kind,
   id,
@@ -225,15 +291,20 @@ export function Avatar({
   className?: string;
 }) {
   const cls = cn(
-    "flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-medium uppercase",
+    "flex h-7 w-7 shrink-0 select-none items-center justify-center overflow-hidden border border-border bg-raised text-[11px] font-semibold uppercase text-muted-foreground",
+    kind === "project" ? "rounded-[7px]" : "rounded-full",
     className,
   );
   if (hasAvatar) {
     return (
-      <img src={`/api/avatars/${kind}/${id}`} alt={name} className={cn(cls, "object-cover")} />
+      <img src={`/api/avatars/${kind}/${id}`} alt="" className={cn(cls, "object-cover")} />
     );
   }
-  return <div className={cls}>{name.charAt(0)}</div>;
+  return (
+    <div className={cls} aria-hidden>
+      {name.charAt(0)}
+    </div>
+  );
 }
 
 /** Avatar preview + upload/remove controls. `onChanged` fires after a
@@ -282,8 +353,8 @@ export function AvatarRow({
   }
 
   return (
-    <div className="mb-4 flex items-center gap-3">
-      <Avatar kind={kind} id={id} name={name} hasAvatar={hasAvatar} className="h-10 w-10 text-sm" />
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <Avatar kind={kind} id={id} name={name} hasAvatar={hasAvatar} className="h-11 w-11 text-sm" />
       <input
         ref={input}
         type="file"
@@ -303,7 +374,7 @@ export function AvatarRow({
           Remove
         </Button>
       )}
-      {err && <span className="text-xs text-destructive">{err}</span>}
+      {err && <span className="text-xs text-stop">{err}</span>}
     </div>
   );
 }
@@ -318,8 +389,148 @@ export interface ComboOption {
 export function TimeAgo({ at, className }: { at: string; className?: string }) {
   const d = new Date(at);
   return (
-    <span className={className} title={isNaN(d.getTime()) ? undefined : d.toLocaleString()}>
+    <time
+      dateTime={at}
+      className={cn("tabular", className)}
+      title={isNaN(d.getTime()) ? undefined : d.toLocaleString()}
+    >
       {timeAgo(at)}
+    </time>
+  );
+}
+
+export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <kbd
+      className={cn(
+        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-border bg-raised px-1 text-[10.5px] leading-none text-muted-foreground shadow-[inset_0_-1px_0_var(--rw-rule)]",
+        className,
+      )}
+    >
+      {children}
+    </kbd>
+  );
+}
+
+/** Copy-to-clipboard icon button with a confirmed state. */
+export function CopyButton({
+  value,
+  label = "Copy",
+  className,
+}: {
+  value: string;
+  label?: string;
+  className?: string;
+}) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        navigator.clipboard
+          .writeText(value)
+          .then(() => {
+            setDone(true);
+            setTimeout(() => setDone(false), 1400);
+          })
+          .catch(() => {});
+      }}
+      className={cn(
+        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-raised hover:text-foreground",
+        className,
+      )}
+    >
+      {done ? <Check className="h-3.5 w-3.5 text-go" /> : <Copy className="h-3.5 w-3.5" />}
+    </button>
+  );
+}
+
+/** Segmented control: a small set of mutually exclusive views. */
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  className,
+  label,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: React.ReactNode; title?: string }[];
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cn("inline-flex h-8 items-center rounded-control border border-border bg-raised p-0.5", className)}
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          title={o.title}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-[12.5px] font-medium transition-colors [&_svg]:size-3.5",
+            value === o.value
+              ? "bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.12),0_0_0_1px_var(--rw-rule)]"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Page heading: condensed title, one plain sentence, actions right. */
+export function PageHeader({
+  title,
+  description,
+  actions,
+  meta,
+  className,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+  meta?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <header className={cn("mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4", className)}>
+      <div className="min-w-0">
+        <h1 className="title-condensed text-[28px] leading-[1.1] text-foreground">{title}</h1>
+        {description && (
+          <p className="mt-1.5 max-w-[68ch] text-[14px] text-muted-foreground">{description}</p>
+        )}
+        {meta && <div className="mt-3">{meta}</div>}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+/** Environment tag. Production is the main runway: solid ink. */
+export function EnvChip({ env, className }: { env: string; className?: string }) {
+  const prod = env === "prod" || env === "production";
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[20px] items-center rounded-chip px-1.5 font-mono text-[11px] leading-none",
+        prod ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground",
+        className,
+      )}
+    >
+      {prod ? "production" : env}
     </span>
   );
 }
@@ -352,6 +563,7 @@ export function Menu({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
+      // SAFETY: mousedown targets are DOM nodes.
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -373,7 +585,7 @@ export function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-border px-2.5 text-sm transition-colors hover:bg-accent"
+        className="inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-control border border-border bg-card px-2 text-[13px] transition-colors hover:border-rule-strong hover:bg-raised"
       >
         {trigger ?? <MoreHorizontal className="h-4 w-4" />}
       </button>
@@ -381,7 +593,7 @@ export function Menu({
         <div
           role="menu"
           className={cn(
-            "absolute z-50 mt-1 min-w-44 overflow-hidden rounded-md border border-border bg-card p-1 shadow-xl",
+            "pop-in absolute z-50 mt-1.5 min-w-52 overflow-hidden rounded-card border border-border bg-card p-1 shadow-float",
             align === "end" ? "right-0" : "left-0",
           )}
         >
@@ -396,18 +608,16 @@ export function Menu({
                 item.onSelect();
               }}
               className={cn(
-                "flex w-full items-center justify-between gap-3 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent disabled:opacity-50",
-                item.danger ? "text-red-400" : "text-foreground",
+                "flex w-full items-center justify-between gap-3 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-raised disabled:opacity-45 [&_svg]:size-3.5",
+                item.danger ? "text-stop" : "text-foreground",
               )}
             >
-              <span className="flex min-w-0 items-center gap-2">
-                {item.icon}
+              <span className="flex min-w-0 items-center gap-2.5">
+                {item.icon && <span className="text-muted-foreground">{item.icon}</span>}
                 <span className="truncate">{item.label}</span>
               </span>
               {item.hint && (
-                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                  {item.hint}
-                </span>
+                <span className="shrink-0 font-mono text-[10.5px] text-faint">{item.hint}</span>
               )}
             </button>
           ))}
@@ -418,7 +628,7 @@ export function Menu({
 }
 
 // Searchable dropdown — replaces native <select> (whose popup ignores the
-// dark theme and can't filter). Controlled via value/onChange with string
+// theme and can't filter). Controlled via value/onChange with string
 // values; map numbers/ids at the call site.
 export function ComboBox({
   value,
@@ -460,11 +670,11 @@ export function ComboBox({
     close();
   }
 
-  // Close on outside click / Escape.
   useEffect(() => {
     if (!open) return;
     searchRef.current?.focus();
     const onDown = (e: MouseEvent) => {
+      // SAFETY: mousedown targets are DOM nodes.
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -476,7 +686,7 @@ export function ComboBox({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open ]);
+  }, [open]);
 
   function onTriggerKey(e: React.KeyboardEvent) {
     if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
@@ -494,17 +704,19 @@ export function ComboBox({
       <button
         type="button"
         disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={onTriggerKey}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-transparent px-3 text-sm transition-colors hover:border-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50"
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-control border border-border bg-card px-3 text-[13.5px] transition-colors hover:border-rule-strong focus:border-brand/70 focus:outline-none focus:ring-3 focus:ring-brand/15 disabled:opacity-50"
       >
-        <span className={cn("truncate", selected ? "text-foreground" : "text-muted-foreground")}>
+        <span className={cn("truncate", selected ? "text-foreground" : "text-faint")}>
           {selected ? selected.label : placeholder}
         </span>
-        <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       </button>
       {open && (
-        <div className="absolute z-50 mt-1 max-h-64 w-full overflow-hidden rounded-md border border-border bg-card shadow-xl">
+        <div className="pop-in absolute z-50 mt-1.5 max-h-72 w-full min-w-56 overflow-hidden rounded-card border border-border bg-card shadow-float">
           <div className="flex items-center gap-2 border-b border-border px-3">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <input
@@ -528,12 +740,12 @@ export function ComboBox({
               }}
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
-              className="h-9 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="h-9 w-full bg-transparent text-[13px] text-foreground placeholder:text-faint focus:outline-none"
             />
           </div>
-          <div className="max-h-52 overflow-y-auto p-1">
+          <div role="listbox" className="max-h-56 overflow-y-auto p-1">
             {filtered.length === 0 && (
-              <p className="px-2 py-3 text-center text-xs text-muted-foreground">{emptyText}</p>
+              <p className="px-2 py-4 text-center text-xs text-muted-foreground">{emptyText}</p>
             )}
             {filtered.map((o, i) => {
               const isSel = o.value === value;
@@ -541,25 +753,22 @@ export function ComboBox({
                 <button
                   key={o.value}
                   type="button"
+                  role="option"
+                  aria-selected={isSel}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(o.value)}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors",
-                    i === active ? "bg-accent" : "",
+                    "flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] transition-colors",
+                    i === active && "bg-raised",
                     isSel ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
                   <Check
-                    className={cn(
-                      "h-4 w-4 shrink-0",
-                      isSel ? "text-foreground" : "text-transparent",
-                    )}
+                    className={cn("h-3.5 w-3.5 shrink-0", isSel ? "text-brand-ink" : "text-transparent")}
                   />
                   <span className="min-w-0 flex-1 truncate">{o.label}</span>
                   {o.hint && (
-                    <span className="shrink-0 truncate text-xs text-muted-foreground/70">
-                      {o.hint}
-                    </span>
+                    <span className="shrink-0 truncate font-mono text-[11px] text-faint">{o.hint}</span>
                   )}
                 </button>
               );
@@ -571,34 +780,41 @@ export function ComboBox({
   );
 }
 
-/** Empty state — muted icon in a bordered box, title, subtext, actions.
- *  The one pattern for "nothing here yet" across the dashboard. */
+/** Empty state — an unlit strip, a title, one line of direction, and
+ *  the action that fills it. */
 export function EmptyState({
   icon: Icon,
   title,
   children,
   hint,
+  className,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   children?: React.ReactNode;
   hint?: string;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-lg border border-dashed border-border px-8 py-12 text-center">
-      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-card">
-        <Icon className="h-5 w-5 text-muted-foreground" />
+    <div
+      className={cn(
+        "flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-12 text-center",
+        className,
+      )}
+    >
+      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card">
+        <Icon className="h-[18px] w-[18px] text-muted-foreground" />
       </div>
-      <p className="text-sm font-medium">{title}</p>
-      {hint && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{hint}</p>}
-      {children && <div className="mt-5">{children}</div>}
+      <p className="text-[15px] font-semibold">{title}</p>
+      {hint && <p className="mt-1 max-w-sm text-[13.5px] text-muted-foreground">{hint}</p>}
+      {children && <div className="mt-5 flex flex-wrap justify-center gap-2">{children}</div>}
     </div>
   );
 }
 
-// Settings card footer (Vercel's pattern): a divided row — "Learn more"
-// doc link left, status text + actions right. `doc` is the only honest
-// part: omit it rather than link to docs that don't exist.
+// Settings card footer: a divided row — "Learn more" doc link left,
+// status text + actions right. `doc` is the only honest part: omit it
+// rather than link to docs that don't exist.
 export function CardFooter({
   doc,
   docLabel,
@@ -609,13 +825,13 @@ export function CardFooter({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="-mx-4 mt-4 flex items-center justify-between gap-3 border-t border-border px-4 pt-3">
+    <div className="-mx-4 -mb-4 mt-4 flex items-center justify-between gap-3 rounded-b-card border-t border-border bg-raised/60 px-4 py-2.5">
       {doc ? (
         <a
           href={doc}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
         >
           {docLabel ?? "Learn more"}
           <ArrowUpRight className="h-3 w-3" />
@@ -628,8 +844,7 @@ export function CardFooter({
   );
 }
 
-// Section header with a neutral medallion icon — one visual language for
-// card sections across Settings, Teams, and project flows.
+// Section header for settings-style cards: small icon, title, one line.
 export function SectionHead({
   icon: Icon,
   title,
@@ -640,13 +855,13 @@ export function SectionHead({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="mb-4 flex items-start gap-2.5">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-accent/50">
-        <Icon className="h-4 w-4 text-muted-foreground" />
+    <div className="mb-4 flex items-start gap-3">
+      <div className="mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-border bg-raised">
+        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
       </div>
-      <div className="min-w-0 pt-0.5">
-        <h2 className="text-sm font-medium">{title}</h2>
-        {children && <div className="mt-1 text-xs text-muted-foreground">{children}</div>}
+      <div className="min-w-0">
+        <h2 className="text-[15px] font-semibold leading-7">{title}</h2>
+        {children && <div className="text-[13px] text-muted-foreground">{children}</div>}
       </div>
     </div>
   );

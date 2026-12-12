@@ -1,6 +1,8 @@
 import { api, type Deployment, type Project } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Bell, Copy, ExternalLink, FolderGit2, LayoutDashboard, Plus, Rocket, ScrollText, Settings, Users } from "lucide-react";
+import { Lamp } from "@/components/brand";
+import { Kbd, deployTone } from "@/components/ui";
+import { Bell, Copy, CornerDownLeft, ExternalLink, FolderGit2, LayoutDashboard, PieChart, Plus, Rocket, ScrollText, Search, Settings, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -37,6 +39,13 @@ const PAGES: Item[] = [
     icon: <ScrollText className="h-4 w-4" />,
     to: "/activity",
   },
+  {
+    id: "nav:usage",
+    label: "Usage",
+    hint: "build minutes, bandwidth",
+    icon: <PieChart className="h-4 w-4" />,
+    to: "/usage",
+  },
   { id: "nav:teams", label: "Teams", icon: <Users className="h-4 w-4" />, to: "/teams" },
   {
     id: "nav:notifications",
@@ -53,6 +62,7 @@ const PAGES: Item[] = [
 ];
 
 const PROJECT_TABS: [string, string][] = [
+  ["Overview", "overview"],
   ["Deployments", "deployments"],
   ["Logs", "logs"],
   ["Environment", "environment"],
@@ -170,7 +180,7 @@ export function CommandPalette() {
           label,
           hint: scopedProject.name,
           icon: <FolderGit2 className="h-4 w-4" />,
-          to: tab === "deployments" ? `/projects/${scopedId}` : `/projects/${scopedId}?tab=${tab}`,
+          to: tab === "overview" ? `/projects/${scopedId}` : `/projects/${scopedId}?tab=${tab}`,
         })),
         ...scopedActions,
       ].filter(match)
@@ -188,9 +198,13 @@ export function CommandPalette() {
   const deploymentItems: Item[] = deployments
     .map((d) => ({
       id: `dep:${d.id}`,
-      label: `${d.commit_sha.slice(0, 7)} — ${d.project_name ?? "deployment"}`,
+      label: `${d.project_name ?? "deployment"} ${d.commit_sha.slice(0, 7)}`,
       hint: d.environment_id === "prod" ? "production" : d.environment_id,
-      icon: <Rocket className="h-4 w-4" />,
+      icon: (
+        <span className="flex h-4 w-4 items-center justify-center">
+          <Lamp tone={deployTone(d)} size={7} />
+        </span>
+      ),
       to: `/deployments/${d.id}`,
     }))
     .filter((it) => !query || fuzzy(query, it.label) || fuzzy(query, it.id));
@@ -206,16 +220,18 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[18vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#0f131a]/55 px-4 pt-[14vh] backdrop-blur-[2px]"
       onMouseDown={() => setOpen(false)}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="w-full max-w-lg overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+        className="pop-in w-full max-w-xl overflow-hidden rounded-panel border border-border bg-card shadow-float"
         onMouseDown={(e) => e.stopPropagation()}
       >
+        <div className="flex items-center gap-3 border-b border-border px-4">
+        <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
           role="combobox"
@@ -237,10 +253,12 @@ export function CommandPalette() {
               go(items[sel]);
             }
           }}
-          placeholder="Jump to a project or page…"
-          className="w-full border-b border-border bg-transparent px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none"
+          placeholder="Find a project, deployment, or page"
+          className="h-12 w-full bg-transparent text-[15px] placeholder:text-faint focus:outline-none"
         />
-        <div role="listbox" className="max-h-72 overflow-y-auto p-1.5">
+        <Kbd>esc</Kbd>
+        </div>
+        <div role="listbox" className="max-h-[min(420px,55vh)] overflow-y-auto p-1.5">
           {items.length === 0 && (
             <p className="px-3 py-6 text-center text-xs text-muted-foreground">No matches</p>
           )}
@@ -256,7 +274,7 @@ export function CommandPalette() {
             if (groupItems.length === 0) return null;
             return (
               <div key={group}>
-                <div className="px-3 pb-1 pt-2 text-[11px] font-medium text-muted-foreground/70">
+                <div className="px-3 pb-1 pt-2.5 text-[11.5px] font-medium text-faint">
                   {group}
                 </div>
                 {groupItems.map((it) => {
@@ -269,15 +287,16 @@ export function CommandPalette() {
                       onMouseEnter={() => setSel(i)}
                       onClick={() => go(it)}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm",
-                        i === sel ? "bg-accent" : "",
+                        "flex w-full items-center gap-3 rounded-[7px] px-3 py-2 text-left text-[13.5px]",
+                        i === sel ? "bg-raised" : "",
                       )}
                     >
                       <span className={cn("text-muted-foreground", i === sel && "text-foreground")}>{it.icon}</span>
                       <span className="flex-1 truncate">{it.label}</span>
                       {it.hint && (
-                        <span className="truncate font-mono text-xs text-muted-foreground">{it.hint}</span>
+                        <span className="truncate font-mono text-[11.5px] text-muted-foreground">{it.hint}</span>
                       )}
+                      {i === sel && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-faint" />}
                     </button>
                   );
                 })}
@@ -285,10 +304,10 @@ export function CommandPalette() {
             );
           })}
         </div>
-        <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
-          <span>↑↓ navigate</span>
-          <span>↵ open</span>
-          <span>esc close</span>
+        <div className="flex items-center gap-4 border-t border-border bg-raised/50 px-4 py-2 text-[11.5px] text-muted-foreground">
+          <span className="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
+          <span className="flex items-center gap-1.5"><Kbd>↵</Kbd> open</span>
+          <span className="ml-auto flex items-center gap-1.5"><Kbd>?</Kbd> shortcuts</span>
         </div>
       </div>
     </div>

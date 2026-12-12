@@ -792,7 +792,7 @@ function BypassSecret({ id }: { id: string }) {
           </Button>
         </div>
       </div>
-      <code className="block truncate rounded bg-black/40 px-2 py-1 font-mono text-xs text-muted-foreground">
+      <code className="block truncate rounded bg-sunken px-2 py-1 font-mono text-xs text-muted-foreground">
         {hidden ? "•".repeat(48) : secret}
       </code>
       <p className="text-xs text-muted-foreground">

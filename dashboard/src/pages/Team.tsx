@@ -546,7 +546,7 @@ export default function TeamPage({ me }: { me: Me }) {
 
   if (!team) {
     return (
-      <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
+      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
         {error ? (
           <EmptyState icon={Users} title="Team unavailable" hint={error} />
         ) : (
@@ -575,12 +575,12 @@ export default function TeamPage({ me }: { me: Me }) {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-9 w-9 text-sm" />
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-semibold">
+            <h1 className="title-condensed flex items-center gap-2 text-[28px] leading-[1.1]">
               {team.name}
               <Badge variant={myRole === "owner" ? "brand" : myRole === "admin" ? "default" : "secondary"}>{myRole}</Badge>
             </h1>

@@ -181,7 +181,7 @@ export function Analytics({ id }: { id: string }) {
           onChange={(e) => setGsc(e.target.value)}
         />
         {((provider !== "none" && !needsFields) || meta) && (
-          <pre className="overflow-x-auto rounded-md border border-border bg-black/40 p-3 font-mono text-xs text-muted-foreground">
+          <pre className="overflow-x-auto rounded-md border border-border bg-sunken p-3 font-mono text-xs text-muted-foreground">
             {[meta, snippet].filter(Boolean).join("\n")}
           </pre>
         )}
@@ -230,7 +230,7 @@ export function WebAnalytics({ id }: { id: string }) {
   }
 
   const toggleCls = (on: boolean) =>
-    `relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-muted"}`;
+    `relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-go" : "bg-muted"}`;
   const knob = (on: boolean) =>
     `absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? "left-[18px]" : "left-0.5"}`;
 

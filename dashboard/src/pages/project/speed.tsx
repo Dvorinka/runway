@@ -85,7 +85,7 @@ export function Speed({ id }: { id: string }) {
             aria-checked={enabled}
             aria-label="Enable speed insights"
             className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-              enabled ? "bg-emerald-500" : "bg-muted"
+              enabled ? "bg-go" : "bg-muted"
             }`}
           >
             <span
@@ -113,10 +113,10 @@ export function Speed({ id }: { id: string }) {
                 val == null
                   ? "text-muted-foreground"
                   : val <= v.good
-                    ? "text-emerald-400"
+                    ? "text-go"
                     : val <= v.poor
-                      ? "text-amber-400"
-                      : "text-red-400";
+                      ? "text-hold"
+                      : "text-stop";
               return (
                 <Card key={v.key} className="p-3">
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{v.label}</p>

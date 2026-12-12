@@ -73,7 +73,7 @@ export default function InvitePage() {
             <Button
               onClick={accept}
               disabled={busy || preview.expired || !preview.yours}
-              className="bg-brand text-white hover:bg-brand/90"
+              className="bg-brand text-brand-foreground hover:bg-brand/90"
             >
               {busy ? "Joining…" : `Accept invite`}
             </Button>

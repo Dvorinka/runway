@@ -1,193 +1,228 @@
 import { api, type Deployment, type Project } from "@/lib/api";
-import { DeploymentRow } from "@/components/DeploymentRow";
-import { Card, EmptyState, Skeleton, isRunning } from "@/components/ui";
-import { ProjectCard } from "@/pages/Projects";
+import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
+import { TrafficStrip } from "@/components/viz/TrafficStrip";
+import { RunwayStrip } from "@/components/viz/RunwayStrip";
+import { Avatar, Button, EmptyState, PageHeader, Segmented, Skeleton, StatusLabel, deployTone, isFailed, isRunning } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { Activity, AlertTriangle, FolderGit2, Percent, Rocket } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { AlertTriangle, FolderPlus, Plus, Rocket } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
-const WEEK = 7 * 24 * 3600 * 1000;
+
+function Figure({
+  value,
+  label,
+  tone,
+}: {
+  value: string;
+  label: string;
+  tone?: "intent" | "stop";
+}) {
+  return (
+    <div className="min-w-0">
+      <div
+        className={cn(
+          "designator text-[34px] text-foreground",
+          tone === "intent" && "text-brand-ink",
+          tone === "stop" && "text-stop",
+        )}
+      >
+        {value}
+      </div>
+      <div className="mt-1 text-[12.5px] text-muted-foreground">{label}</div>
+    </div>
+  );
+}
 
 export default function Overview() {
+  const nav = useNavigate();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [deployments, setDeployments] = useState<Deployment[] | null>(null);
+  const [hours, setHours] = useState<"24" | "168">("24");
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    api.projects().then((r) => setProjects(r.projects)).catch(() => {});
-    api.deploymentsIndex().then((r) => setDeployments(r.deployments)).catch(() => {});
+    api.projects().then((r) => setProjects(r.projects)).catch(() => setProjects([]));
+    const load = () =>
+      api
+        .deploymentsIndex({ hours: 168, limit: 500 })
+        .then((r) => {
+          setDeployments(r.deployments);
+          setNow(Date.now());
+        })
+        .catch(() => setDeployments((d) => d ?? []));
+    load();
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 15_000);
+    return () => clearInterval(t);
   }, []);
 
-  const week = deployments?.filter(
-    (d) => Date.now() - new Date(d.created_at).getTime() < WEEK,
+  const span = Number(hours) * 3600_000;
+  const windowed = useMemo(
+    () => deployments?.filter((d) => now - new Date(d.created_at).getTime() < span) ?? [],
+    [deployments, now, span],
   );
-  const concluded = week?.filter((d) => d.conclusion || d.status === "fail");
-  const successRate =
-    concluded && concluded.length > 0
-      ? Math.round(
-          (concluded.filter((d) => d.conclusion === "succeeded").length / concluded.length) * 100,
-        )
-      : null;
   const running = deployments?.filter((d) => isRunning(d.status, d.conclusion)) ?? [];
-  const down =
-    deployments?.filter(
-      (d) =>
-        d.conclusion === "succeeded" &&
-        ["crashed", "dead", "missing", "paused"].includes(d.computed_status ?? ""),
-    ) ?? [];
+  const landed = windowed.filter((d) => d.conclusion === "succeeded").length;
+  const failed = windowed.filter(isFailed).length;
+  const concluded = landed + failed;
+  const rate = concluded ? Math.round((landed / concluded) * 100) : null;
 
-  const stats: {
-    label: string;
-    value: string;
-    cls?: string;
-    icon: typeof FolderGit2;
-    hot?: boolean;
-    to: string;
-  }[] = [
-    { label: "Projects", value: projects ? String(projects.length) : "—", icon: FolderGit2, to: "/projects" },
-    { label: "Deploys (7d)", value: week ? String(week.length) : "—", icon: Rocket, to: "/deployments" },
-    {
-      label: "Running",
-      value: deployments ? String(running.length) : "—",
-      cls: running.length > 0 ? "text-brand" : undefined,
-      icon: Activity,
-      hot: running.length > 0,
-      to: "/deployments?status=running",
-    },
-    {
-      label: "Success rate",
-      value: successRate !== null ? `${successRate}%` : "—",
-      icon: Percent,
-      to: "/deployments?status=succeeded",
-    },
-    {
-      label: "Down",
-      value: String(down.length),
-      cls: down.length > 0 ? "text-destructive" : undefined,
-      icon: AlertTriangle,
-      hot: down.length > 0,
-      to: down.length > 0 ? "#attention" : "/deployments",
-    },
-  ];
+  const byProject = useMemo(() => {
+    const m = new Map<string, Deployment[]>();
+    for (const d of deployments ?? []) {
+      const list = m.get(d.project_id) ?? [];
+      list.push(d);
+      m.set(d.project_id, list);
+    }
+    return m;
+  }, [deployments]);
+
+  // Needs a look: production containers that stopped serving, and
+  // projects whose newest deployment on an environment failed.
+  const attention = useMemo(() => {
+    const out: Deployment[] = [];
+    const seen = new Set<string>();
+    for (const d of deployments ?? []) {
+      const key = `${d.project_id}:${d.environment_id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (isFailed(d)) out.push(d);
+      else if (d.conclusion === "succeeded" && deployTone(d) !== "go" && deployTone(d) !== "off") out.push(d);
+    }
+    return out;
+  }, [deployments]);
 
   return (
-    <div className="page-enter mx-auto max-w-6xl p-4 sm:p-8">
-      <h1 className="text-xl font-semibold">Overview</h1>
-      <p className="mb-6 mt-1 text-sm text-muted-foreground">
-        Instance health and recent activity at a glance.
-      </p>
-      <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {stats.map(({ label, value, cls, icon: Icon, hot, to }) => (
-          <Link key={label} to={to} className="block">
-          <Card className="group p-4 transition-colors hover:border-muted-foreground/25">
-            <div className="mb-2 flex items-center justify-between">
-              <div className="text-xs text-muted-foreground">{label}</div>
-              <div
-                className={`flex h-6 w-6 items-center justify-center rounded-md border ${
-                  hot ? "border-brand/30 bg-brand/10" : "border-border bg-accent/50"
-                }`}
-              >
-                <Icon className={`h-3.5 w-3.5 ${hot ? "text-brand" : "text-muted-foreground"}`} />
-              </div>
-            </div>
-            <div className={`font-mono text-2xl tabular-nums ${cls ?? ""}`}>{value}</div>
-            {label === "Success rate" && successRate !== null && (
-              <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-all",
-                    successRate >= 90 ? "bg-success" : successRate >= 50 ? "bg-warning" : "bg-danger",
-                  )}
-                  style={{ width: `${successRate}%` }}
-                />
-              </div>
-            )}
-          </Card>
-          </Link>
-        ))}
-      </div>
-      {down.length > 0 && (
-        <section id="attention" className="mb-8">
-          <h2 className="mb-3 text-sm font-medium text-destructive">Needs attention</h2>
-          <div className="grid grid-cols-1 gap-2">
-            {down.map((d) => (
-              <DeploymentRow key={d.id} d={d} showProject />
-            ))}
+    <div className="page-enter mx-auto max-w-[1180px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <PageHeader
+        title="Overview"
+        description="Deployments across every project, as they happen."
+        actions={
+          <Button size="sm" variant="outline" onClick={() => nav("/projects?new=1")}>
+            <Plus /> New project
+          </Button>
+        }
+      />
+
+      <section aria-labelledby="traffic" className="mb-10">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <div className="flex flex-wrap gap-x-10 gap-y-4">
+            <Figure value={deployments ? String(windowed.length) : "–"} label="Deployments" />
+            <Figure value={rate === null ? "–" : `${rate}%`} label="Ready" />
+            <Figure value={deployments ? String(failed) : "–"} label="Failed" tone={failed ? "stop" : undefined} />
+            <Figure
+              value={deployments ? String(running.length) : "–"}
+              label="In progress"
+              tone={running.length ? "intent" : undefined}
+            />
           </div>
-        </section>
-      )}
-      {running.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-3 text-sm font-medium text-muted-foreground">Deploying now</h2>
-          <div className="grid grid-cols-1 gap-2">
-            {running.map((d) => (
-              <DeploymentRow key={d.id} d={d} showProject />
-            ))}
+          <div className="flex items-center gap-3">
+            <h2 id="traffic" className="sr-only">
+              Traffic
+            </h2>
+            <Segmented
+              label="Time window"
+              value={hours}
+              onChange={setHours}
+              options={[
+                { value: "24", label: "24 hours" },
+                { value: "168", label: "7 days" },
+              ]}
+            />
           </div>
-        </section>
-      )}
-      <section className="mb-8">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-medium text-muted-foreground">Projects</h2>
-          <Link to="/projects" className="text-xs text-muted-foreground hover:text-foreground">
-            View all →
-          </Link>
-        </div>
-        {projects === null ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-[104px]" />
-            ))}
-          </div>
-        ) : projects.length === 0 ? (
-          <EmptyState
-            icon={Rocket}
-            title="No projects yet"
-            hint="Deploy from git or uploads — each project gets preview URLs and rollbacks."
-          >
-            <Link
-              to="/projects"
-              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-            >
-              Create your first project
-            </Link>
-          </EmptyState>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.slice(0, 6).map((p) => (
-              <ProjectCard key={p.id} p={p} />
-            ))}
-          </div>
-        )}
-      </section>
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-medium text-muted-foreground">Recent deployments</h2>
-          <Link to="/deployments" className="text-xs text-muted-foreground hover:text-foreground">
-            View all →
-          </Link>
         </div>
         {deployments === null ? (
-          <div className="grid grid-cols-1 gap-2">
-            {[0, 1].map((i) => (
-              <Skeleton key={i} className="h-[64px]" />
-            ))}
-          </div>
+          <Skeleton className="h-[188px] rounded-panel" />
         ) : (
-          <div className="grid grid-cols-1 gap-2">
-            {deployments.slice(0, 8).map((d) => (
-              <DeploymentRow key={d.id} d={d} showProject />
-            ))}
-            {deployments.length === 0 && (
+          <TrafficStrip deployments={deployments} hours={Number(hours)} now={now} />
+        )}
+      </section>
+
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-10">
+          {attention.length > 0 && (
+            <section>
+              <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold">
+                <AlertTriangle className="h-4 w-4 text-hold" />
+                Needs a look
+                <span className="font-mono text-[12px] font-normal text-muted-foreground">
+                  {attention.length}
+                </span>
+              </h2>
+              <DeploymentList className="border-hold/30">
+                {attention.map((d) => (
+                  <DeploymentRow key={d.id} d={d} showProject />
+                ))}
+              </DeploymentList>
+            </section>
+          )}
+          <section>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold">Recent deployments</h2>
+              <Link to="/deployments" className="text-[13px] text-muted-foreground hover:text-foreground">
+                View all
+              </Link>
+            </div>
+            {deployments === null ? (
+              <Skeleton className="h-[260px]" />
+            ) : deployments.length === 0 ? (
               <EmptyState
                 icon={Rocket}
                 title="Nothing deployed yet"
-                hint="Push to a linked repo or upload a build to ship your first deploy."
+                hint="Push to a linked repository, or drop a build onto a project."
               />
+            ) : (
+              <DeploymentList>
+                {deployments.slice(0, 10).map((d) => (
+                  <DeploymentRow key={d.id} d={d} showProject />
+                ))}
+              </DeploymentList>
             )}
+          </section>
+        </div>
+
+        <aside className="min-w-0">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[15px] font-semibold">Projects</h2>
+            <Link to="/projects" className="text-[13px] text-muted-foreground hover:text-foreground">
+              All projects
+            </Link>
           </div>
-        )}
-      </section>
+          {projects === null ? (
+            <Skeleton className="h-[240px]" />
+          ) : projects.length === 0 ? (
+            <EmptyState icon={FolderPlus} title="No projects yet" hint="Connect a repository or upload a build.">
+              <Button size="sm" onClick={() => nav("/projects?new=1")}>
+                New project
+              </Button>
+            </EmptyState>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
+              {projects.slice(0, 8).map((p) => {
+                const deps = byProject.get(p.id) ?? (p.latest_deployment ? [p.latest_deployment] : []);
+                const latest = deps[0] ?? p.latest_deployment ?? null;
+                return (
+                  <li key={p.id}>
+                    <Link
+                      to={`/projects/${p.id}`}
+                      className="block px-4 py-3 transition-colors hover:bg-raised/70"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-6 w-6 text-[10px]" />
+                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{p.name}</span>
+                        {latest && <StatusLabel d={latest} className="text-[12px]" />}
+                      </div>
+                      <RunwayStrip deployments={deps} className="mt-2.5" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

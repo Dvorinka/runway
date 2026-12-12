@@ -257,6 +257,26 @@ export interface TeamWebhook {
   status: string;
 }
 
+export interface Usage {
+  days: number;
+  deployments: number;
+  succeeded: number;
+  failed: number;
+  build_seconds: number;
+  artifact_bytes: number;
+  image_bytes: number;
+  bandwidth_bytes: number;
+}
+
+export interface DeployHook {
+  id: string;
+  name: string;
+  branch: string | null;
+  created_at: string;
+  /** Masked: the token is only shown once, at creation. */
+  url: string;
+}
+
 export interface CreateProjectInput {
   name: string;
   provider?: string;
@@ -398,7 +418,25 @@ export const api = {
 
   deployments: (projectId: string) =>
     req<{ deployments: Deployment[] }>(`/api/v1/projects/${projectId}/deployments`),
-  deploymentsIndex: () => req<{ deployments: Deployment[] }>("/api/v1/deployments"),
+  deploymentsIndex: (q?: { limit?: number; hours?: number }) => {
+    const p = new URLSearchParams();
+    if (q?.limit) p.set("limit", String(q.limit));
+    if (q?.hours) p.set("hours", String(q.hours));
+    const s = p.toString();
+    return req<{ deployments: Deployment[] }>(`/api/v1/deployments${s ? `?${s}` : ""}`);
+  },
+  projectUsage: (id: string, days = 30) =>
+    req<Usage>(`/api/v1/projects/${id}/usage?days=${days}`),
+  teamUsage: (id: string, days = 30) => req<Usage>(`/api/v1/teams/${id}/usage?days=${days}`),
+  deployHooks: (projectId: string) =>
+    req<{ hooks: DeployHook[] }>(`/api/v1/projects/${projectId}/hooks`),
+  createDeployHook: (projectId: string, body: { name?: string; branch?: string }) =>
+    req<{ hook: { id: string; name: string; branch: string | null }; url: string }>(
+      `/api/v1/projects/${projectId}/hooks`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  deleteDeployHook: (projectId: string, hookId: string) =>
+    req<void>(`/api/v1/projects/${projectId}/hooks/${hookId}`, { method: "DELETE" }),
   deploy: (projectId: string, body: { branch?: string } = {}) =>
     req<Deployment>(`/api/v1/projects/${projectId}/deployments`, {
       method: "POST",

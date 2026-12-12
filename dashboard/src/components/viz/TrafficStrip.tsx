@@ -1,0 +1,182 @@
+// Overview hero: every project is a lane of runway, every deployment a
+// light at the moment it started, "now" is the threshold at the right.
+// In-progress deployments roll toward it in orange.
+import type { Deployment } from "@/lib/api";
+import { Lamp } from "@/components/brand";
+import { deployTone, displayStatus, isRunning } from "@/components/ui";
+import { cn, firstLine, timeAgo } from "@/lib/utils";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+
+const MAX_LANES = 6;
+
+interface Lane {
+  id: string;
+  name: string;
+  deps: Deployment[];
+}
+
+function lanesOf(deps: Deployment[]): Lane[] {
+  const map = new Map<string, Lane>();
+  for (const d of deps) {
+    const lane = map.get(d.project_id) ?? {
+      id: d.project_id,
+      name: d.project_name ?? d.project_id.slice(0, 8),
+      deps: [],
+    };
+    lane.deps.push(d);
+    map.set(d.project_id, lane);
+  }
+  // Busiest-recent first: the API returns newest first, so insertion
+  // order already ranks lanes by their latest deployment.
+  const lanes = [...map.values()];
+  if (lanes.length <= MAX_LANES) return lanes;
+  const head = lanes.slice(0, MAX_LANES - 1);
+  const rest = lanes.slice(MAX_LANES - 1);
+  return [
+    ...head,
+    { id: "_rest", name: `${rest.length} more`, deps: rest.flatMap((l) => l.deps) },
+  ];
+}
+
+export function TrafficStrip({
+  deployments,
+  hours,
+  now,
+}: {
+  deployments: Deployment[];
+  hours: number;
+  now: number;
+}) {
+  const [hover, setHover] = useState<string | null>(null);
+  const span = hours * 3600_000;
+  const start = now - span;
+  const inWindow = deployments.filter((d) => {
+    const t = new Date(d.created_at).getTime();
+    return t >= start || isRunning(d.status, d.conclusion);
+  });
+  const lanes = lanesOf(inWindow);
+  const pos = (iso: string) =>
+    Math.min(100, Math.max(0, ((new Date(iso).getTime() - start) / span) * 100));
+
+  const ticks =
+    hours <= 24
+      ? [0, 6, 12, 18, 24].map((h) => ({ at: ((24 - h) / 24) * 100, label: h ? `${h}h` : "now" }))
+      : [0, 1, 2, 3, 4, 5, 6, 7].map((d) => ({
+          at: ((7 - d) / 7) * 100,
+          label: d ? `${d}d` : "now",
+        }));
+
+  return (
+    <div className="asphalt relative overflow-hidden rounded-panel">
+      <div className="relative px-3 pb-2 pt-3 sm:px-4">
+        {lanes.length === 0 && (
+          <div className="flex h-[132px] items-center justify-center text-[13px] text-[#8b96a7]">
+            No deployments in the last {hours <= 24 ? "24 hours" : "7 days"}.
+          </div>
+        )}
+        <ul className="space-y-1.5">
+          {lanes.map((lane) => (
+            <li key={lane.id} className="grid grid-cols-[76px_1fr] items-center gap-3 sm:grid-cols-[136px_1fr]">
+              {lane.id === "_rest" ? (
+                <span className="truncate text-[12px] text-[#8b96a7]">{lane.name}</span>
+              ) : (
+                <Link
+                  to={`/projects/${lane.id}`}
+                  className="truncate text-[12.5px] font-medium text-[#dfe5ec] hover:text-white"
+                  title={lane.name}
+                >
+                  {lane.name}
+                </Link>
+              )}
+              <div className="relative h-7 rounded-[4px] bg-white/[0.035]">
+                <span aria-hidden className="centerline absolute inset-x-1 top-1/2 h-[2px] -translate-y-1/2 opacity-70" />
+                <span aria-hidden className="threshold absolute inset-y-0.5 right-0.5 w-1.5 opacity-50" />
+                {lane.deps.map((d) => {
+                  const running = isRunning(d.status, d.conclusion);
+                  const left = pos(d.created_at);
+                  const s = displayStatus(d);
+                  const id = `${lane.id}:${d.id}`;
+                  return (
+                    <span key={d.id}>
+                      {running && (
+                        // The takeoff roll: start → now, still in motion.
+                        <span
+                          aria-hidden
+                          className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[linear-gradient(90deg,transparent,var(--rw-intent))]"
+                          style={{ left: `${left}%`, right: 0 }}
+                        />
+                      )}
+                      <Link
+                        to={`/deployments/${d.id}`}
+                        aria-label={`${lane.name} ${d.commit_sha.slice(0, 7)} ${s.label}, ${timeAgo(d.created_at)}`}
+                        onMouseEnter={() => setHover(id)}
+                        onMouseLeave={() => setHover((h) => (h === id ? null : h))}
+                        onFocus={() => setHover(id)}
+                        onBlur={() => setHover((h) => (h === id ? null : h))}
+                        className="group absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                        style={{ left: running ? "calc(100% - 10px)" : `${left}%` }}
+                      >
+                        <Lamp
+                          tone={deployTone(d)}
+                          size={running ? 10 : 8}
+                          pulse={running}
+                          className="transition-transform duration-150 group-hover:scale-150"
+                        />
+                      </Link>
+                      {hover === id && (
+                        <div
+                          role="tooltip"
+                          className={cn(
+                            "pop-in pointer-events-none absolute bottom-full z-20 mb-2 w-60 rounded-card border border-white/10 bg-[#151b24] p-2.5 text-left shadow-float",
+                            left > 70 || running ? "right-0" : left < 30 ? "left-0" : "-translate-x-1/2",
+                          )}
+                          style={left >= 30 && left <= 70 && !running ? { left: `${left}%` } : undefined}
+                        >
+                          <div className="flex items-center gap-2 text-[12.5px] font-medium text-white">
+                            <Lamp tone={deployTone(d)} size={7} />
+                            {s.label}
+                            <span className="ml-auto font-mono text-[11px] text-[#8b96a7]">
+                              {d.commit_sha.slice(0, 7)}
+                            </span>
+                          </div>
+                          {firstLine(d.commit_meta?.message) && (
+                            <p className="mt-1 line-clamp-2 text-[12px] text-[#b5bfcc]">
+                              {firstLine(d.commit_meta?.message)}
+                            </p>
+                          )}
+                          <p className="mt-1.5 font-mono text-[11px] text-[#8b96a7]">
+                            {d.branch} to {d.environment_id === "prod" ? "production" : d.environment_id},{" "}
+                            {timeAgo(d.created_at)}
+                          </p>
+                        </div>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-1.5 grid grid-cols-[76px_1fr] gap-3 sm:grid-cols-[136px_1fr]">
+          <span />
+          <div className="relative h-4 font-mono text-[10.5px] text-[#6b7789]">
+            {ticks.map((t, i) => (
+              <span
+                key={t.label}
+                className={cn(
+                  "absolute top-0",
+                  i === 0 ? "-translate-x-full" : i === ticks.length - 1 ? "" : "-translate-x-1/2",
+                  i === ticks.length - 1 && "left-0",
+                )}
+                style={i === ticks.length - 1 ? undefined : { left: `${t.at}%` }}
+              >
+                {t.label === "now" ? "now" : `−${t.label}`}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

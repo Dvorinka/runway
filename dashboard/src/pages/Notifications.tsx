@@ -23,9 +23,9 @@ export default function NotificationsPage() {
   }, []);
 
   return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">
+        <h1 className="title-condensed text-[28px] leading-[1.1]">
           Notifications
           {unread > 0 && (
             <Badge variant="warning" className="ml-2">
