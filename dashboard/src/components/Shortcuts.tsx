@@ -51,7 +51,7 @@ export function Shortcuts() {
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard shortcuts"
-        className="pop-in w-full max-w-sm overflow-hidden rounded-panel border border-border bg-card shadow-float"
+        className="pop-in w-full max-w-sm overflow-hidden rounded-panel bg-card shadow-float"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">

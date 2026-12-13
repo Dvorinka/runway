@@ -8,9 +8,10 @@ import {
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel, type GitProvider } from "@/lib/gitproviders";
 import { Avatar, Button, ComboBox, CopyButton, EmptyState, Input, PageHeader, Segmented, Skeleton, StatusLabel } from "@/components/ui";
 import { RunwayStrip } from "@/components/viz/RunwayStrip";
+import { ProjectCard } from "@/components/ProjectCard";
 import type { Deployment } from "@/lib/api";
 import { cn, firstLine, timeAgo } from "@/lib/utils";
-import { ArrowUpRight, BookOpen, FolderPlus, GitBranch, LayoutGrid, List, Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, FolderPlus, LayoutGrid, List, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -227,7 +228,7 @@ function NewProject({ onDone }: { onDone: () => void }) {
   );
 
   return (
-    <section className="pop-in mb-8 rounded-panel border border-border bg-card p-5 sm:p-6" aria-label="New project">
+    <section className="pop-in mb-8 surface rounded-panel p-5 sm:p-6" aria-label="New project">
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
           <h2 className="text-[17px] font-semibold">New project</h2>
@@ -401,64 +402,6 @@ function hostOf(url: string) {
   return url.replace(/^https?:\/\//, "");
 }
 
-export function ProjectCard({ p, deps }: { p: Project; deps: Deployment[] }) {
-  const latest = deps[0] ?? p.latest_deployment ?? null;
-  const href = p.url ? (p.url.startsWith("http") ? p.url : `https://${p.url}`) : null;
-  return (
-    <div className="group relative flex h-full flex-col rounded-card border border-border bg-card p-4 transition-[border-color,box-shadow] hover:border-rule-strong hover:shadow-[0_1px_0_var(--rw-rule-strong)]">
-      <div className="flex items-start gap-3">
-        <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-9 w-9 text-[13px]" />
-        <div className="min-w-0 flex-1">
-          <Link to={`/projects/${p.id}`} className="block truncate text-[15px] font-semibold after:absolute after:inset-0 after:rounded-card">
-            {p.name}
-          </Link>
-          {href ? (
-            <span className="relative z-10 flex min-w-0 items-center gap-1">
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                className="truncate font-mono text-[12px] text-muted-foreground hover:text-foreground"
-              >
-                {hostOf(href)}
-              </a>
-            </span>
-          ) : (
-            <span className="text-[12px] text-faint">No URL yet</span>
-          )}
-        </div>
-        {latest && <StatusLabel d={latest} className="shrink-0 text-[12px]" />}
-      </div>
-      <RunwayStrip deployments={deps.length ? deps : latest ? [latest] : []} className="mt-4" />
-      <div className="mt-3 min-h-[38px]">
-        {latest ? (
-          <>
-            <p className="truncate text-[13px]">{firstLine(latest.commit_meta?.message) || latest.commit_sha.slice(0, 7)}</p>
-            <p className="mt-0.5 flex items-center gap-2 font-mono text-[11.5px] text-muted-foreground">
-              <GitBranch className="h-3 w-3" />
-              <span className="truncate">{latest.branch}</span>
-              <span className="text-faint">{latest.commit_sha.slice(0, 7)}</span>
-              <span className="ml-auto shrink-0 font-sans">{timeAgo(latest.created_at)}</span>
-            </p>
-          </>
-        ) : (
-          <p className="text-[13px] text-faint">No deployments yet</p>
-        )}
-      </div>
-      <div className="mt-3 flex items-center gap-2 border-t border-border pt-3 text-[11.5px] text-muted-foreground">
-        <span className="truncate font-mono">
-          {p.repo_provider === "upload" ? "upload" : p.repo_full_name}
-        </span>
-        {p.preset && (
-          <span className="ml-auto shrink-0 rounded-chip border border-border px-1.5 font-mono text-[10.5px]">
-            {p.preset}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export default function Projects() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
@@ -520,7 +463,7 @@ export default function Projects() {
         title="Projects"
         description="Each project deploys from a repository or an upload, with its own previews and rollbacks."
         actions={
-          <Button onClick={() => setCreating(true)} disabled={creating} data-testid="new-project">
+          <Button variant="brand" onClick={() => setCreating(true)} disabled={creating} data-testid="new-project">
             <Plus /> New project
           </Button>
         }
@@ -549,9 +492,9 @@ export default function Projects() {
       </div>
       {error && <p className="text-[13.5px] text-stop">{error}</p>}
       {projects === null && !error && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-[214px]" />
+            <Skeleton key={i} className="h-[258px] rounded-panel" />
           ))}
         </div>
       )}
@@ -573,13 +516,13 @@ export default function Projects() {
         </EmptyState>
       )}
       {view === "grid" ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered?.map((p) => <ProjectCard key={p.id} p={p} deps={byProject.get(p.id) ?? []} />)}
         </div>
       ) : (
         filtered &&
         filtered.length > 0 && (
-          <div className="overflow-hidden rounded-card border border-border bg-card">
+          <div className="surface overflow-hidden rounded-panel">
             <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_200px_96px] gap-4 border-b border-border bg-raised/50 px-4 py-2 text-[12px] font-medium text-muted-foreground md:grid">
               <span>Project</span>
               <span>Latest deployment</span>

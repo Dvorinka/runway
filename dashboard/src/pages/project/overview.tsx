@@ -83,7 +83,7 @@ function UsagePanel({ id }: { id: string }) {
       ]
     : [];
   return (
-    <section className="rounded-card border border-border bg-card">
+    <section className="surface rounded-panel">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <h3 className="text-[14px] font-semibold">Last 30 days</h3>
         <Link to="/usage" className="text-[12.5px] text-muted-foreground hover:text-foreground">
@@ -178,7 +178,7 @@ export function Overview({ id, project }: { id: string; project: Project }) {
         }}
       />
 
-      <section className="overflow-hidden rounded-panel border border-border bg-card" aria-labelledby="prod-h">
+      <section className="overflow-hidden surface rounded-panel" aria-labelledby="prod-h">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <h2 id="prod-h" className="flex items-center gap-2.5 text-[15px] font-semibold">
             Production deployment

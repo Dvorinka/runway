@@ -12,6 +12,7 @@ import {
   type MenuItem,
 } from "@/components/ui";
 import { FlightPath } from "@/components/viz/FlightPath";
+import { livery } from "@/lib/livery";
 import { LivePreview } from "@/pages/project/overview";
 import { Ansi } from "@/lib/ansi";
 import { cn, duration, elapsed, firstLine, fmtBytes } from "@/lib/utils";
@@ -92,7 +93,7 @@ function Sparkline({ values, max }: { values: number[]; max?: number }) {
 
 function Figures({ cells, live }: { cells: [string, string, number[]?, number?][]; live?: boolean }) {
   return (
-    <dl className="grid grid-cols-2 overflow-hidden rounded-card border border-border bg-card sm:grid-cols-4">
+    <dl className="grid grid-cols-2 overflow-hidden surface rounded-panel sm:grid-cols-4">
       {cells.map(([k, v, series, max], i) => (
         <div
           key={k}
@@ -211,7 +212,7 @@ function Disclosure({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="overflow-hidden rounded-card border border-border bg-card">
+    <section className="overflow-hidden surface rounded-panel">
       <button
         onClick={() => {
           if (!open) onOpen?.();
@@ -772,9 +773,17 @@ export default function DeploymentPage() {
       )}
 
       {/* The flight strip: lifecycle route, then the facts and the live site. */}
-      <section className="overflow-hidden rounded-panel border border-border bg-card" aria-label="Deployment summary">
-        <div className="border-b border-border px-5 pb-4 pt-5 sm:px-8">
-          {dep ? <FlightPath dep={dep} marks={marks} /> : <Skeleton className="h-40" />}
+      <section className="surface overflow-hidden rounded-panel" aria-label="Deployment summary">
+        <div className="asphalt relative overflow-hidden px-5 pb-4 pt-6 sm:px-8">
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.06)_1px,transparent_1.2px)] [background-size:14px_14px]" />
+          {dep && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{ background: `radial-gradient(70% 90% at 100% 0%, color-mix(in oklab, ${livery(dep.project_id).from} 30%, transparent), transparent 70%)` }}
+            />
+          )}
+          {dep ? <FlightPath dep={dep} marks={marks} className="relative" /> : <Skeleton className="h-40 bg-white/5" />}
         </div>
         {errMsg && (
           <div className="flex gap-3 border-b border-stop/30 bg-stop/10 px-5 py-3 sm:px-8">

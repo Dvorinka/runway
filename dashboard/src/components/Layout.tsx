@@ -1,5 +1,6 @@
 import { api, type Deployment, type Me, type Project } from "@/lib/api";
-import { ApproachLights, Wordmark } from "@/components/brand";
+import { ApproachLights, Lamp, Wordmark } from "@/components/brand";
+import { StageBar, stageLabel } from "@/components/viz/StageBar";
 import { Avatar, Kbd } from "@/components/ui";
 import { CommandPalette } from "@/components/CommandPalette";
 import { GO_TO, Shortcuts } from "@/components/Shortcuts";
@@ -33,17 +34,17 @@ import {
   Webhook,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
 const navCls = (active: boolean) =>
   cn(
-    "relative flex h-8 items-center gap-2.5 rounded-[7px] px-2.5 text-[13.5px] transition-colors",
+    "relative flex h-8 items-center gap-2.5 rounded-[8px] px-2.5 text-[13.5px] transition-[background-color,color,box-shadow] duration-150 [&>svg]:transition-colors",
     active
-      ? "bg-raised font-medium text-foreground before:absolute before:-left-3 before:top-1.5 before:h-5 before:w-[3px] before:rounded-r-full before:bg-foreground"
-      : "text-muted-foreground hover:bg-raised/70 hover:text-foreground",
+      ? "bg-card font-medium text-foreground shadow-card [&>svg]:text-brand"
+      : "text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground",
   );
 
 function NavItem({
@@ -116,7 +117,7 @@ function ProjectRailNav({ id, onDeployment }: { id: string; onDeployment?: boole
       </Link>
       <Link
         to={`/projects/${id}`}
-        className="mb-3 flex items-center gap-2.5 rounded-card border border-border bg-card px-2.5 py-2 transition-colors hover:border-rule-strong"
+        className="surface surface-lift mb-3 flex items-center gap-2.5 rounded-card px-2.5 py-2"
       >
         <Avatar
           kind="project"
@@ -218,22 +219,32 @@ function InFlight() {
   }, []);
   if (running.length === 0) return null;
   return (
-    <div className="mx-3 mb-3 rounded-card border border-intent-border bg-intent-soft p-2.5">
-      <div className="mb-1.5 flex items-center justify-between px-1">
-        <span className="text-[12px] font-semibold text-brand-ink">
+    <div className="asphalt mx-3 mb-3 rounded-card p-2.5" data-testid="in-flight">
+      <div className="mb-1 flex items-center justify-between px-1">
+        <span className="flex items-center gap-2 text-[12px] font-semibold text-white">
+          <Lamp tone="intent" size={7} pulse />
           {running.length} deploying
         </span>
         <ApproachLights count={4} size={4} />
       </div>
-      <ul className="space-y-0.5">
+      <ul>
         {running.slice(0, 3).map((d) => (
           <li key={d.id}>
             <Link
               to={`/deployments/${d.id}`}
-              className="flex items-center gap-2 rounded-[6px] px-1 py-1 text-[12.5px] transition-colors hover:bg-card/70"
+              className="block rounded-[7px] px-1 py-1.5 transition-colors hover:bg-white/[0.05]"
             >
-              <span className="min-w-0 flex-1 truncate font-medium">{d.project_name ?? d.commit_sha.slice(0, 7)}</span>
-              <span className="font-mono text-[11px] text-muted-foreground">{elapsed(d.created_at)}</span>
+              <span className="flex items-center gap-2 text-[12.5px]">
+                <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-4 w-4 rounded-[4px] text-[8.5px]" />
+                <span className="min-w-0 flex-1 truncate font-medium text-[#e7ebf0]">
+                  {d.project_name ?? d.commit_sha.slice(0, 7)}
+                </span>
+                <span className="font-mono text-[11px] text-[#8b96a7] tabular">{elapsed(d.created_at)}</span>
+              </span>
+              <span className="mt-1.5 flex items-center gap-2">
+                <StageBar status={d.status} onAsphalt className="flex-1" />
+                <span className="w-[62px] text-right text-[10.5px] text-[#8b96a7]">{stageLabel(d.status)}</span>
+              </span>
             </Link>
           </li>
         ))}
@@ -250,7 +261,7 @@ function ThemeSwitch() {
     ["dark", Moon, "Night"],
   ];
   return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-[7px] border border-border p-0.5">
+    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-[8px] bg-foreground/[0.05] p-0.5">
       {opts.map(([v, I, label]) => (
         <button
           key={v}
@@ -263,7 +274,7 @@ function ThemeSwitch() {
           onClick={() => setPref(v)}
           className={cn(
             "flex h-6 w-7 items-center justify-center rounded-[5px] transition-colors",
-            pref === v ? "bg-raised text-foreground" : "text-faint hover:text-foreground",
+            pref === v ? "bg-card text-foreground shadow-card" : "text-faint hover:text-foreground",
           )}
         >
           <I className="h-3.5 w-3.5" />
@@ -289,10 +300,10 @@ function AccountRow({ me }: { me: Me }) {
   const nav = useNavigate();
   const name = me.name ?? me.username ?? me.email;
   return (
-    <div className="flex items-center gap-2 border-t border-border p-3">
+    <div className="flex items-center gap-2 p-3 pt-1">
       <Link
         to="/settings"
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[7px] px-1.5 py-1.5 transition-colors hover:bg-raised/70"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] px-1.5 py-1.5 transition-colors hover:bg-foreground/[0.045]"
         title="Account settings"
       >
         <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-7 w-7 text-[11px]" />
@@ -304,7 +315,7 @@ function AccountRow({ me }: { me: Me }) {
       <button
         type="button"
         onClick={() => api.logout().then(() => nav(0)).catch(() => nav(0))}
-        className="rounded-[7px] p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+        className="rounded-[8px] p-2 text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
         title="Sign out"
         aria-label="Sign out"
       >
@@ -327,7 +338,7 @@ function Rail({ me, unread }: { me: Me; unread: number }) {
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event("runway:palette"))}
-          className="flex h-8 w-full items-center gap-2 rounded-[7px] border border-border bg-card px-2.5 text-[13px] text-muted-foreground transition-colors hover:border-rule-strong hover:text-foreground"
+          className="surface flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="flex-1 text-left">Find</span>
@@ -459,15 +470,20 @@ export default function Layout({ me, children }: { me: Me; children: React.React
   }, []);
 
   useEffect(() => setMenu(false), [pathname, search]);
+  // Pages scroll inside the panel on desktop; start each page at its top.
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    panel.current?.scrollTo(0, 0);
+  }, [pathname]);
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-border bg-background lg:flex">
+    <div className="flex min-h-screen bg-canvas lg:h-screen lg:overflow-hidden">
+      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col bg-canvas lg:flex">
         <Rail me={me} unread={unread} />
       </aside>
 
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-md lg:hidden">
+      <div className="min-w-0 flex-1 bg-panel lg:my-2 lg:mr-2 lg:flex lg:flex-col lg:overflow-hidden lg:rounded-[14px] lg:shadow-panel">
+        <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b border-border bg-panel/85 px-4 backdrop-blur-md lg:hidden">
           <Link to="/" aria-label="Runway overview" className="text-[17px]">
             <Wordmark />
           </Link>
@@ -475,7 +491,7 @@ export default function Layout({ me, children }: { me: Me; children: React.React
             <button
               type="button"
               onClick={() => window.dispatchEvent(new Event("runway:palette"))}
-              className="rounded-[7px] p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+              className="rounded-[8px] p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
               aria-label="Find"
             >
               <Search className="h-4 w-4" />
@@ -483,7 +499,7 @@ export default function Layout({ me, children }: { me: Me; children: React.React
             <button
               type="button"
               onClick={() => setMenu((m) => !m)}
-              className="rounded-[7px] p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+              className="rounded-[8px] p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
               aria-label={menu ? "Close menu" : "Open menu"}
               aria-expanded={menu}
               data-testid="mobile-menu"
@@ -499,24 +515,34 @@ export default function Layout({ me, children }: { me: Me; children: React.React
               className="fixed inset-0 z-40 bg-[#0f131a]/55 backdrop-blur-[2px] lg:hidden"
               onClick={() => setMenu(false)}
             />
-            <aside className="page-enter fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[85vw] flex-col border-r border-border bg-background shadow-float lg:hidden">
+            <aside className="page-enter fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[85vw] flex-col bg-canvas shadow-float lg:hidden">
               <Rail me={me} unread={unread} />
             </aside>
           </>
         )}
 
-        <div className="sticky top-0 z-30 hidden h-12 items-center justify-between gap-4 border-b border-border bg-background/85 px-8 backdrop-blur-md lg:flex">
+        <div className="z-30 hidden h-12 shrink-0 items-center justify-between gap-4 border-b border-border px-8 lg:flex">
           <Breadcrumbs />
-          <a
-            href="https://github.com/Dvorinka/runway/tree/main/docs"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Docs <ArrowUpRight className="h-3.5 w-3.5" />
-          </a>
+          <div className="flex items-center gap-1">
+            <Link
+              to="/notifications"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
+              aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+            >
+              <Bell className="h-4 w-4" />
+              {unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-panel" />}
+            </Link>
+            <a
+              href="https://github.com/Dvorinka/runway/tree/main/docs"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
+            >
+              Docs <ArrowUpRight className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
-        <main className="min-w-0">{children}</main>
+        <main ref={panel} className="min-w-0 lg:flex-1 lg:overflow-y-auto">{children}</main>
       </div>
       <CommandPalette />
       <Shortcuts />

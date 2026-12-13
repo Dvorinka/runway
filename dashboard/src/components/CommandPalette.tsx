@@ -227,7 +227,7 @@ export function CommandPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="pop-in w-full max-w-xl overflow-hidden rounded-panel border border-border bg-card shadow-float"
+        className="pop-in w-full max-w-xl overflow-hidden rounded-panel bg-card shadow-float"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-border px-4">

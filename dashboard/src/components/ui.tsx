@@ -5,20 +5,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn, timeAgo } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { Lamp, type Tone } from "@/components/brand";
+import { livery } from "@/lib/livery";
 import { AlertTriangle, ArrowUpRight, Check, ChevronsUpDown, Copy, MoreHorizontal, Search } from "lucide-react";
 import { Component, forwardRef, useEffect, useRef, useState } from "react";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium transition-[background-color,border-color,color,box-shadow,scale] duration-150 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)] hover:bg-primary/88",
-        brand:
-          "bg-brand text-brand-foreground shadow-[inset_0_-1px_0_rgb(0_0_0/0.2)] hover:bg-[color-mix(in_oklab,var(--rw-intent)_88%,white)]",
-        outline:
-          "border border-border bg-card text-foreground hover:border-rule-strong hover:bg-raised",
+          "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_-1px_0_rgb(0_0_0/0.18),0_1px_2px_rgb(0_0_0/0.2)] hover:bg-primary/88",
+        brand: "btn-intent",
+        outline: "bg-card text-foreground shadow-card hover:bg-raised",
         ghost: "text-muted-foreground hover:bg-raised hover:text-foreground",
         destructive:
           "border border-stop/40 bg-stop/10 text-stop hover:border-stop/70 hover:bg-stop/16",
@@ -45,7 +44,7 @@ Button.displayName = "Button";
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-card border border-border bg-card text-card-foreground", className)}
+      className={cn("surface rounded-card text-card-foreground", className)}
       {...props}
     />
   );
@@ -291,17 +290,34 @@ export function Avatar({
   className?: string;
 }) {
   const cls = cn(
-    "flex h-7 w-7 shrink-0 select-none items-center justify-center overflow-hidden border border-border bg-raised text-[11px] font-semibold uppercase text-muted-foreground",
+    "flex h-7 w-7 shrink-0 select-none items-center justify-center overflow-hidden text-[11px] font-semibold uppercase",
     kind === "project" ? "rounded-[7px]" : "rounded-full",
     className,
   );
   if (hasAvatar) {
     return (
-      <img src={`/api/avatars/${kind}/${id}`} alt="" className={cn(cls, "object-cover")} />
+      <img
+        src={`/api/avatars/${kind}/${id}`}
+        alt=""
+        className={cn(cls, "object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10")}
+      />
+    );
+  }
+  if (kind === "project") {
+    // Projects wear their livery; people and teams stay neutral.
+    const l = livery(id);
+    return (
+      <div
+        className={cn(cls, "text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(0_0_0/0.12)] [text-shadow:0_1px_1px_rgb(0_0_0/0.25)]")}
+        style={{ background: `linear-gradient(140deg, ${l.from}, ${l.to})` }}
+        aria-hidden
+      >
+        {name.charAt(0)}
+      </div>
     );
   }
   return (
-    <div className={cls} aria-hidden>
+    <div className={cn(cls, "border border-border bg-raised text-muted-foreground")} aria-hidden>
       {name.charAt(0)}
     </div>
   );
@@ -467,7 +483,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn("inline-flex h-8 items-center rounded-control border border-border bg-raised p-0.5", className)}
+      className={cn("inline-flex h-8 items-center rounded-control bg-sunken/80 p-0.5 shadow-[inset_0_0_0_1px_var(--rw-rule)]", className)}
     >
       {options.map((o) => (
         <button
@@ -480,7 +496,7 @@ export function Segmented<T extends string>({
           className={cn(
             "inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-[12.5px] font-medium transition-colors [&_svg]:size-3.5",
             value === o.value
-              ? "bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.12),0_0_0_1px_var(--rw-rule)]"
+              ? "bg-card text-foreground shadow-card"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -508,7 +524,7 @@ export function PageHeader({
   return (
     <header className={cn("mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4", className)}>
       <div className="min-w-0">
-        <h1 className="title-condensed text-[28px] leading-[1.1] text-foreground">{title}</h1>
+        <h1 className="title-condensed text-[30px] leading-[1.05] text-balance text-foreground">{title}</h1>
         {description && (
           <p className="mt-1.5 max-w-[68ch] text-[14px] text-muted-foreground">{description}</p>
         )}
@@ -593,7 +609,7 @@ export function Menu({
         <div
           role="menu"
           className={cn(
-            "pop-in absolute z-50 mt-1.5 min-w-52 overflow-hidden rounded-card border border-border bg-card p-1 shadow-float",
+            "pop-in absolute z-50 mt-1.5 min-w-52 overflow-hidden rounded-card bg-card p-1 shadow-float",
             align === "end" ? "right-0" : "left-0",
           )}
         >
@@ -716,7 +732,7 @@ export function ComboBox({
         <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       </button>
       {open && (
-        <div className="pop-in absolute z-50 mt-1.5 max-h-72 w-full min-w-56 overflow-hidden rounded-card border border-border bg-card shadow-float">
+        <div className="pop-in absolute z-50 mt-1.5 max-h-72 w-full min-w-56 overflow-hidden rounded-card bg-card shadow-float">
           <div className="flex items-center gap-2 border-b border-border px-3">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <input
@@ -798,11 +814,11 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-12 text-center",
+        "plate flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-12 text-center",
         className,
       )}
     >
-      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card">
+      <div className="surface mb-4 flex h-11 w-11 items-center justify-center rounded-full">
         <Icon className="h-[18px] w-[18px] text-muted-foreground" />
       </div>
       <p className="text-[15px] font-semibold">{title}</p>

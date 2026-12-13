@@ -3,19 +3,21 @@ name: Runway Dashboard
 description: Airfield. An operations lens for shipping frontends, lit the way a runway is lit.
 colors:
   night:
-    canvas: "#0f131a"
-    surface: "#141a23"
-    raised: "#1a212c"
-    rule: "#232c39"
-    ink: "#e7ebf0"
-    muted: "#8b96a7"
+    canvas: "#07090d"
+    panel: "#0d1117"
+    surface: "#12171f"
+    raised: "#1a2029"
+    rule: "#1e2630"
+    ink: "#e8ecf1"
+    muted: "#8d98a9"
     intent-ink: "#ff7a3d"
     go: "#3ddc8b"
     stop: "#ff5c63"
     hold: "#f7b53a"
     taxi: "#5b95ff"
   day:
-    canvas: "#edf0f3"
+    canvas: "#e8ebef"
+    panel: "#f6f7f9"
     surface: "#ffffff"
     ink: "#0f131a"
     intent-ink: "#c43a00"
@@ -24,7 +26,8 @@ colors:
     hold: "#b26b00"
     taxi: "#2160e0"
   intent: "#ff4d00"
-  asphalt: "#161c25 (night) / #1b222d (day)"
+  asphalt: "#0a0e13 (night) / #151a22 (day)"
+  livery: "oklch(0.58-0.75, 0.13-0.19, hue in 185/215/250/280/310/340)"
   terminal: "#0a0e13 (always dark)"
 typography:
   family: "Ubuntu Sans Variable (wdth 75-100), the wordmark's family"
@@ -73,16 +76,39 @@ Rules:
 - **Lamps glow at night.** `--rw-glow` is 1 in Night and inside `.asphalt`,
   0 in Day, so the same `.lamp` reads as a light or a printed dot.
 
+## Livery
+
+Every project is painted in one hue, the way an airline paints its fleet,
+and gets a runway designator ("27L"). Both derive from the project id
+(`lib/livery.ts`), so a rename never repaints it. The livery is paint, not
+light: it fills avatars, cover art and the lane edge in Traffic, and never
+appears as a small dot beside a status, so it cannot be read as one. Hues
+stay clear of orange and of the lighting colors.
+
 ## Signature visuals
 
+- **RunwayCover** (project cards, project header): the project's own
+  runway from above at night in its livery, designator painted at the
+  threshold. The edge lights are its recent deployments; the taxiway is
+  the logo's curve, and its junction burns orange while a deployment
+  rolls. The approach lights run when the card is hovered.
 - **FlightPath** (`components/viz/FlightPath.tsx`): the logo's taxiway and
-  runway drawn as the deployment lifecycle. Stages sit on the route
+  runway drawn as the deployment lifecycle on a night airfield: painted
+  threshold and centerline, warm edge lights, a yellow taxiway line. Stages sit on the route
   (Queued, Building, Deploying, Finalizing, Ready), the lit segment is
   done, the dashed leg is the active stage, a red leg is where it failed.
   Per-stage times come from the `step` markers in the build log.
 - **TrafficStrip** (Overview): one asphalt lane per project across 24
-  hours or 7 days, a lamp per deployment, in-flight ones rolling at the
-  threshold. Hover or focus a lamp for its details.
+  hours or 7 days, edged in the project's livery, a lamp per deployment,
+  in-flight ones rolling at the threshold. Hover or focus a lamp for its
+  details.
+- **Figures** (Overview): four tiles (Deployments, Ready, Failed, Median
+  build), each with a delta against the previous window and a small
+  chart: stacked outcome bars for volume, sparklines for the rest. Empty
+  buckets are gaps, never zeros. Every chart has a hover tooltip.
+- **StageBar**: four segments for an in-flight deployment, done ones
+  solid, the current one orange with a travelling sweep. Rail and
+  Overview "In flight" board.
 - **RunwayStrip** (project cards, project overview): the last N
   deployments as edge lights on a strip of asphalt, oldest to newest.
 - **ApproachLights**: the "rabbit" sequence, the loading and in-flight
@@ -110,21 +136,26 @@ meta strings, no arrows appended to link text.
 
 ## Shape and elevation
 
-Radii carry hierarchy: chip 4, control 7, card 10, panel 14. Panels are
-the big framed surfaces (FlightPath summary, terminal, traffic strip);
-cards are everything inside a page section. Structure comes from surface
-tone and 1px rules. Shadows only on floating layers (menus, palette,
-drawer): `shadow-float`.
+Radii carry hierarchy: chip 4, control 7, card 10, panel 14. Three
+planes per theme: **canvas** (rail and gutter), **panel** (where pages
+live, inset with a 14px radius on desktop), **surface** (cards on the
+panel). A surface is `.surface`: a 1px ring plus a soft drop in Day, a
+ring plus a top highlight in Night, instead of a border. `.surface-lift`
+raises a card on hover. Borders stay for structure only: dividers,
+inputs, selected states. Floating layers (menus, palette, drawer) use
+`shadow-float`. Press feedback is `scale(0.96)`.
 
 ## Shell
 
-- **Rail, 248px**: wordmark and version, Find (`⌘K`), main nav (Overview,
+- **Rail, 248px**, on the canvas; pages sit in an inset panel beside it
+  and scroll inside it. Rail: wordmark and version, Find (`⌘K`), main nav (Overview,
   Projects, Deployments, Activity, Usage, then Notifications, Teams,
   Settings). Inside a project the rail swaps to project nav grouped as
   main (Overview, Deployments, Logs), Observe, Configure.
-- **In flight** widget: appears in the rail while anything is building or
-  deploying, with elapsed times; links straight to the deployment.
-- **Top bar** (lg+): breadcrumbs (Projects, project, deployment) and Docs.
+- **In flight** widget: an asphalt card in the rail while anything is
+  building or deploying, with a StageBar and elapsed time per deployment.
+- **Top bar** (lg+): breadcrumbs (Projects, project, deployment), the
+  notifications bell (orange dot when unread) and Docs.
 - **Mobile** (<lg): sticky top bar with wordmark, Find and menu; the rail
   becomes a drawer. Project tabs become a horizontal strip.
 - **Command palette** (`⌘K`) and `g` chords (`g o`, `g p`, `g d`, `g u`,
@@ -132,8 +163,11 @@ drawer): `shadow-float`.
 
 ## Components
 
-- **Buttons**: ink primary (`default`), `brand` orange only for Deploy and
-  first-run creation, `outline`, `ghost`, `destructive`.
+- **Buttons**: ink primary (`default`), `brand` orange (`.btn-intent`,
+  a lit gradient) only for Deploy and New project, `outline`, `ghost`,
+  `destructive`.
+- **ProjectCard**: RunwayCover on top, livery avatar overlapping its
+  edge, status, host, then the latest commit in an inset well.
 - **Segmented**: radiogroup for view switches and filters.
 - **EnvChip**: production is solid ink (the main runway); other
   environments are outlined.

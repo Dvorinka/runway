@@ -1,6 +1,6 @@
 import type { Deployment } from "@/lib/api";
 import { ApproachLights } from "@/components/brand";
-import { EnvChip, StatusLabel, TimeAgo, isRunning } from "@/components/ui";
+import { Avatar, EnvChip, StatusLabel, TimeAgo, isRunning } from "@/components/ui";
 import { cn, duration, elapsed, firstLine } from "@/lib/utils";
 import { GitBranch, GitCommitHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -16,7 +16,7 @@ export function DeploymentList({
   return (
     <div
       className={cn(
-        "divide-y divide-border overflow-hidden rounded-card border border-border bg-card",
+        "surface divide-y divide-border overflow-hidden rounded-panel",
         className,
       )}
     >
@@ -32,16 +32,19 @@ export function DeploymentRow({ d, showProject }: { d: Deployment; showProject?:
   return (
     <Link
       to={`/deployments/${d.id}`}
-      className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-raised/70 sm:grid-cols-[132px_minmax(0,1fr)_auto_auto]"
+      className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[132px_minmax(0,1fr)_auto_auto]"
     >
       <div className="order-2 flex items-center gap-2 sm:order-none">
         <StatusLabel d={d} />
         {running && <ApproachLights count={4} size={4} className="hidden sm:inline-flex" />}
       </div>
       <div className="order-1 min-w-0 sm:order-none">
-        <div className="flex min-w-0 items-baseline gap-2 text-[13.5px]">
+        <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
           {showProject && d.project_name && (
-            <span className="shrink-0 font-semibold text-foreground">{d.project_name}</span>
+            <>
+              <Avatar kind="project" id={d.project_id} name={d.project_name} className="h-[18px] w-[18px] rounded-[5px] text-[9px]" />
+              <span className="shrink-0 font-semibold text-foreground">{d.project_name}</span>
+            </>
           )}
           <span className={cn("truncate", showProject ? "text-muted-foreground" : "text-foreground")}>
             {msg || "No commit message"}

@@ -7,16 +7,16 @@ import { isRunning } from "@/components/ui";
 import { useMemo } from "react";
 
 const W = 1000;
-const H = 190;
+const H = 168;
 
 type Pt = { x: number; y: number };
 
 // Taxi: cubic from the gate to the merge point M; runway: straight line
 // through M climbing at ~10° (the mark, rotated toward horizontal).
-const S: Pt = { x: 34, y: 166 };
-const M: Pt = { x: 392, y: 118 };
-const DIR: Pt = { x: 0.985, y: -0.174 };
-const C1: Pt = { x: 196, y: 170 };
+const S: Pt = { x: 30, y: 146 };
+const M: Pt = { x: 392, y: 104 };
+const DIR: Pt = { x: 0.9925, y: -0.1219 };
+const C1: Pt = { x: 196, y: 150 };
 const C2: Pt = { x: M.x - 84 * DIR.x, y: M.y - 84 * DIR.y };
 const A: Pt = { x: M.x - 116 * DIR.x, y: M.y - 116 * DIR.y };
 const B: Pt = { x: M.x + 572 * DIR.x, y: M.y + 572 * DIR.y };
@@ -187,19 +187,28 @@ export function FlightPath({
         <div
           className={cn(
             "truncate font-medium",
-            st === "pending" && "text-faint",
-            st === "done" && "text-foreground",
-            st === "active" && (queued ? "text-taxi" : "text-brand-ink"),
-            st === "failed" && "text-stop",
-            st === "stopped" && "text-muted-foreground",
+            st === "pending" && "text-[#5b6779]",
+            st === "done" && "text-[#e7ebf0]",
+            st === "active" && (queued ? "text-[#5b95ff]" : "text-[#ff7a3d]"),
+            st === "failed" && "text-[#ff5c63]",
+            st === "stopped" && "text-[#8b96a7]",
           )}
         >
           {s.key === "live" && !ok && failed ? "Not ready" : s.label}
         </div>
-        <div className="font-mono text-[11px] text-muted-foreground">{durations[i] ?? (st === "pending" ? "" : "\u00a0")}</div>
+        <div className="font-mono text-[11px] text-[#8b96a7]">{durations[i] ?? (st === "pending" ? "" : "\u00a0")}</div>
       </>
     );
   };
+
+  // Runway edge lights: warm white pairs every ~44 units past the merge.
+  const edges = Array.from({ length: 13 }, (_, i) => {
+    const d = 40 + i * 44;
+    return { x: M.x + d * DIR.x, y: M.y + d * DIR.y };
+  });
+  const nx = -DIR.y;
+  const ny = DIR.x;
+  const settled = ok ? "var(--rw-go)" : failed ? "var(--rw-stop)" : active ? motion : "#5b6779";
 
   return (
     <div className={cn("relative", className)}>
@@ -209,72 +218,71 @@ export function FlightPath({
         role="img"
         aria-label={`Deployment route: ${STAGES.map((s, i) => `${s.label} ${states[i]}`).join(", ")}`}
       >
-        {/* Unlit route + the runway behind the merge. */}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d={RUNWAY_D} stroke="var(--rw-rule)" strokeWidth={18} />
-          <path d={ROUTE_D} stroke="var(--rw-rule)" strokeWidth={18} />
-          {paths.lit && <path d={paths.lit} stroke="var(--rw-ink)" strokeWidth={18} />}
+          {/* Runway: painted edges, then asphalt, then the centerline. */}
+          <path d={RUNWAY_D} stroke="#e9edf2" strokeOpacity={0.3} strokeWidth={30} strokeLinecap="butt" />
+          <path d={RUNWAY_D} stroke="#1b222c" strokeWidth={27} strokeLinecap="butt" />
+          <path
+            d={`M${(M.x + 30 * DIR.x).toFixed(1)} ${(M.y + 30 * DIR.y).toFixed(1)} L${(B.x - 26 * DIR.x).toFixed(1)} ${(B.y - 26 * DIR.y).toFixed(1)}`}
+            stroke="#e9edf2"
+            strokeOpacity={0.45}
+            strokeWidth={2}
+            strokeDasharray="18 14"
+            strokeLinecap="butt"
+          />
+          {/* Threshold piano keys where the runway begins. */}
+          {[-10, -6, -2, 2, 6, 10].map((k) => (
+            <path
+              key={k}
+              d={`M${(A.x + 4 * DIR.x + k * -DIR.y).toFixed(1)} ${(A.y + 4 * DIR.y + k * DIR.x).toFixed(1)} L${(A.x + 22 * DIR.x + k * -DIR.y).toFixed(1)} ${(A.y + 22 * DIR.y + k * DIR.x).toFixed(1)}`}
+              stroke="#e9edf2"
+              strokeOpacity={0.6}
+              strokeWidth={2}
+              strokeLinecap="butt"
+            />
+          ))}
+          {/* Taxiway with its yellow centerline. */}
+          <path d={segment(0, MERGE)} stroke="#1b222c" strokeWidth={16} />
+          <path d={segment(0, MERGE)} stroke="#e8b931" strokeOpacity={0.35} strokeWidth={1.6} strokeDasharray="7 7" />
+          {/* Cleared so far: the route lights up. */}
+          {paths.lit && <path d={paths.lit} stroke={ok ? "var(--rw-go)" : "#e9edf2"} strokeOpacity={ok ? 0.85 : 0.7} strokeWidth={3} />}
           {paths.leg && (
             <path
               d={paths.leg}
-              stroke={failed ? "var(--rw-stop)" : active ? motion : "var(--rw-rule-strong)"}
-              strokeWidth={failed ? 18 : 6}
-              strokeDasharray={failed ? undefined : "12 12"}
+              stroke={failed ? "var(--rw-stop)" : active ? motion : "#5b6779"}
+              strokeWidth={failed ? 4 : 3}
+              strokeDasharray={failed ? undefined : "10 9"}
               className={active ? "taxi-dash" : undefined}
-              opacity={failed ? 0.85 : 1}
             />
           )}
-          {/* Runway centerline: painted markings over the asphalt. */}
-          <path
-            d={`M${(M.x + 30 * DIR.x).toFixed(1)} ${(M.y + 30 * DIR.y).toFixed(1)} L${(B.x - 26 * DIR.x).toFixed(1)} ${(B.y - 26 * DIR.y).toFixed(1)}`}
-            stroke="var(--rw-canvas)"
-            strokeWidth={2.5}
-            strokeDasharray="16 14"
-            opacity={0.9}
-          />
         </g>
+        {edges.map((p, i) => (
+          <g key={i} fill="#ffe7b0">
+            <circle cx={p.x + nx * 18} cy={p.y + ny * 18} r={1.8} opacity={0.75} />
+            <circle cx={p.x - nx * 18} cy={p.y - ny * 18} r={1.8} opacity={0.75} />
+          </g>
+        ))}
         {STAGES.map((s, i) => {
           const p = at(s.at);
           const st = states[i];
           if (i === current && !ok) return null;
           if (s.key === "live" && ok) return null;
+          const lit = st === "done";
           return (
-            <circle
-              key={s.key}
-              cx={p.x}
-              cy={p.y}
-              r={st === "done" ? 4 : 5}
-              fill={st === "done" ? "var(--rw-canvas)" : "var(--rw-surface)"}
-              stroke={st === "done" ? "var(--rw-canvas)" : "var(--rw-rule-strong)"}
-              strokeWidth={2}
-            />
+            <g key={s.key} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
+              {lit && <circle r={9} fill="var(--rw-go)" opacity={0.18} />}
+              <circle r={lit ? 4.5 : 4} fill={lit ? "var(--rw-go)" : "#0b0f15"} stroke={lit ? "#0b0f15" : "#5b6779"} strokeWidth={2} />
+            </g>
           );
         })}
         {/* The dot: orange while in motion (the mark), a light once it's
             settled — green airborne, red stopped short. */}
         <g transform={`translate(${dot.x.toFixed(1)} ${dot.y.toFixed(1)})`}>
           {(ok || failed || active) && (
-            <circle
-              r={20}
-              fill={ok ? "var(--rw-go)" : failed ? "var(--rw-stop)" : motion}
-              opacity={0.16}
-              className={active ? "beacon" : undefined}
-            />
+            <circle r={24} fill={settled} opacity={0.18} className={active ? "beacon" : undefined} />
           )}
-          <circle
-            r={12}
-            fill={
-              ok
-                ? "var(--rw-go)"
-                : failed
-                  ? "var(--rw-stop)"
-                  : active
-                    ? motion
-                    : "var(--rw-faint)"
-            }
-            stroke="var(--rw-surface)"
-            strokeWidth={3}
-          />
+          <circle r={11} fill={settled} stroke="#0b0f15" strokeWidth={3.5} />
+          <circle r={3.5} fill="#fff" opacity={0.9} />
         </g>
       </svg>
       {/* Labels sit under their stage on wide screens; on phones the

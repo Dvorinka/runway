@@ -46,7 +46,7 @@ function DailyChart({ deps, days }: { deps: Deployment[]; days: number }) {
   const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
   return (
-    <figure className="rounded-card border border-border bg-card p-4">
+    <figure className="surface rounded-panel p-4 sm:p-5">
       <figcaption className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <span className="text-[14px] font-semibold">Deployments per day</span>
         <span className="flex items-center gap-3 text-[12px] text-muted-foreground">
@@ -54,7 +54,7 @@ function DailyChart({ deps, days }: { deps: Deployment[]; days: number }) {
             [
               ["Ready", "var(--rw-go)"],
               ["Failed", "var(--rw-stop)"],
-              ["Other", "var(--rw-rule-strong)"],
+              ["Other", "var(--rw-faint)"],
             ] as const
           ).map(([k, c]) => (
             <span key={k} className="inline-flex items-center gap-1.5">
@@ -77,10 +77,10 @@ function DailyChart({ deps, days }: { deps: Deployment[]; days: number }) {
               className="group relative flex h-full min-w-0 flex-1 flex-col justify-end"
               title={`${fmt(b.date)}: ${n} deployment${n === 1 ? "" : "s"}${b.fail ? `, ${b.fail} failed` : ""}`}
             >
-              <div className="flex flex-col-reverse overflow-hidden rounded-t-[3px]" style={{ height: `${(n / peak) * 100}%` }}>
-                {b.ok > 0 && <span style={{ flexGrow: b.ok, background: "var(--rw-go)" }} />}
-                {b.fail > 0 && <span style={{ flexGrow: b.fail, background: "var(--rw-stop)" }} />}
-                {b.other > 0 && <span style={{ flexGrow: b.other, background: "var(--rw-rule-strong)" }} />}
+              <div className="flex flex-col-reverse gap-[2px]" style={{ height: `${(n / peak) * 100}%` }}>
+                {b.ok > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.ok, background: "var(--rw-go)" }} />}
+                {b.fail > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.fail, background: "var(--rw-stop)" }} />}
+                {b.other > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.other, background: "var(--rw-faint)" }} />}
               </div>
               {n === 0 && <span className="h-[2px] rounded-full bg-border" />}
               <span className="pointer-events-none absolute inset-x-0 bottom-0 top-0 rounded-[3px] opacity-0 ring-1 ring-rule-strong transition-opacity group-hover:opacity-100" />
@@ -208,7 +208,7 @@ export default function UsagePage() {
       {total === null ? (
         <Skeleton className="mb-6 h-[104px] rounded-card" />
       ) : (
-        <dl className="mb-6 grid grid-cols-2 divide-border overflow-hidden rounded-card border border-border bg-card md:grid-cols-4 md:divide-x [&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(even)]:border-l md:[&>*:nth-child(even)]:border-l-0">
+        <dl className="mb-6 grid grid-cols-2 divide-border overflow-hidden surface rounded-panel md:grid-cols-4 md:divide-x [&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(even)]:border-l md:[&>*:nth-child(even)]:border-l-0">
           <Figure label="Deployments" value={total.deployments.toLocaleString()} sub={`${total.succeeded} ready, ${total.failed} failed`} />
           <Figure label="Ready rate" value={rate === null ? "–" : `${rate}%`} sub="Of concluded deployments" />
           <Figure label="Build time" value={minutes(total.build_seconds)} sub="Queue to conclusion" />
@@ -229,7 +229,7 @@ export default function UsagePage() {
             This team has no projects yet.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-card border border-border bg-card">
+          <div className="overflow-x-auto surface rounded-panel">
             <table className="w-full min-w-[640px] text-[13px]">
               <thead>
                 <tr className="border-b border-border text-left text-[12px] text-muted-foreground">

@@ -21,7 +21,7 @@ export function Preflight({ done, ready }: { done: Record<string, boolean>; read
   const count = items.filter((i) => done[i.key]).length;
   if (!ready || count === items.length) return null;
   return (
-    <section className="rounded-card border border-border bg-card" aria-label="Preflight checklist">
+    <section className="surface rounded-panel" aria-label="Preflight checklist">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <h3 className="text-[14px] font-semibold">Preflight</h3>
         <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">

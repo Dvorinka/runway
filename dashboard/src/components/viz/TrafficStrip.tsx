@@ -3,8 +3,9 @@
 // In-progress deployments roll toward it in orange.
 import type { Deployment } from "@/lib/api";
 import { Lamp } from "@/components/brand";
-import { deployTone, displayStatus, isRunning } from "@/components/ui";
-import { cn, firstLine, timeAgo } from "@/lib/utils";
+import { livery } from "@/lib/livery";
+import { Avatar, deployTone, displayStatus, isRunning } from "@/components/ui";
+import { cn, cssVars, firstLine, timeAgo } from "@/lib/utils";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -68,8 +69,9 @@ export function TrafficStrip({
         }));
 
   return (
-    <div className="asphalt relative overflow-hidden rounded-panel">
-      <div className="relative px-3 pb-2 pt-3 sm:px-4">
+    <div className="asphalt relative overflow-hidden rounded-panel shadow-[0_1px_2px_rgb(0_0_0/0.3),0_12px_32px_-12px_rgb(0_0_0/0.5)]">
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_70%_at_100%_0%,rgb(255_77_0/0.09),transparent_60%)]" />
+      <div className="relative px-3 pb-2.5 pt-3.5 sm:px-4">
         {lanes.length === 0 && (
           <div className="flex h-[132px] items-center justify-center text-[13px] text-[#8b96a7]">
             No deployments in the last {hours <= 24 ? "24 hours" : "7 days"}.
@@ -77,19 +79,23 @@ export function TrafficStrip({
         )}
         <ul className="space-y-1.5">
           {lanes.map((lane) => (
-            <li key={lane.id} className="grid grid-cols-[76px_1fr] items-center gap-3 sm:grid-cols-[136px_1fr]">
+            <li key={lane.id} className="grid grid-cols-[96px_1fr] items-center gap-3 sm:grid-cols-[156px_1fr]">
               {lane.id === "_rest" ? (
-                <span className="truncate text-[12px] text-[#8b96a7]">{lane.name}</span>
+                <span className="truncate pl-[26px] text-[12px] text-[#8b96a7]">{lane.name}</span>
               ) : (
                 <Link
                   to={`/projects/${lane.id}`}
-                  className="truncate text-[12.5px] font-medium text-[#dfe5ec] hover:text-white"
+                  className="flex min-w-0 items-center gap-2 text-[12.5px] font-medium text-[#dfe5ec] transition-colors hover:text-white"
                   title={lane.name}
                 >
-                  {lane.name}
+                  <Avatar kind="project" id={lane.id} name={lane.name} className="h-[18px] w-[18px] rounded-[5px] text-[9px]" />
+                  <span className="truncate">{lane.name}</span>
                 </Link>
               )}
-              <div className="relative h-7 rounded-[4px] bg-white/[0.035]">
+              <div
+                className="relative h-8 rounded-[5px] bg-white/[0.035] shadow-[inset_2px_0_0_var(--lane)]"
+                style={cssVars({ "--lane": lane.id === "_rest" ? "transparent" : livery(lane.id).paint })}
+              >
                 <span aria-hidden className="centerline absolute inset-x-1 top-1/2 h-[2px] -translate-y-1/2 opacity-70" />
                 <span aria-hidden className="threshold absolute inset-y-0.5 right-0.5 w-1.5 opacity-50" />
                 {lane.deps.map((d) => {
@@ -114,7 +120,7 @@ export function TrafficStrip({
                         onMouseLeave={() => setHover((h) => (h === id ? null : h))}
                         onFocus={() => setHover(id)}
                         onBlur={() => setHover((h) => (h === id ? null : h))}
-                        className="group absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                        className="group absolute top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                         style={{ left: running ? "calc(100% - 10px)" : `${left}%` }}
                       >
                         <Lamp
@@ -158,7 +164,7 @@ export function TrafficStrip({
             </li>
           ))}
         </ul>
-        <div className="mt-1.5 grid grid-cols-[76px_1fr] gap-3 sm:grid-cols-[136px_1fr]">
+        <div className="mt-1.5 grid grid-cols-[96px_1fr] gap-3 sm:grid-cols-[156px_1fr]">
           <span />
           <div className="relative h-4 font-mono text-[10.5px] text-[#6b7789]">
             {ticks.map((t, i) => (

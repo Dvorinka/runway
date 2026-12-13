@@ -1,7 +1,7 @@
 import { api, type Deployment } from "@/lib/api";
 import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { ApproachLights } from "@/components/brand";
-import { EmptyState, Input, PageHeader, Segmented, Skeleton, isFailed, isRunning } from "@/components/ui";
+import { Avatar, EmptyState, Input, PageHeader, Segmented, Skeleton, isFailed, isRunning } from "@/components/ui";
 import { cn, groupByDay } from "@/lib/utils";
 import { Rocket, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -16,8 +16,8 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-control border px-2.5 text-[12.5px] transition-colors",
-        on ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-rule-strong hover:text-foreground",
+        "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] transition-[background-color,color,box-shadow] duration-150 active:scale-[0.96]",
+        on ? "bg-foreground text-background" : "surface text-muted-foreground hover:text-foreground",
       )}
     >
       {children}
@@ -42,6 +42,10 @@ export default function Deployments() {
   const [projs, setProjs] = useState<Set<string>>(new Set());
 
   const envChoices = useMemo(() => [...new Set(deployments?.map((d) => d.environment_id) ?? [])].sort(), [deployments]);
+  const projIds = useMemo(
+    () => new Map((deployments ?? []).map((d) => [d.project_name ?? "", d.project_id])),
+    [deployments],
+  );
   const projChoices = useMemo(
     () => [...new Set(deployments?.map((d) => d.project_name).filter(Boolean) as string[])].sort(),
     [deployments],
@@ -139,6 +143,7 @@ export default function Deployments() {
           {projChoices.length > 1 &&
             projChoices.map((p) => (
               <Chip key={p} on={projs.has(p)} onClick={() => toggle(projs, p, setProjs)}>
+                {projIds.get(p) && <Avatar kind="project" id={projIds.get(p) ?? ""} name={p} className="-ml-1 h-4 w-4 rounded-full text-[8px]" />}
                 {p}
               </Chip>
             ))}

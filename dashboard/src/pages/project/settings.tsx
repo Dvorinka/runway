@@ -162,7 +162,7 @@ export function Settings({ id, project }: { id: string; project: Project | null 
   return (
     <div className="xl:grid xl:grid-cols-[168px_minmax(0,1fr)] xl:gap-10">
       <nav aria-label="Settings sections" className="hidden xl:block">
-        <ul className="sticky top-20 space-y-0.5">
+        <ul className="sticky top-8 space-y-0.5">
           {groups.map((g) => (
             <li key={g.id}>
               <button
@@ -186,7 +186,7 @@ export function Settings({ id, project }: { id: string; project: Project | null 
           </div>
         )}
         {groups.map((g) => (
-          <section key={g.id} id={`settings-${g.id}`} className="scroll-mt-20" aria-labelledby={`settings-${g.id}-h`}>
+          <section key={g.id} id={`settings-${g.id}`} className="scroll-mt-8" aria-labelledby={`settings-${g.id}-h`}>
             <h2 id={`settings-${g.id}-h`} className={cn("mb-3 text-[15px] font-semibold", g.id === "danger" && "text-stop")}>
               {g.title}
             </h2>

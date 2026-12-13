@@ -1,4 +1,5 @@
-import { api, type Project } from "@/lib/api";
+import { api, type Deployment, type Project } from "@/lib/api";
+import { RunwayCover } from "@/components/viz/RunwayCover";
 import { Avatar, Button, CopyButton, EmptyState, StatusLabel } from "@/components/ui";
 import { Analytics } from "@/pages/project/analytics";
 import { Cron } from "@/pages/project/cron";
@@ -43,10 +44,14 @@ export default function ProjectPage() {
     : "overview";
   const setTab = (t: Tab) => setParams(t === "overview" ? {} : { tab: t }, { replace: true });
 
+  const [deps, setDeps] = useState<Deployment[]>([]);
   useEffect(() => {
     setProject(undefined);
+    setDeps([]);
     api.project(id).then(setProject).catch(() => setProject(null));
+    api.deployments(id).then((r) => setDeps(r.deployments)).catch(() => {});
   }, [id]);
+  const live = deps.find((d) => d.environment_id === "prod") ?? deps[0];
 
   if (project === null) {
     return (
@@ -60,47 +65,60 @@ export default function ProjectPage() {
 
   return (
     <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-        <div className="flex min-w-0 items-center gap-4">
-          {project ? (
-            <Avatar kind="project" id={project.id} name={project.name} hasAvatar={project.has_avatar} className="h-12 w-12 text-[17px]" />
-          ) : (
-            <div className="skeleton h-12 w-12 rounded-[7px]" />
-          )}
-          <div className="min-w-0">
-            <h1 className="title-condensed truncate text-[28px] leading-tight">{project?.name ?? " "}</h1>
-            {project && (
-              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
-                {project.latest_deployment && <StatusLabel d={project.latest_deployment} className="text-[12.5px]" />}
-                {url && (
-                  <span className="inline-flex min-w-0 items-center">
-                    <a href={url} target="_blank" rel="noreferrer" className="truncate font-mono hover:text-foreground">
-                      {url.replace(/^https?:\/\//, "")}
-                    </a>
-                    <CopyButton value={url} label="Copy URL" className="h-6 w-6" />
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1 font-mono">
-                  <GitBranch className="h-3 w-3" />
-                  {project.repo_provider === "upload" ? "upload" : `${project.repo_full_name}`}
-                  <span className="text-faint">{project.repo_branch}</span>
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-        {project && (
-          <div className="flex items-center gap-2">
-            {url && (
-              <a href={url} target="_blank" rel="noreferrer">
-                <Button variant="outline">
-                  Visit <ArrowUpRight />
-                </Button>
-              </a>
-            )}
-            <DeployButton project={project} />
-          </div>
+      <header className="surface mb-6 overflow-hidden rounded-panel">
+        {project ? (
+          <RunwayCover id={project.id} deployments={deps} wide className="h-[96px] w-full sm:h-[120px]" />
+        ) : (
+          <div className="skeleton h-[96px] rounded-none sm:h-[120px]" />
         )}
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 px-4 pb-4 sm:px-6 sm:pb-5">
+          <div className="flex min-w-0 items-start gap-3 sm:items-end sm:gap-4">
+            {project ? (
+              <Avatar
+                kind="project"
+                id={project.id}
+                name={project.name}
+                hasAvatar={project.has_avatar}
+                className="relative -mt-6 h-12 w-12 rounded-[12px] text-[19px] ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16 sm:rounded-[14px] sm:text-[24px]"
+              />
+            ) : (
+              <div className="skeleton relative -mt-6 h-12 w-12 rounded-[12px] ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16" />
+            )}
+            <div className="min-w-0 pt-2 sm:pt-3">
+              <h1 className="title-condensed truncate text-[24px] leading-tight sm:text-[28px]">{project?.name ?? " "}</h1>
+              {project && (
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
+                  {live && <StatusLabel d={live} className="text-[12.5px]" />}
+                  {url && (
+                    <span className="inline-flex min-w-0 items-center">
+                      <a href={url} target="_blank" rel="noreferrer" className="truncate font-mono hover:text-foreground">
+                        {url.replace(/^https?:\/\//, "")}
+                      </a>
+                      <CopyButton value={url} label="Copy URL" className="h-6 w-6" />
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 font-mono">
+                    <GitBranch className="h-3 w-3" />
+                    {project.repo_provider === "upload" ? "upload" : `${project.repo_full_name}`}
+                    <span className="text-faint">{project.repo_branch}</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+          {project && (
+            <div className="flex items-center gap-2">
+              {url && (
+                <a href={url} target="_blank" rel="noreferrer">
+                  <Button variant="outline">
+                    Visit <ArrowUpRight />
+                  </Button>
+                </a>
+              )}
+              <DeployButton project={project} />
+            </div>
+          )}
+        </div>
       </header>
 
       {/* The rail carries project navigation on lg+; this strip is the mobile twin. */}

@@ -68,3 +68,9 @@ export function groupByDay<T extends { created_at: string }>(items: T[]): { day:
   }
   return out;
 }
+
+/** Inline style that only sets CSS custom properties (`--i`, ...). */
+export function cssVars(vars: Record<`--${string}`, string | number>): React.CSSProperties {
+  // SAFETY: custom properties are valid declarations; React passes them through untouched.
+  return vars as React.CSSProperties;
+}
