@@ -50,7 +50,7 @@ geometry and the same lighting rules an airfield uses, so state reads at
 a glance and nothing is lit that does not need to be.
 
 Two themes: **Night** (blue-black asphalt) and **Day** (cool concrete),
-switched in the rail (Day, System, Night). `data-theme` on `<html>` is set
+switched in the account menu at the foot of the rail (Day, System, Night). `data-theme` on `<html>` is set
 before first paint by `public/theme-init.js` (external, because the
 instance CSP is `script-src 'self'`).
 
@@ -143,21 +143,40 @@ panel). A surface is `.surface`: a 1px ring plus a soft drop in Day, a
 ring plus a top highlight in Night, instead of a border. `.surface-lift`
 raises a card on hover. Borders stay for structure only: dividers,
 inputs, selected states. Floating layers (menus, palette, drawer) use
-`shadow-float`. Press feedback is `scale(0.96)`.
+`shadow-float`. Press feedback is `scale(0.96)`. A card whose action
+cannot be undone adds `.surface-danger`, a red ring.
 
 ## Shell
 
-- **Rail, 248px**, on the canvas; pages sit in an inset panel beside it
-  and scroll inside it. Rail: wordmark and version, Find (`⌘K`), main nav (Overview,
-  Projects, Deployments, Activity, Usage, then Notifications, Teams,
-  Settings). Inside a project the rail swaps to project nav grouped as
-  main (Overview, Deployments, Logs), Observe, Configure.
+- **Rail, 252px or 64px collapsed** (`[` or the top-bar toggle; kept
+  per browser in `runway-rail`), on the canvas; pages sit in an inset
+  panel beside it and scroll inside it. From the top: wordmark, Find
+  (`⌘K`), main nav (Overview, Projects, Deployments with an orange count
+  while anything is rolling, Activity, Usage), then **Projects**: every
+  project with its livery avatar and its lamp (pulsing while it
+  deploys), and a `+` for a new one. The foot holds In flight,
+  Notifications, Teams, Settings and the account menu. Hovering a nav
+  item shows its `g` chord. Collapsed, items are icons with a tooltip
+  and lamps sit on the avatars.
+- **Inside a project** the rail swaps to "All projects", a **project
+  switcher** (popover with every project and its lamp, keeping the
+  current tab), and project nav grouped as main (Overview, Deployments,
+  Logs), Observe, Configure. In flight shrinks to one line here.
+- **Account menu**: a popover from the person at the foot of the rail:
+  Account settings, Teams, Keyboard shortcuts, Documentation, the theme
+  switch, Sign out, version.
 - **In flight** widget: an asphalt card in the rail while anything is
   building or deploying, with a StageBar and elapsed time per deployment.
 - **Top bar** (lg+): breadcrumbs (Projects, project, deployment), the
   notifications bell (orange dot when unread) and Docs.
-- **Mobile** (<lg): sticky top bar with wordmark, Find and menu; the rail
-  becomes a drawer. Project tabs become a horizontal strip.
+- **Mobile** (<lg): sticky top bar with wordmark, Find, bell and menu;
+  the rail becomes a drawer. Project tabs become a horizontal strip.
+- **Settings pages** (account, team, project) share `SettingsShell`: a
+  sticky section index with icons that follows the scroll (pills on
+  narrow screens), sections stacked in one column. Account and team
+  pages open with a header card that states posture as lit chips
+  (Two-factor off reads amber). Destructive actions sit last, in a
+  `.surface-danger` card, behind a typed confirmation.
 - **Command palette** (`⌘K`) and `g` chords (`g o`, `g p`, `g d`, `g u`,
   ...); `?` lists them.
 
@@ -169,6 +188,16 @@ inputs, selected states. Floating layers (menus, palette, drawer) use
 - **ProjectCard**: RunwayCover on top, livery avatar overlapping its
   edge, status, host, then the latest commit in an inset well.
 - **Segmented**: radiogroup for view switches and filters.
+- **SectionHead**: icon tile, title, one-line description, optional
+  action on the right. **CardFooter** is the action band at the bottom
+  of a settings card: doc link left, status and Save right. **Field**
+  labels a control above it, with an optional hint below.
+- **Chip**: a small lit pill (lamp plus word) for posture and roles.
+- **Popover**: anchored menu for the account menu and project switcher;
+  closes on outside press, Escape and navigation.
+- **Notifications** and **Activity** are day-grouped feeds; each row has
+  a tinted icon for its kind (ready green, failed red, crashed amber)
+  with the project's livery avatar pinned to it.
 - **EnvChip**: production is solid ink (the main runway); other
   environments are outlined.
 - **DeploymentRow / DeploymentList**: status word with lamp, commit

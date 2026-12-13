@@ -331,12 +331,14 @@ export function AvatarRow({
   name,
   hasAvatar,
   onChanged,
+  className,
 }: {
   kind: "user" | "team" | "project";
   id: string | number;
   name: string;
   hasAvatar?: boolean;
   onChanged?: () => void;
+  className?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -369,8 +371,8 @@ export function AvatarRow({
   }
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3">
-      <Avatar kind={kind} id={id} name={name} hasAvatar={hasAvatar} className="h-11 w-11 text-sm" />
+    <div className={cn("mb-5 flex flex-wrap items-center gap-3", className)}>
+      <Avatar kind={kind} id={id} name={name} hasAvatar={hasAvatar} className="h-12 w-12 text-sm" />
       <input
         ref={input}
         type="file"
@@ -841,7 +843,7 @@ export function CardFooter({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="-mx-4 -mb-4 mt-4 flex items-center justify-between gap-3 rounded-b-card border-t border-border bg-raised/60 px-4 py-2.5">
+    <div className="-mx-5 -mb-5 mt-5 flex min-h-[52px] flex-wrap items-center justify-between gap-3 rounded-b-card border-t border-border bg-foreground/[0.025] px-5 py-2.5">
       {doc ? (
         <a
           href={doc}
@@ -865,20 +867,52 @@ export function SectionHead({
   icon: Icon,
   title,
   children,
+  action,
+  danger,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   children?: React.ReactNode;
+  /** Right-aligned control beside the title, e.g. a toggle or "Add". */
+  action?: React.ReactNode;
+  danger?: boolean;
 }) {
   return (
-    <div className="mb-4 flex items-start gap-3">
-      <div className="mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-border bg-raised">
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+    <div className="mb-5 flex items-start gap-3.5">
+      <div
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] shadow-card",
+          danger ? "bg-stop/10 text-stop" : "bg-card text-foreground/75",
+        )}
+      >
+        <Icon className="h-[17px] w-[17px]" />
       </div>
-      <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold leading-7">{title}</h2>
-        {children && <div className="text-[13px] text-muted-foreground">{children}</div>}
+      <div className="min-w-0 flex-1 pt-px">
+        <h2 className={cn("text-[15.5px] font-semibold leading-[1.3] tracking-[-0.005em]", danger && "text-stop")}>{title}</h2>
+        {children && <div className="mt-1 text-[13px] leading-[1.5] text-muted-foreground">{children}</div>}
       </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
+  );
+}
+
+/** A labelled form control with an optional hint below it. */
+export function Field({
+  label,
+  hint,
+  children,
+  className,
+}: {
+  label: string;
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <label className={cn("block", className)}>
+      <span className="mb-1.5 block text-[12.5px] font-medium text-foreground/80">{label}</span>
+      {children}
+      {hint && <span className="mt-1.5 block text-[12px] text-faint">{hint}</span>}
+    </label>
   );
 }

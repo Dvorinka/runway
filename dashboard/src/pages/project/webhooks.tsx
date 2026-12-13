@@ -48,7 +48,7 @@ export function Webhooks({ id }: { id: string }) {
 
   return (
     <>
-      <form onSubmit={add} className="mb-4 grid grid-cols-1 sm:grid-cols-[1fr_2fr_1fr_auto] gap-2">
+      <form onSubmit={add} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 sm:grid-cols-[1fr_2fr_1fr_auto] gap-2">
         <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
         <Input
           placeholder="https://example.com/hook"

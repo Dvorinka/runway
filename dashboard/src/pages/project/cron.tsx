@@ -46,7 +46,7 @@ export function Cron({ id }: { id: string }) {
 
   return (
     <>
-      <form onSubmit={add} className="mb-4 grid grid-cols-1 sm:grid-cols-[1fr_1fr_120px_auto] gap-2">
+      <form onSubmit={add} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_120px_auto] gap-2">
         <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
         <Input
           placeholder="every 30 minutes"

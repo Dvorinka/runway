@@ -415,6 +415,13 @@ kbd {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* Strips that scroll sideways by touch or trackpad: no visible bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 
 select option {
   background-color: var(--rw-surface);
@@ -438,6 +445,12 @@ select option {
 .surface {
   background: var(--rw-surface);
   box-shadow: var(--rw-shadow-card);
+}
+/* A card whose actions cannot be undone. */
+.surface-danger {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--rw-stop) 38%, transparent),
+    0 8px 24px -14px color-mix(in oklab, var(--rw-stop) 55%, transparent);
 }
 .surface-lift {
   transition: box-shadow 0.18s var(--ease-out-quart), translate 0.18s var(--ease-out-quart);

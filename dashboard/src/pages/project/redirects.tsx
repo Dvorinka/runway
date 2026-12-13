@@ -51,7 +51,7 @@ export function Redirects({ id }: { id: string }) {
 
   return (
     <>
-      <form onSubmit={add} className="mb-4 grid grid-cols-1 sm:grid-cols-[1fr_1fr_90px_auto] gap-2">
+      <form onSubmit={add} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_90px_auto] gap-2">
         <Input
           placeholder="/old-path"
           value={source}

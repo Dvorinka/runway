@@ -222,7 +222,7 @@ export default function Login() {
                 If that address has an account, a sign-in link is on its way.
               </p>
             )}
-            <Button type="submit" size="lg" className="w-full" disabled={busy} data-testid="login-submit">
+            <Button type="submit" variant="brand" size="lg" className="w-full" disabled={busy} data-testid="login-submit">
               {busy ? "Checking…" : pending ? "Verify" : mode === "login" ? "Sign in" : "Create account"}
             </Button>
           </form>

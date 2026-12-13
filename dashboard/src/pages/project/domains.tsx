@@ -105,7 +105,7 @@ export function Domains({ id }: { id: string }) {
       <SectionHead icon={Link2} title="Custom domains">
         Point DNS at this instance (or assign via Cloudflare), then verify.
       </SectionHead>
-      <form onSubmit={add} className="mb-4 flex gap-2">
+      <form onSubmit={add} className="surface mb-5 rounded-panel p-3 flex gap-2">
         <Input
           placeholder="app.example.com"
           value={hostname}

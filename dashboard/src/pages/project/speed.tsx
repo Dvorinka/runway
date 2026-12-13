@@ -69,7 +69,7 @@ export function Speed({ id }: { id: string }) {
   if (!loaded) return <Skeleton className="h-40" />;
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-3xl space-y-4">
       <Card className="p-5">
         <div className="flex items-start justify-between gap-4">
           <div>

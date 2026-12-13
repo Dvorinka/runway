@@ -88,7 +88,7 @@ export function Environment({ id }: { id: string }) {
   return (
     <>
       {bulk ? (
-        <form onSubmit={addBulk} className="mb-4 grid grid-cols-1 gap-2">
+        <form onSubmit={addBulk} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 gap-2">
           <textarea
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
@@ -107,7 +107,7 @@ export function Environment({ id }: { id: string }) {
           </div>
         </form>
       ) : (
-        <form onSubmit={add} className="mb-4 grid grid-cols-1 sm:grid-cols-[1fr_1fr_130px_auto_auto] gap-2">
+        <form onSubmit={add} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_130px_auto_auto] gap-2">
           <Input placeholder="KEY" value={key} onChange={(e) => setKey(e.target.value)} required />
           <Input placeholder="value" value={value} onChange={(e) => setValue(e.target.value)} />
           <ComboBox

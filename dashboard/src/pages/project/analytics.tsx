@@ -112,7 +112,7 @@ export function Analytics({ id }: { id: string }) {
   if (!loaded) return <Skeleton className="h-40" />;
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-3xl space-y-4">
       <WebAnalytics id={id} />
       <Card className="p-5">
         <h2 className="mb-1 text-sm font-medium">Third-party snippet</h2>

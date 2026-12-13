@@ -1,74 +1,508 @@
 import { api, type Deployment, type Me, type Project } from "@/lib/api";
-import { ApproachLights, Lamp, Wordmark } from "@/components/brand";
-import { StageBar, stageLabel } from "@/components/viz/StageBar";
-import { Avatar, Kbd } from "@/components/ui";
+import { ApproachLights, Lamp, RunwayMark, Wordmark } from "@/components/brand";
+import { Avatar, Kbd, deployTone, isRunning } from "@/components/ui";
 import { CommandPalette } from "@/components/CommandPalette";
 import { GO_TO, Shortcuts } from "@/components/Shortcuts";
+import { Popover, PopoverItem } from "@/components/Popover";
+import { StageBar, stageLabel } from "@/components/viz/StageBar";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { cn, elapsed } from "@/lib/utils";
 import {
   ArrowLeft,
   ArrowRightLeft,
+  ArrowUpRight,
   BarChart3,
   Bell,
+  BookOpen,
+  Check,
   ChevronRight,
+  ChevronsUpDown,
   Clock,
   FolderKanban,
   Gauge,
   Globe,
+  Keyboard,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   Monitor,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   PieChart,
-  ArrowUpRight,
+  Plus,
   Rocket,
   ScrollText,
   Search,
   Settings,
-  Sun,
   SquareTerminal,
+  Sun,
+  UserRound,
   Users,
   Webhook,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
-const navCls = (active: boolean) =>
-  cn(
-    "relative flex h-8 items-center gap-2.5 rounded-[8px] px-2.5 text-[13.5px] transition-[background-color,color,box-shadow] duration-150 [&>svg]:transition-colors",
-    active
-      ? "bg-card font-medium text-foreground shadow-card [&>svg]:text-brand"
-      : "text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground",
-  );
+const KEY_FOR: Record<string, string> = Object.fromEntries(GO_TO.map((g) => [g.to, g.key]));
 
-function NavItem({
+/* ---------- Rail state and live data -------------------------------- */
+
+const RAIL_KEY = "runway-rail";
+
+function useCollapsed(): [boolean, (v: boolean) => void] {
+  const [collapsed, set] = useState(() => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === "collapsed";
+    } catch {
+      return false;
+    }
+  });
+  const update = (v: boolean) => {
+    set(v);
+    try {
+      if (v) localStorage.setItem(RAIL_KEY, "collapsed");
+      else localStorage.removeItem(RAIL_KEY);
+    } catch {
+      // per-browser convenience only
+    }
+  };
+  return [collapsed, update];
+}
+
+/** What the tower watches: every project, and the recent traffic that
+ *  lights them. One poll feeds the project list and the in-flight card. */
+function useTower() {
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [deps, setDeps] = useState<Deployment[]>([]);
+  useEffect(() => {
+    const visible = () => document.visibilityState === "visible";
+    const loadProjects = () =>
+      api
+        .projects()
+        .then((r) => setProjects(r.projects))
+        .catch(() => setProjects((p) => p ?? []));
+    const loadDeps = () =>
+      api
+        .deploymentsIndex({ limit: 100, hours: 168 })
+        .then((r) => setDeps(r.deployments))
+        .catch(() => {});
+    loadProjects();
+    loadDeps();
+    const d = setInterval(() => visible() && loadDeps(), 10_000);
+    const p = setInterval(() => visible() && loadProjects(), 60_000);
+    return () => {
+      clearInterval(d);
+      clearInterval(p);
+    };
+  }, []);
+  return useMemo(() => {
+    const running = deps.filter((d) => isRunning(d.status, d.conclusion));
+    // The light a project shows: rolling beats everything, then the
+    // newest production deployment, then the newest of any kind.
+    const light = new Map<string, Deployment>();
+    for (const d of running) if (!light.has(d.project_id)) light.set(d.project_id, d);
+    for (const d of deps) if (!light.has(d.project_id) && d.environment_id === "prod") light.set(d.project_id, d);
+    for (const d of deps) if (!light.has(d.project_id)) light.set(d.project_id, d);
+    return { projects, running, light };
+  }, [projects, deps]);
+}
+
+type Tower = ReturnType<typeof useTower>;
+
+/* ---------- Pieces --------------------------------------------------- */
+
+function RailLink({
   to,
   icon: Icon,
-  children,
+  label,
+  active,
+  collapsed,
   badge,
+  badgeTone = "taxi",
+  hint,
 }: {
   to: string;
   icon: Icon;
-  children: React.ReactNode;
+  label: string;
+  active: boolean;
+  collapsed: boolean;
   badge?: number;
+  badgeTone?: "taxi" | "intent";
+  hint?: string;
 }) {
   return (
-    <NavLink to={to} end={to === "/"} className={({ isActive }) => navCls(isActive)}>
-      <Icon className="h-4 w-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+    <Link
+      to={to}
+      aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? label : undefined}
+      className={cn(
+        "group relative flex h-[34px] items-center gap-3 rounded-[9px] text-[13.5px] outline-none transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-brand/60",
+        collapsed ? "mx-auto w-[38px] justify-center" : "px-2.5",
+        active
+          ? "bg-card font-medium text-foreground shadow-card"
+          : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+      )}
+    >
+      <Icon className={cn("h-[17px] w-[17px] shrink-0 transition-colors", active && "text-brand")} />
+      {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
       {badge !== undefined && badge > 0 && (
-        <span className="rounded-full bg-taxi px-1.5 font-mono text-[10.5px] leading-[17px] font-medium text-white">
+        <span
+          className={cn(
+            "rounded-full px-1.5 font-mono text-[10.5px] font-semibold leading-[17px] text-white tabular",
+            badgeTone === "intent" ? "bg-brand" : "bg-taxi",
+            collapsed && "absolute -right-1 -top-1 px-1 text-[9.5px] leading-[15px] ring-2 ring-canvas",
+          )}
+        >
           {badge}
         </span>
       )}
-    </NavLink>
+      {!collapsed && !badge && hint && (
+        <span className="hidden items-center gap-0.5 opacity-80 group-hover:flex" aria-hidden>
+          <Kbd className="h-[18px] min-w-[18px] px-1 text-[10px]">G</Kbd>
+          <Kbd className="h-[18px] min-w-[18px] px-1 text-[10px]">{hint.toUpperCase()}</Kbd>
+        </span>
+      )}
+      {collapsed && <RailTip>{label}</RailTip>}
+    </Link>
   );
+}
+
+/** Label beside an icon-only rail item, on hover and keyboard focus. */
+function RailTip({ children }: { children: React.ReactNode }) {
+  return (
+    <span
+      role="tooltip"
+      className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-[7px] bg-primary px-2 py-1 text-[12px] font-medium text-primary-foreground opacity-0 shadow-float transition-opacity duration-100 group-hover:opacity-100 group-focus-visible:opacity-100"
+    >
+      {children}
+    </span>
+  );
+}
+
+function GroupLabel({ children, collapsed, action }: { children: React.ReactNode; collapsed: boolean; action?: React.ReactNode }) {
+  if (collapsed) return <div className="mx-auto my-2 h-px w-6 bg-border" aria-hidden />;
+  return (
+    <div className="flex h-7 items-center justify-between px-2.5 pt-2 text-[12px] font-medium text-faint">
+      <span>{children}</span>
+      {action}
+    </div>
+  );
+}
+
+function FindButton({ collapsed }: { collapsed: boolean }) {
+  const open = () => window.dispatchEvent(new Event("runway:palette"));
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        onClick={open}
+        aria-label="Find"
+        className="group surface relative mx-auto flex h-[34px] w-[38px] items-center justify-center rounded-[9px] text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <Search className="h-4 w-4" />
+        <RailTip>Find</RailTip>
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={open}
+      className="surface flex h-[34px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <Search className="h-4 w-4" />
+      <span className="flex-1 text-left">Find</span>
+      <Kbd>⌘K</Kbd>
+    </button>
+  );
+}
+
+function ProjectLight({ d }: { d?: Deployment }) {
+  if (!d) return <Lamp tone="off" size={6} />;
+  return <Lamp tone={deployTone(d)} size={6} pulse={isRunning(d.status, d.conclusion)} />;
+}
+
+/** The fleet: every project with its livery and its light. */
+function RailProjects({ tower, collapsed, activeId }: { tower: Tower; collapsed: boolean; activeId?: string }) {
+  const { projects, light } = tower;
+  if (!projects || projects.length === 0) return null;
+  const shown = projects.slice(0, collapsed ? 6 : 7);
+  return (
+    <div>
+      <GroupLabel
+        collapsed={collapsed}
+        action={
+          <Link
+            to="/projects?new=1"
+            aria-label="New project"
+            title="New project"
+            className="flex h-5 w-5 items-center justify-center rounded-[5px] text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </Link>
+        }
+      >
+        Projects
+      </GroupLabel>
+      <ul className="space-y-px">
+        {shown.map((p) => {
+          const active = p.id === activeId;
+          return (
+            <li key={p.id}>
+              <Link
+                to={`/projects/${p.id}`}
+                aria-label={collapsed ? p.name : undefined}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "group relative flex h-[32px] items-center gap-2.5 rounded-[9px] text-[13px] transition-colors",
+                  collapsed ? "mx-auto w-[38px] justify-center" : "px-2.5",
+                  active ? "bg-foreground/[0.06] text-foreground" : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+                )}
+              >
+                <span className="relative flex">
+                  <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-[18px] w-[18px] rounded-[5px] text-[9px]" />
+                  {collapsed && (
+                    <span className="absolute -bottom-0.5 -right-0.5 flex rounded-full ring-2 ring-canvas">
+                      <ProjectLight d={light.get(p.id)} />
+                    </span>
+                  )}
+                </span>
+                {!collapsed && (
+                  <>
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    <ProjectLight d={light.get(p.id)} />
+                  </>
+                )}
+                {collapsed && <RailTip>{p.name}</RailTip>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {!collapsed && projects.length > shown.length && (
+        <Link
+          to="/projects"
+          className="mt-0.5 flex h-[30px] items-center px-2.5 text-[12.5px] text-faint transition-colors hover:text-foreground"
+        >
+          All {projects.length} projects
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** What is in the air right now: an asphalt card with a stage bar each. */
+function InFlight({ running, collapsed, brief }: { running: Deployment[]; collapsed: boolean; brief?: boolean }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (running.length === 0) return;
+    const s = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(s);
+  }, [running.length]);
+  if (running.length === 0) return null;
+  if (collapsed) {
+    return (
+      <Link
+        to="/deployments?status=running"
+        aria-label={`${running.length} deploying`}
+        className="group asphalt relative mx-auto mb-2 flex h-[38px] w-[38px] items-center justify-center rounded-[10px]"
+      >
+        <Lamp tone="intent" size={8} pulse />
+        <span className="absolute -right-1 -top-1 rounded-full bg-brand px-1 font-mono text-[9.5px] font-semibold leading-[15px] text-white ring-2 ring-canvas">
+          {running.length}
+        </span>
+        <RailTip>{running.length} deploying</RailTip>
+      </Link>
+    );
+  }
+  return (
+    <div className={cn("asphalt mb-2 rounded-[12px]", brief ? "p-1" : "p-2")} data-testid="in-flight">
+      <Link
+        to="/deployments?status=running"
+        className={cn("flex items-center justify-between rounded-[7px] px-1.5 py-1 transition-colors hover:bg-white/[0.04]", !brief && "mb-0.5")}
+      >
+        <span className="flex items-center gap-2 text-[12px] font-semibold text-white">
+          <Lamp tone="intent" size={7} pulse />
+          {running.length} deploying
+        </span>
+        <ApproachLights count={4} size={4} />
+      </Link>
+      <ul className={cn(brief && "hidden")}>
+        {running.slice(0, 2).map((d) => (
+          <li key={d.id}>
+            <Link to={`/deployments/${d.id}`} className="block rounded-[8px] px-1.5 py-1.5 transition-colors hover:bg-white/[0.05]">
+              <span className="flex items-center gap-2 text-[12.5px]">
+                <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-4 w-4 rounded-[4px] text-[8.5px]" />
+                <span className="min-w-0 flex-1 truncate font-medium text-[#e7ebf0]">{d.project_name ?? d.commit_sha.slice(0, 7)}</span>
+                <span className="font-mono text-[11px] text-[#8b96a7] tabular">{elapsed(d.created_at)}</span>
+              </span>
+              <span className="mt-1.5 flex items-center gap-2">
+                <StageBar status={d.status} onAsphalt className="flex-1" />
+                <span className="w-[60px] text-right text-[10.5px] text-[#8b96a7]">{stageLabel(d.status)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ThemeRow() {
+  const [pref, setPref] = useTheme();
+  const opts: [ThemePref, Icon, string][] = [
+    ["light", Sun, "Day"],
+    ["system", Monitor, "System"],
+    ["dark", Moon, "Night"],
+  ];
+  return (
+    <div className="flex items-center justify-between gap-3 px-2.5 py-1.5">
+      <span className="text-[13px]">Theme</span>
+      <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-[8px] bg-foreground/[0.05] p-0.5">
+        {opts.map(([v, I, label]) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={pref === v}
+            title={label}
+            aria-label={label}
+            data-testid={`theme-${v}`}
+            onClick={() => setPref(v)}
+            className={cn(
+              "flex h-6 w-7 items-center justify-center rounded-[6px] transition-colors",
+              pref === v ? "bg-card text-foreground shadow-card" : "text-faint hover:text-foreground",
+            )}
+          >
+            <I className="h-3.5 w-3.5" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function VersionLine() {
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .health()
+      .then((h) => setVersion(h.version ?? null))
+      .catch(() => {});
+  }, []);
+  return (
+    <div className="flex items-center gap-2 px-2.5 pb-1 pt-2 text-[11.5px] text-faint">
+      <RunwayMark className="h-3.5 w-3.5 text-muted-foreground" />
+      Runway{version ? ` ${version}` : ""}
+    </div>
+  );
+}
+
+/** Account and preferences, opened from the person at the foot of the rail. */
+function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
+  const nav = useNavigate();
+  const name = me.name ?? me.username ?? me.email;
+  return (
+    <Popover
+      label="Account menu"
+      side={collapsed ? "right" : "top"}
+      testId="user-menu"
+      panelClassName={cn("w-[264px]", collapsed && "bottom-0 top-auto")}
+      trigger={(open) => (
+        <span
+          className={cn(
+            "group relative flex items-center gap-2.5 rounded-[10px] transition-colors",
+            collapsed ? "mx-auto h-[40px] w-[40px] justify-center" : "px-2 py-1.5",
+            open ? "bg-foreground/[0.06]" : "hover:bg-foreground/[0.05]",
+          )}
+        >
+          <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-8 w-8 text-[12px]" />
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium">{name}</span>
+                <span className="block truncate text-[11.5px] text-muted-foreground">{me.email}</span>
+              </span>
+              <ChevronsUpDown className="h-4 w-4 shrink-0 text-faint" />
+            </>
+          )}
+        </span>
+      )}
+    >
+      {(close) => (
+        <>
+          <div className="flex items-center gap-3 px-2.5 pb-2.5 pt-2">
+            <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-9 w-9 text-[13px]" />
+            <div className="min-w-0">
+              <div className="truncate text-[13.5px] font-semibold">{name}</div>
+              <div className="truncate text-[12px] text-muted-foreground">{me.email}</div>
+            </div>
+          </div>
+          <div className="my-1 h-px bg-border" />
+          <PopoverItem icon={<UserRound />} onClick={() => nav("/settings")}>
+            Account settings
+          </PopoverItem>
+          <PopoverItem icon={<Users />} onClick={() => nav("/teams")}>
+            Teams
+          </PopoverItem>
+          <PopoverItem
+            icon={<Keyboard />}
+            hint="?"
+            onClick={() => {
+              close();
+              window.dispatchEvent(new Event("runway:shortcuts"));
+            }}
+          >
+            Keyboard shortcuts
+          </PopoverItem>
+          <PopoverItem
+            icon={<BookOpen />}
+            hint={<ArrowUpRight className="h-3.5 w-3.5" />}
+            onClick={() => {
+              close();
+              window.open("https://github.com/Dvorinka/runway/tree/main/docs", "_blank", "noreferrer");
+            }}
+          >
+            Documentation
+          </PopoverItem>
+          <div className="my-1 h-px bg-border" />
+          <ThemeRow />
+          <div className="my-1 h-px bg-border" />
+          <PopoverItem icon={<LogOut />} danger onClick={() => api.logout().then(() => nav(0)).catch(() => nav(0))}>
+            Sign out
+          </PopoverItem>
+          <VersionLine />
+        </>
+      )}
+    </Popover>
+  );
+}
+
+/* ---------- Scope ---------------------------------------------------- */
+
+function useScope() {
+  const { pathname } = useLocation();
+  const projectId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
+  const deploymentId = pathname.match(/^\/deployments\/([^/]+)/)?.[1];
+  const [dep, setDep] = useState<Deployment | null>(null);
+  useEffect(() => {
+    setDep(null);
+    if (!deploymentId) return;
+    let live = true;
+    api
+      .deployment(deploymentId)
+      .then((d) => live && setDep(d))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [deploymentId]);
+  return { pathname, projectId, deploymentId, dep };
 }
 
 const PROJECT_NAV: { group: string | null; items: [string, string, Icon][] }[] = [
@@ -100,267 +534,212 @@ const PROJECT_NAV: { group: string | null; items: [string, string, Icon][] }[] =
   },
 ];
 
-function ProjectRailNav({ id, onDeployment }: { id: string; onDeployment?: boolean }) {
-  const [project, setProject] = useState<Project | null>(null);
-  const [params] = useSearchParams();
-  const tab = params.get("tab") ?? "overview";
+/** The project in view, and a quick way to another one. */
+function ProjectSwitcher({ id, tower, collapsed, tab }: { id: string; tower: Tower; collapsed: boolean; tab: string }) {
+  const nav = useNavigate();
+  const [q, setQ] = useState("");
+  const project = tower.projects?.find((p) => p.id === id);
+  const [fetched, setFetched] = useState<Project | null>(null);
   useEffect(() => {
-    api.project(id).then(setProject).catch(() => {});
-  }, [id]);
+    if (project) return;
+    api.project(id).then(setFetched).catch(() => {});
+  }, [id, project]);
+  const cur = project ?? fetched;
+  const list = (tower.projects ?? []).filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
   return (
-    <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Project">
-      <Link
-        to="/projects"
-        className="mb-3 flex h-7 items-center gap-1.5 px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> All projects
-      </Link>
-      <Link
-        to={`/projects/${id}`}
-        className="surface surface-lift mb-3 flex items-center gap-2.5 rounded-card px-2.5 py-2"
-      >
-        <Avatar
-          kind="project"
-          id={id}
-          name={project?.name ?? "?"}
-          hasAvatar={project?.has_avatar}
-          className="h-7 w-7 text-[11px]"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] font-semibold">{project?.name ?? "Project"}</div>
-          <div className="truncate font-mono text-[11.5px] text-muted-foreground">
-            {project?.url?.replace(/^https?:\/\//, "") ?? " "}
-          </div>
-        </div>
-      </Link>
-      {PROJECT_NAV.map((g) => (
-        <div key={g.group ?? "main"} className="mb-3 space-y-0.5">
-          {g.group && <div className="px-2.5 pb-1 pt-2 text-[11.5px] font-medium text-faint">{g.group}</div>}
-          {g.items.map(([label, t, Icon]) => {
-            const active = onDeployment ? t === "deployments" : tab === t;
-            return (
-              <Link
-                key={t}
-                to={t === "overview" ? `/projects/${id}` : `/projects/${id}?tab=${t}`}
-                aria-current={active ? "page" : undefined}
-                className={navCls(active)}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      ))}
-    </nav>
-  );
-}
-
-function useScope() {
-  const { pathname } = useLocation();
-  const projectId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
-  const deploymentId = pathname.match(/^\/deployments\/([^/]+)/)?.[1];
-  const [dep, setDep] = useState<Deployment | null>(null);
-  useEffect(() => {
-    setDep(null);
-    if (!deploymentId) return;
-    let live = true;
-    api
-      .deployment(deploymentId)
-      .then((d) => live && setDep(d))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [deploymentId]);
-  return { pathname, projectId, deploymentId, dep };
-}
-
-function RailNav({ unread }: { unread: number }) {
-  const { projectId, deploymentId, dep } = useScope();
-  const scoped = projectId ?? dep?.project_id;
-  if (scoped) return <ProjectRailNav id={scoped} onDeployment={Boolean(deploymentId) && !projectId} />;
-  return (
-    <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-3" aria-label="Main">
-      <NavItem to="/" icon={LayoutDashboard}>Overview</NavItem>
-      <NavItem to="/projects" icon={FolderKanban}>Projects</NavItem>
-      <NavItem to="/deployments" icon={Rocket}>Deployments</NavItem>
-      <NavItem to="/activity" icon={ScrollText}>Activity</NavItem>
-      <NavItem to="/usage" icon={PieChart}>Usage</NavItem>
-      <div className="h-3" />
-      <NavItem to="/notifications" icon={Bell} badge={unread}>Notifications</NavItem>
-      <NavItem to="/teams" icon={Users}>Teams</NavItem>
-      <NavItem to="/settings" icon={Settings}>Settings</NavItem>
-    </nav>
-  );
-}
-
-/** The tower: what is in the air right now, on every page. */
-function InFlight() {
-  const [running, setRunning] = useState<Deployment[]>([]);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const load = () =>
-      api
-        .deploymentsIndex({ limit: 25, hours: 24 })
-        .then((r) =>
-          setRunning(r.deployments.filter((d) => !d.conclusion && d.status !== "fail" && d.status !== "completed")),
-        )
-        .catch(() => {});
-    load();
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, 10_000);
-    const s = setInterval(() => tick((n) => n + 1), 1000);
-    return () => {
-      clearInterval(t);
-      clearInterval(s);
-    };
-  }, []);
-  if (running.length === 0) return null;
-  return (
-    <div className="asphalt mx-3 mb-3 rounded-card p-2.5" data-testid="in-flight">
-      <div className="mb-1 flex items-center justify-between px-1">
-        <span className="flex items-center gap-2 text-[12px] font-semibold text-white">
-          <Lamp tone="intent" size={7} pulse />
-          {running.length} deploying
-        </span>
-        <ApproachLights count={4} size={4} />
-      </div>
-      <ul>
-        {running.slice(0, 3).map((d) => (
-          <li key={d.id}>
-            <Link
-              to={`/deployments/${d.id}`}
-              className="block rounded-[7px] px-1 py-1.5 transition-colors hover:bg-white/[0.05]"
-            >
-              <span className="flex items-center gap-2 text-[12.5px]">
-                <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-4 w-4 rounded-[4px] text-[8.5px]" />
-                <span className="min-w-0 flex-1 truncate font-medium text-[#e7ebf0]">
-                  {d.project_name ?? d.commit_sha.slice(0, 7)}
-                </span>
-                <span className="font-mono text-[11px] text-[#8b96a7] tabular">{elapsed(d.created_at)}</span>
-              </span>
-              <span className="mt-1.5 flex items-center gap-2">
-                <StageBar status={d.status} onAsphalt className="flex-1" />
-                <span className="w-[62px] text-right text-[10.5px] text-[#8b96a7]">{stageLabel(d.status)}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function ThemeSwitch() {
-  const [pref, setPref] = useTheme();
-  const opts: [ThemePref, Icon, string][] = [
-    ["light", Sun, "Day"],
-    ["system", Monitor, "System"],
-    ["dark", Moon, "Night"],
-  ];
-  return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-[8px] bg-foreground/[0.05] p-0.5">
-      {opts.map(([v, I, label]) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={pref === v}
-          title={label}
-          aria-label={label}
-          data-testid={`theme-${v}`}
-          onClick={() => setPref(v)}
+    <Popover
+      label="Switch project"
+      side={collapsed ? "right" : "bottom"}
+      testId="project-switcher"
+      panelClassName="w-[272px]"
+      trigger={(open) => (
+        <span
           className={cn(
-            "flex h-6 w-7 items-center justify-center rounded-[5px] transition-colors",
-            pref === v ? "bg-card text-foreground shadow-card" : "text-faint hover:text-foreground",
+            "group relative flex items-center gap-2.5 rounded-[10px] transition-[background-color,box-shadow]",
+            collapsed ? "mx-auto h-[40px] w-[40px] justify-center" : "surface px-2.5 py-2",
+            open && !collapsed && "shadow-lift",
           )}
         >
-          <I className="h-3.5 w-3.5" />
-        </button>
-      ))}
-    </div>
+          <Avatar kind="project" id={id} name={cur?.name ?? "?"} hasAvatar={cur?.has_avatar} className="h-8 w-8 rounded-[8px] text-[12px]" />
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-semibold">{cur?.name ?? "Project"}</span>
+                <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                  {cur?.url?.replace(/^https?:\/\//, "") ?? " "}
+                </span>
+              </span>
+              <ChevronsUpDown className="h-4 w-4 shrink-0 text-faint" />
+            </>
+          )}
+          {collapsed && <RailTip>{cur?.name ?? "Project"}</RailTip>}
+        </span>
+      )}
+    >
+      {(close) => (
+        <>
+          {(tower.projects?.length ?? 0) > 6 && (
+            <div className="relative mb-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
+              <input
+                autoFocus
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Find a project"
+                aria-label="Find a project"
+                className="h-8 w-full rounded-[8px] bg-foreground/[0.05] pl-8 pr-2 text-[13px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/30"
+              />
+            </div>
+          )}
+          <ul className="max-h-[300px] overflow-y-auto">
+            {list.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    nav(tab === "overview" ? `/projects/${p.id}` : `/projects/${p.id}?tab=${tab}`);
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-foreground/[0.05]",
+                    p.id === id && "bg-foreground/[0.05]",
+                  )}
+                >
+                  <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-6 w-6 rounded-[6px] text-[10px]" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                  <ProjectLight d={tower.light.get(p.id)} />
+                  <Check className={cn("h-3.5 w-3.5 text-brand", p.id !== id && "invisible")} />
+                </button>
+              </li>
+            ))}
+            {list.length === 0 && <li className="px-2.5 py-2 text-[12.5px] text-faint">No match.</li>}
+          </ul>
+          <div className="my-1 h-px bg-border" />
+          <PopoverItem icon={<FolderKanban />} onClick={() => nav("/projects")}>
+            All projects
+          </PopoverItem>
+          <PopoverItem icon={<Plus />} onClick={() => nav("/projects?new=1")}>
+            New project
+          </PopoverItem>
+        </>
+      )}
+    </Popover>
   );
 }
 
-function VersionTag() {
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    api
-      .health()
-      .then((h) => setVersion(h.version ?? null))
-      .catch(() => {});
-  }, []);
-  if (!version) return null;
-  return <span className="font-mono text-[10.5px] text-faint">v{version}</span>;
-}
-
-function AccountRow({ me }: { me: Me }) {
-  const nav = useNavigate();
-  const name = me.name ?? me.username ?? me.email;
-  return (
-    <div className="flex items-center gap-2 p-3 pt-1">
-      <Link
-        to="/settings"
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] px-1.5 py-1.5 transition-colors hover:bg-foreground/[0.045]"
-        title="Account settings"
-      >
-        <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-7 w-7 text-[11px]" />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium">{name}</div>
-          <div className="truncate text-[11.5px] text-muted-foreground">{me.email}</div>
-        </div>
-      </Link>
-      <button
-        type="button"
-        onClick={() => api.logout().then(() => nav(0)).catch(() => nav(0))}
-        className="rounded-[8px] p-2 text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
-        title="Sign out"
-        aria-label="Sign out"
-      >
-        <LogOut className="h-4 w-4" />
-      </button>
-    </div>
-  );
-}
-
-function Rail({ me, unread }: { me: Me; unread: number }) {
+function ProjectRailNav({ id, tower, collapsed, onDeployment }: { id: string; tower: Tower; collapsed: boolean; onDeployment?: boolean }) {
+  const [params] = useSearchParams();
+  const tab = onDeployment ? "deployments" : (params.get("tab") ?? "overview");
   return (
     <>
-      <div className="flex h-14 shrink-0 items-center justify-between px-5">
-        <Link to="/" aria-label="Runway overview" className="text-[17px]">
-          <Wordmark />
-        </Link>
-        <VersionTag />
+      <Link
+        to="/projects"
+        aria-label={collapsed ? "All projects" : undefined}
+        className={cn(
+          "group relative mb-2 flex h-7 items-center gap-1.5 rounded-[8px] text-[12.5px] text-muted-foreground transition-colors hover:text-foreground",
+          collapsed ? "mx-auto w-[38px] justify-center" : "px-2.5",
+        )}
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        {!collapsed && "All projects"}
+        {collapsed && <RailTip>All projects</RailTip>}
+      </Link>
+      <ProjectSwitcher id={id} tower={tower} collapsed={collapsed} tab={tab} />
+      <div className="mt-2">
+        {PROJECT_NAV.map((g) => (
+          <div key={g.group ?? "main"} className="space-y-px">
+            {g.group && <GroupLabel collapsed={collapsed}>{g.group}</GroupLabel>}
+            {g.items.map(([label, t, I]) => (
+              <RailLink
+                key={t}
+                to={t === "overview" ? `/projects/${id}` : `/projects/${id}?tab=${t}`}
+                icon={I}
+                label={label}
+                active={tab === t}
+                collapsed={collapsed}
+              />
+            ))}
+          </div>
+        ))}
       </div>
-      <div className="px-3 pb-3">
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new Event("runway:palette"))}
-          className="surface flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <Search className="h-3.5 w-3.5" />
-          <span className="flex-1 text-left">Find</span>
-          <Kbd>⌘K</Kbd>
-        </button>
-      </div>
-      <RailNav unread={unread} />
-      <InFlight />
-      <div className="flex items-center justify-between px-4 pb-3">
-        <ThemeSwitch />
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new Event("runway:shortcuts"))}
-          className="flex items-center gap-1.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Shortcuts <Kbd>?</Kbd>
-        </button>
-      </div>
-      <AccountRow me={me} />
     </>
   );
 }
+
+function MainRailNav({ tower, collapsed }: { tower: Tower; collapsed: boolean }) {
+  const { pathname } = useLocation();
+  const at = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
+  const items: [string, string, Icon, number?][] = [
+    ["Overview", "/", LayoutDashboard],
+    ["Projects", "/projects", FolderKanban],
+    ["Deployments", "/deployments", Rocket, tower.running.length],
+    ["Activity", "/activity", ScrollText],
+    ["Usage", "/usage", PieChart],
+  ];
+  return (
+    <>
+      <div className="space-y-px">
+        {items.map(([label, to, I, badge]) => (
+          <RailLink
+            key={to}
+            to={to}
+            icon={I}
+            label={label}
+            active={at(to)}
+            collapsed={collapsed}
+            badge={badge}
+            badgeTone="intent"
+            hint={KEY_FOR[to]}
+          />
+        ))}
+      </div>
+      <div className="mt-3">
+        <RailProjects tower={tower} collapsed={collapsed} />
+      </div>
+    </>
+  );
+}
+
+function Rail({ me, unread, tower, collapsed }: { me: Me; unread: number; tower: Tower; collapsed: boolean }) {
+  const { pathname, projectId, deploymentId, dep } = useScope();
+  const scoped = projectId ?? dep?.project_id;
+  const at = (to: string) => pathname.startsWith(to);
+  return (
+    <div className="flex h-full flex-col">
+      <div className={cn("flex h-14 shrink-0 items-center", collapsed ? "justify-center" : "px-4")}>
+        <Link to="/" aria-label="Runway overview" className="text-[17px]">
+          {collapsed ? <RunwayMark className="h-6 w-6 text-foreground" /> : <Wordmark />}
+        </Link>
+      </div>
+      <div className={cn("pb-3", collapsed ? "px-0" : "px-3")}>
+        <FindButton collapsed={collapsed} />
+      </div>
+      <nav
+        aria-label={scoped ? "Project" : "Main"}
+        className={cn("min-h-0 flex-1 px-3 pb-3", collapsed ? "overflow-visible px-0" : "overflow-y-auto no-scrollbar")}
+      >
+        {scoped ? (
+          <ProjectRailNav id={scoped} tower={tower} collapsed={collapsed} onDeployment={Boolean(deploymentId) && !projectId} />
+        ) : (
+          <MainRailNav tower={tower} collapsed={collapsed} />
+        )}
+      </nav>
+      <div className={cn("shrink-0 pb-3", collapsed ? "px-0" : "px-3")}>
+        <InFlight running={tower.running} collapsed={collapsed} brief={Boolean(scoped)} />
+        <div className="space-y-px">
+          <RailLink to="/notifications" icon={Bell} label="Notifications" active={at("/notifications")} collapsed={collapsed} badge={unread} hint="n" />
+          <RailLink to="/teams" icon={Users} label="Teams" active={at("/teams")} collapsed={collapsed} hint="t" />
+          <RailLink to="/settings" icon={Settings} label="Settings" active={at("/settings")} collapsed={collapsed} hint="s" />
+        </div>
+        <div className="mt-2 border-t border-border pt-2">
+          <UserMenu me={me} collapsed={collapsed} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Top bar -------------------------------------------------- */
 
 const SECTION: [RegExp, string, string][] = [
   [/^\/projects/, "Projects", "/projects"],
@@ -382,15 +761,14 @@ function Breadcrumbs() {
     if (pid) api.project(pid).then((p) => setProjectName(p.name)).catch(() => {});
   }, [pid]);
 
-  const crumbs: { label: string; to?: string; mono?: boolean }[] = [];
+  const crumbs: { label: string; to?: string; mono?: boolean; avatar?: string }[] = [];
   if (pathname === "/") crumbs.push({ label: "Overview" });
   else {
     const sec = SECTION.find(([re]) => re.test(pathname));
     if (pid) {
       crumbs.push({ label: "Projects", to: "/projects" });
-      crumbs.push({ label: projectName || "…", to: deploymentId ? `/projects/${pid}` : undefined });
-      if (deploymentId)
-        crumbs.push({ label: dep?.commit_sha.slice(0, 7) ?? deploymentId.slice(0, 7), mono: true });
+      crumbs.push({ label: projectName || "…", to: deploymentId ? `/projects/${pid}` : undefined, avatar: pid });
+      if (deploymentId) crumbs.push({ label: dep?.commit_sha.slice(0, 7) ?? deploymentId.slice(0, 7), mono: true });
     } else if (sec) {
       crumbs.push({ label: sec[1], to: pathname === sec[2] ? undefined : sec[2] });
       if (deploymentId) crumbs.push({ label: deploymentId.slice(0, 7), mono: true });
@@ -401,6 +779,7 @@ function Breadcrumbs() {
       {crumbs.map((c, i) => (
         <span key={i} className="flex min-w-0 items-center gap-1.5">
           {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-faint" />}
+          {c.avatar && <Avatar kind="project" id={c.avatar} name={c.label} className="h-4 w-4 rounded-[4px] text-[8px]" />}
           {c.to ? (
             <Link to={c.to} className={cn("truncate text-muted-foreground transition-colors hover:text-foreground", c.mono && "font-mono")}>
               {c.label}
@@ -418,18 +797,24 @@ function Breadcrumbs() {
 
 const GO_KEYS: Record<string, string> = Object.fromEntries(GO_TO.map((g) => [g.key, g.to]));
 
-function useGoKeys() {
+function useGoKeys(toggleRail: () => void) {
   const nav = useNavigate();
+  const toggle = useRef(toggleRail);
+  toggle.current = toggleRail;
   useEffect(() => {
     let armed = false;
     let timer = 0;
     const onKey = (e: KeyboardEvent) => {
       // SAFETY: keyboard event targets are elements or the document.
       const el = e.target as HTMLElement | null;
-      const typing =
-        !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+      const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector("[role=dialog]")) return;
+      if (document.querySelector("[role=dialog][aria-modal=true]")) return;
+      if (e.key === "[" && !armed) {
+        e.preventDefault();
+        toggle.current();
+        return;
+      }
       if (!armed) {
         if (e.key === "g") {
           armed = true;
@@ -452,12 +837,15 @@ function useGoKeys() {
   }, [nav]);
 }
 
+/* ---------- Shell ---------------------------------------------------- */
+
 export default function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
   const [unread, setUnread] = useState(0);
   const [menu, setMenu] = useState(false);
+  const [collapsed, setCollapsed] = useCollapsed();
   const { pathname, search } = useLocation();
-  const nav = useNavigate();
-  useGoKeys();
+  const tower = useTower();
+  useGoKeys(() => setCollapsed(!collapsed));
   useEffect(() => {
     const poll = () =>
       api
@@ -478,8 +866,15 @@ export default function Layout({ me, children }: { me: Me; children: React.React
 
   return (
     <div className="flex min-h-screen bg-canvas lg:h-screen lg:overflow-hidden">
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col bg-canvas lg:flex">
-        <Rail me={me} unread={unread} />
+      <aside
+        className={cn(
+          "relative z-20 hidden h-screen shrink-0 bg-canvas transition-[width] duration-200 ease-out lg:block",
+          collapsed ? "w-[64px]" : "w-[252px]",
+        )}
+        data-testid="rail"
+        data-collapsed={collapsed || undefined}
+      >
+        <Rail me={me} unread={unread} tower={tower} collapsed={collapsed} />
       </aside>
 
       <div className="min-w-0 flex-1 bg-panel lg:my-2 lg:mr-2 lg:flex lg:flex-col lg:overflow-hidden lg:rounded-[14px] lg:shadow-panel">
@@ -496,6 +891,14 @@ export default function Layout({ me, children }: { me: Me; children: React.React
             >
               <Search className="h-4 w-4" />
             </button>
+            <Link
+              to="/notifications"
+              className="relative rounded-[8px] p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+              aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+            >
+              <Bell className="h-4 w-4" />
+              {unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-panel" />}
+            </Link>
             <button
               type="button"
               onClick={() => setMenu((m) => !m)}
@@ -511,22 +914,34 @@ export default function Layout({ me, children }: { me: Me; children: React.React
 
         {menu && (
           <>
-            <div
-              className="fixed inset-0 z-40 bg-[#0f131a]/55 backdrop-blur-[2px] lg:hidden"
-              onClick={() => setMenu(false)}
-            />
-            <aside className="page-enter fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[85vw] flex-col bg-canvas shadow-float lg:hidden">
-              <Rail me={me} unread={unread} />
+            <div className="fixed inset-0 z-40 bg-[#0f131a]/55 backdrop-blur-[2px] lg:hidden" onClick={() => setMenu(false)} />
+            <aside className="page-enter fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] bg-canvas shadow-float lg:hidden">
+              <Rail me={me} unread={unread} tower={tower} collapsed={false} />
             </aside>
           </>
         )}
 
-        <div className="z-30 hidden h-12 shrink-0 items-center justify-between gap-4 border-b border-border px-8 lg:flex">
-          <Breadcrumbs />
+        <div className="hidden h-12 shrink-0 items-center justify-between gap-4 border-b border-border pl-3 pr-4 lg:flex">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCollapsed(!collapsed)}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar  [" : "Collapse sidebar  ["}
+              data-testid="rail-toggle"
+              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
+            >
+              {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
+            <span className="h-4 w-px bg-border" aria-hidden />
+            <div className="min-w-0 pl-1">
+              <Breadcrumbs />
+            </div>
+          </div>
           <div className="flex items-center gap-1">
             <Link
               to="/notifications"
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
               aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
             >
               <Bell className="h-4 w-4" />
@@ -536,13 +951,15 @@ export default function Layout({ me, children }: { me: Me; children: React.React
               href="https://github.com/Dvorinka/runway/tree/main/docs"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
+              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
             >
               Docs <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>
-        <main ref={panel} className="min-w-0 lg:flex-1 lg:overflow-y-auto">{children}</main>
+        <main ref={panel} className="min-w-0 lg:flex-1 lg:overflow-y-auto">
+          {children}
+        </main>
       </div>
       <CommandPalette />
       <Shortcuts />

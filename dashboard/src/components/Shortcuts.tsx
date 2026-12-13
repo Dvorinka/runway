@@ -66,6 +66,10 @@ export function Shortcuts() {
               <Kbd>F</Kbd>
             </span>
           </li>
+          <li className="flex items-center justify-between py-1.5">
+            <span>Collapse sidebar</span>
+            <Kbd>[</Kbd>
+          </li>
           {GO_TO.map((g) => (
             <li key={g.key} className="flex items-center justify-between py-1.5">
               <span className="text-muted-foreground">Go to {g.label.toLowerCase()}</span>

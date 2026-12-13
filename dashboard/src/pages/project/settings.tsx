@@ -1,7 +1,7 @@
 import { api, type DeployHook, type Project, type RemoteNode } from "@/lib/api";
 import { AvatarRow, Button, Card, ComboBox, CopyButton, Input, SectionHead, Skeleton, TimeAgo } from "@/components/ui";
-import { cn } from "@/lib/utils";
-import { Link2, Trash2 } from "lucide-react";
+import { SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
+import { Database, Hammer, Link2, Shield, SlidersHorizontal, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Err } from "./shared";
@@ -63,16 +63,22 @@ export function Settings({ id, project }: { id: string; project: Project | null 
   }
 
   const [avatarKey, setAvatarKey] = useState(0);
-  const groups: { id: string; title: string; body: React.ReactNode }[] = [
+  const groups: SettingsGroup[] = [
     {
       id: "general",
       title: "General",
+      icon: SlidersHorizontal,
+      hint: "How the project looks and which Docker daemon runs it.",
       body: (
         <>
           {project && (
-            <Card className="p-4">
-              <h3 className="mb-3 text-[14px] font-semibold">Avatar</h3>
+            <Card className="p-5">
+              <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Avatar</h3>
+              <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
+                Shown on project cards, in the sidebar and in notifications. Without one, the project keeps its livery.
+              </p>
               <AvatarRow
+                className="mb-0"
                 key={avatarKey}
                 kind="project"
                 id={project.id}
@@ -85,9 +91,9 @@ export function Settings({ id, project }: { id: string; project: Project | null 
               />
             </Card>
           )}
-          <Card className="p-4">
-            <h3 className="text-[14px] font-semibold">Remote Docker node</h3>
-            <p className="mb-3 mt-1 text-[13px] text-muted-foreground">
+          <Card className="p-5">
+            <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Remote Docker node</h3>
+            <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
               Deploy to a remote Docker daemon. Its published port must be reachable from Traefik.
             </p>
             <ComboBox
@@ -111,6 +117,8 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     {
       id: "build",
       title: "Build and deploy",
+      icon: Hammer,
+      hint: "What gets built, when it ships, and how Runway knows it is healthy.",
       body: (
         <>
           <Environments id={id} project={project} />
@@ -124,6 +132,8 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     {
       id: "edge",
       title: "Edge and access",
+      icon: Shield,
+      hint: "Rules applied at the edge before a request reaches the app.",
       body: (
         <>
           <Firewall id={id} project={project} />
@@ -135,12 +145,14 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     {
       id: "data",
       title: "Data",
+      icon: Database,
+      hint: "Retention, and moving config between instances.",
       body: (
         <>
           <Retention id={id} project={project} />
-          <Card className="p-4">
-            <h3 className="text-[14px] font-semibold">Export and import</h3>
-            <p className="mb-3 mt-1 text-[13px] text-muted-foreground">
+          <Card className="p-5">
+            <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Export and import</h3>
+            <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
               Move config, env var names and redirect rules between instances as JSON.
             </p>
             <div className="flex gap-2">
@@ -157,44 +169,26 @@ export function Settings({ id, project }: { id: string; project: Project | null 
       ),
     },
   ];
-  if (project) groups.push({ id: "danger", title: "Danger zone", body: <DangerZone project={project} /> });
+  if (project)
+    groups.push({
+      id: "danger",
+      title: "Danger zone",
+      icon: TriangleAlert,
+      danger: true,
+      hint: "Permanent actions. There is no undo.",
+      body: <DangerZone project={project} />,
+    });
 
   return (
-    <div className="xl:grid xl:grid-cols-[168px_minmax(0,1fr)] xl:gap-10">
-      <nav aria-label="Settings sections" className="hidden xl:block">
-        <ul className="sticky top-8 space-y-0.5">
-          {groups.map((g) => (
-            <li key={g.id}>
-              <button
-                onClick={() => document.getElementById(`settings-${g.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                className={cn(
-                  "w-full rounded-control px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-                  g.id === "danger" && "hover:text-stop",
-                )}
-              >
-                {g.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className="min-w-0 space-y-10">
-        {(error || msg) && (
-          <div>
-            <Err msg={error} />
-            {msg && <p className="text-[13px] text-go">{msg}</p>}
-          </div>
-        )}
-        {groups.map((g) => (
-          <section key={g.id} id={`settings-${g.id}`} className="scroll-mt-8" aria-labelledby={`settings-${g.id}-h`}>
-            <h2 id={`settings-${g.id}-h`} className={cn("mb-3 text-[15px] font-semibold", g.id === "danger" && "text-stop")}>
-              {g.title}
-            </h2>
-            <div className="space-y-4">{g.body}</div>
-          </section>
-        ))}
-      </div>
-    </div>
+    <>
+      {(error || msg) && (
+        <div className="mb-4">
+          <Err msg={error} />
+          {msg && <p className="text-[13px] text-go">{msg}</p>}
+        </div>
+      )}
+      <SettingsShell groups={groups} prefix="settings" />
+    </>
   );
 }
 
@@ -232,7 +226,7 @@ export function DeployHooks({ id }: { id: string }) {
   }
 
   return (
-    <Card className="p-4" data-testid="deploy-hooks">
+    <Card className="p-5" data-testid="deploy-hooks">
       <SectionHead icon={Link2} title="Deploy hooks">
         A URL that starts a deployment when something sends it a POST: a CMS publish, a scheduler, another CI.
       </SectionHead>
@@ -324,9 +318,9 @@ export function DangerZone({ project }: { project: Project }) {
   }
 
   return (
-    <Card className="border-stop/40 p-4">
-      <h3 className="text-[14px] font-semibold">Delete project</h3>
-      <p className="mb-3 mt-1 text-[13px] text-muted-foreground">
+    <Card className="surface-danger p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Delete project</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Removes all deployments, containers, domains and edge config. Type{" "}
         <span className="font-mono text-foreground">{project.name}</span> to confirm.
       </p>

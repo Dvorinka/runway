@@ -33,6 +33,20 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number];
 
+// What each tab is for, said once at its top. Overview carries the header.
+const TAB_HEAD: Record<string, [string, string]> = {
+  deployments: ["Deployments", "Every build of this project, newest first. Production is what the main domain serves."],
+  logs: ["Logs", "Build and runtime output from recent deployments, streamed as it happens."],
+  analytics: ["Analytics", "Pageviews and visitors without cookies, or a third-party snippet of your choice."],
+  speed: ["Speed insights", "Core Web Vitals measured in your visitors' browsers."],
+  domains: ["Domains", "Every address this project answers on, generated and your own."],
+  environment: ["Environment variables", "Stored encrypted. New values take effect on the next deployment."],
+  redirects: ["Redirects", "Send old paths to their new home."],
+  cron: ["Cron", "Redeploy a branch on a schedule."],
+  webhooks: ["Webhooks", "Signed POST requests to your endpoints for every deployment event."],
+  settings: ["Settings", "Build, edge and data configuration for this project."],
+};
+
 export default function ProjectPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -122,7 +136,7 @@ export default function ProjectPage() {
       </header>
 
       {/* The rail carries project navigation on lg+; this strip is the mobile twin. */}
-      <div className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0 lg:hidden">
+      <div className="no-scrollbar -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0 lg:hidden">
         {TABS.map((t) => (
           <button
             key={t}
@@ -139,6 +153,12 @@ export default function ProjectPage() {
           </button>
         ))}
       </div>
+      {project !== undefined && TAB_HEAD[tab] && (
+        <div className="mb-6" data-testid="tab-head">
+          <h2 className="text-[20px] font-semibold tracking-[-0.015em]">{TAB_HEAD[tab][0]}</h2>
+          <p className="mt-1 text-[13.5px] text-muted-foreground">{TAB_HEAD[tab][1]}</p>
+        </div>
+      )}
       {project === undefined ? null : (
         <>
           {tab === "overview" && <Overview id={id} project={project} />}
