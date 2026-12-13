@@ -1,7 +1,7 @@
 import { api, type Deployment, type Project, type Team, type Usage } from "@/lib/api";
 import { Avatar, EmptyState, PageHeader, Segmented, Skeleton, isFailed } from "@/components/ui";
 import { cn, fmtBytes } from "@/lib/utils";
-import { PieChart } from "lucide-react";
+import { PieChart } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 

@@ -11,7 +11,7 @@ import {
 import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Field, Input, SectionHead, Skeleton } from "@/components/ui";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { AuditFeed } from "@/components/AuditFeed";
-import { Cloud, Database, MailPlus, ScrollText, SlidersHorizontal, Trash2, Users, Webhook } from "lucide-react";
+import { Cloud, Database, MailPlus, ScrollText, SlidersHorizontal, Trash2, Users, Webhook } from "@/components/icons";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 

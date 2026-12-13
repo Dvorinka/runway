@@ -98,7 +98,9 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
                     g.danger && !on && "hover:text-stop",
                   )}
                 >
-                  <g.icon className={cn("h-4 w-4 shrink-0", on && (g.danger ? "text-stop" : "text-brand"))} />
+                  <g.icon
+                    className={cn("h-[17px] w-[17px] shrink-0", on && (g.danger ? "[--ic-accent:var(--rw-stop)]" : "[--ic-accent:var(--rw-intent)]"))}
+                  />
                   <span className="truncate">{g.title}</span>
                 </button>
               </li>

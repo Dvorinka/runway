@@ -1,7 +1,7 @@
 import { api, type Project } from "@/lib/api";
 import { Button } from "@/components/ui";
 import { filesToTarGz } from "@/lib/tarball";
-import { FolderUp, Rocket } from "lucide-react";
+import { FolderUp, Rocket } from "@/components/icons";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 

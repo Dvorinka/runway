@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import { Button, Input, Segmented } from "@/components/ui";
 import { RunwayMark, Wordmark } from "@/components/brand";
-import { Eye, EyeOff, GitBranch, KeyRound, Mail } from "lucide-react";
+import { Eye, EyeOff, GitBranch, KeyRound, Mail } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 
 const POINTS = [

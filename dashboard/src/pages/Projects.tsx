@@ -11,7 +11,7 @@ import { RunwayStrip } from "@/components/viz/RunwayStrip";
 import { ProjectCard } from "@/components/ProjectCard";
 import type { Deployment } from "@/lib/api";
 import { cn, firstLine, timeAgo } from "@/lib/utils";
-import { ArrowUpRight, BookOpen, FolderPlus, LayoutGrid, List, Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, FolderPlus, LayoutGrid, List, Plus, Search, X } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 

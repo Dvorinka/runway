@@ -42,7 +42,7 @@ import {
   Users,
   Webhook,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -148,7 +148,12 @@ function RailLink({
           : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
       )}
     >
-      <Icon className={cn("h-[17px] w-[17px] shrink-0 transition-colors", active && "text-brand")} />
+      <Icon
+        className={cn(
+          "h-[18px] w-[18px] shrink-0 group-hover:[--ic-accent:var(--rw-intent)]",
+          active && "[--ic-accent:var(--rw-intent)]",
+        )}
+      />
       {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
       {badge !== undefined && badge > 0 && (
         <span

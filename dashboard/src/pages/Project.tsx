@@ -14,7 +14,7 @@ import { Speed } from "@/pages/project/speed";
 import { Webhooks } from "@/pages/project/webhooks";
 import { DeployButton } from "@/components/DeployButton";
 import { cn } from "@/lib/utils";
-import { ArrowUpRight, GitBranch, Rocket } from "lucide-react";
+import { ArrowUpRight, GitBranch, Rocket } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 

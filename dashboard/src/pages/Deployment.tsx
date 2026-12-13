@@ -34,7 +34,7 @@ import {
   Rocket,
   Search,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 

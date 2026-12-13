@@ -2,7 +2,7 @@ import type { Deployment } from "@/lib/api";
 import { ApproachLights } from "@/components/brand";
 import { Avatar, EnvChip, StatusLabel, TimeAgo, isRunning } from "@/components/ui";
 import { cn, duration, elapsed, firstLine } from "@/lib/utils";
-import { GitBranch, GitCommitHorizontal } from "lucide-react";
+import { GitBranch, GitCommitHorizontal } from "@/components/icons";
 import { Link } from "react-router-dom";
 
 /** Rows live in a DeploymentList: one panel, hairline dividers. */

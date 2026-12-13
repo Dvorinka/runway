@@ -20,7 +20,7 @@ import {
   isRunning,
 } from "@/components/ui";
 import { cn, cssVars, elapsed, firstLine, timeAgo } from "@/lib/utils";
-import { ArrowDownRight, ArrowUpRight, FolderPlus, Plus, Rocket } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, FolderPlus, Plus, Rocket } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 

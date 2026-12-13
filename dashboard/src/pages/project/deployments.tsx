@@ -5,7 +5,7 @@ import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { DeployButton } from "@/components/DeployButton";
 import { filesToTarGz } from "@/lib/tarball";
 import { cn, groupByDay } from "@/lib/utils";
-import { Check, Rocket, Upload } from "lucide-react";
+import { Check, Rocket, Upload } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Err } from "./shared";

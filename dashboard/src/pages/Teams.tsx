@@ -1,7 +1,7 @@
 import { api, type Project, type Team } from "@/lib/api";
 import { Avatar, Button, EmptyState, Input, PageHeader, Skeleton } from "@/components/ui";
 import { Chip } from "@/components/SettingsShell";
-import { ChevronRight, Plus, Users } from "lucide-react";
+import { ChevronRight, Plus, Users } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 

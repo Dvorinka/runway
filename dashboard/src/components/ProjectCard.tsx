@@ -2,7 +2,7 @@ import type { Deployment, Project } from "@/lib/api";
 import { Avatar, StatusLabel } from "@/components/ui";
 import { RunwayCover } from "@/components/viz/RunwayCover";
 import { firstLine, timeAgo } from "@/lib/utils";
-import { GitBranch, Upload } from "lucide-react";
+import { GitBranch, Upload } from "@/components/icons";
 import { Link } from "react-router-dom";
 
 function hostOf(url: string) {

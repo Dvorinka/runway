@@ -2,7 +2,7 @@ import { api, type Deployment, type Project } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
 import { Kbd, deployTone } from "@/components/ui";
-import { Bell, Copy, CornerDownLeft, ExternalLink, FolderGit2, LayoutDashboard, PieChart, Plus, Rocket, ScrollText, Search, Settings, Users } from "lucide-react";
+import { Bell, Copy, CornerDownLeft, ExternalLink, FolderGit2, LayoutDashboard, PieChart, Plus, Rocket, ScrollText, Search, Settings, Users } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 

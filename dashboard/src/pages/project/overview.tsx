@@ -5,7 +5,7 @@ import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { DeployButton } from "@/components/DeployButton";
 import { Preflight } from "@/pages/project/deployments";
 import { cn, duration, firstLine, fmtBytes } from "@/lib/utils";
-import { ArrowUpRight, GitBranch, GitCommitHorizontal, History, Rocket, ScrollText } from "lucide-react";
+import { ArrowUpRight, GitBranch, GitCommitHorizontal, History, Rocket, ScrollText } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 

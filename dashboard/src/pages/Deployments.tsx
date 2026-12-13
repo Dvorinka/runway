@@ -3,7 +3,7 @@ import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { ApproachLights } from "@/components/brand";
 import { Avatar, EmptyState, Input, PageHeader, Segmented, Skeleton, isFailed, isRunning } from "@/components/ui";
 import { cn, groupByDay } from "@/lib/utils";
-import { Rocket, Search, X } from "lucide-react";
+import { Rocket, Search, X } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 

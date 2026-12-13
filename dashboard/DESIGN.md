@@ -134,6 +134,19 @@ does the expressive work instead of a second display face:
 Sentence case throughout. No tracked uppercase eyebrows, no middle-dot
 meta strings, no arrows appended to link text.
 
+## Icons
+
+Runway draws its own set (`src/components/icons.tsx`); there is no icon
+library. 24px grid, 1.6 stroke, round caps and joins. Most icons carry
+one **lit part** (`.ic-a` fill or `.ic-as` stroke), the way the logo
+carries its orange junction dot. The lit part follows `--ic-accent`,
+which defaults to the icon's own colour; the rail and the settings index
+set it to intent orange on the current page and on hover. The product's
+nouns get airfield drawings: Deploy is the logo's route leaving the
+runway, Projects a hangar, Overview the apron with one stand lit,
+Activity the logbook, Notifications a beacon. Utility glyphs (arrows,
+chevrons, close) stay plain. Names match the lucide icons they replaced.
+
 ## Shape and elevation
 
 Radii carry hierarchy: chip 4, control 7, card 10, panel 14. Three

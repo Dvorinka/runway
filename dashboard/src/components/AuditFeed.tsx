@@ -1,7 +1,7 @@
 import type { AuditEntry } from "@/lib/api";
 import { Avatar } from "@/components/ui";
 import { cn, timeAgo } from "@/lib/utils";
-import { Database, FolderX, Mail, Rocket, UserCog, UserMinus, Users } from "lucide-react";
+import { Database, FolderX, Mail, Rocket, UserCog, UserMinus, Users } from "@/components/icons";
 import { Link } from "react-router-dom";
 
 const ACTION_LABEL: Record<string, string> = {

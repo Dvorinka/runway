@@ -1,7 +1,7 @@
 import { api, type AppNotification } from "@/lib/api";
 import { Avatar, Button, EmptyState, PageHeader, Segmented, Skeleton, TimeAgo } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { Bell, CheckCheck, CircleCheck, CircleX, HeartCrack, Mail } from "lucide-react";
+import { Bell, CheckCheck, CircleCheck, CircleX, HeartCrack, Mail } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 

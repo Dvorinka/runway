@@ -415,6 +415,20 @@ kbd {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* Airfield icons: the one lit part of an icon (see components/icons.tsx). */
+.ic {
+  flex-shrink: 0;
+}
+.ic-a {
+  fill: var(--ic-accent, currentColor);
+  stroke: none;
+  transition: fill 0.15s var(--ease-out-quart);
+}
+.ic-as {
+  stroke: var(--ic-accent, currentColor);
+  transition: stroke 0.15s var(--ease-out-quart);
+}
+
 /* Strips that scroll sideways by touch or trackpad: no visible bar. */
 .no-scrollbar {
   scrollbar-width: none;

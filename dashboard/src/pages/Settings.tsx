@@ -11,7 +11,7 @@ import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel } from "@/lib/gitprovider
 import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, Field, Input, SectionHead, Skeleton } from "@/components/ui";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { fmtBytes, timeAgo } from "@/lib/utils";
-import { AppWindow, BookOpen, CheckCircle2, GitBranch, HardDrive, KeyRound, ListChecks, ListOrdered, Server, ShieldCheck, Smartphone, Trash2, User } from "lucide-react";
+import { AppWindow, BookOpen, CheckCircle2, GitBranch, HardDrive, KeyRound, ListChecks, ListOrdered, Server, ShieldCheck, Smartphone, Trash2, User } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 
 function GitProviders() {

@@ -6,7 +6,7 @@ import { cn, timeAgo } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { Lamp, type Tone } from "@/components/brand";
 import { livery } from "@/lib/livery";
-import { AlertTriangle, ArrowUpRight, Check, ChevronsUpDown, Copy, MoreHorizontal, Search } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Check, ChevronsUpDown, Copy, MoreHorizontal, Search } from "@/components/icons";
 import { Component, forwardRef, useEffect, useRef, useState } from "react";
 
 const buttonVariants = cva(
