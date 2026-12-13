@@ -25,7 +25,9 @@ export function LivePreview({ url, className }: { url: string; className?: strin
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setScale(e.contentRect.width / 1280));
+    const ro = new ResizeObserver(([e]) => {
+      if (e) setScale(e.contentRect.width / 1280);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
