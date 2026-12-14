@@ -1,10 +1,12 @@
-import { api, type Deployment } from "@/lib/api";
+import { api } from "@/lib/api";
+import { useCached } from "@/lib/cache";
+import { useTowerData } from "@/lib/tower";
 import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { ApproachLights } from "@/components/brand";
 import { Avatar, EmptyState, Input, PageHeader, Segmented, Skeleton, isFailed, isRunning } from "@/components/ui";
 import { cn, groupByDay } from "@/lib/utils";
 import { Rocket, Search, X } from "@/components/icons";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 const FILTERS = ["all", "running", "succeeded", "failed"] as const;
@@ -26,8 +28,14 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 export default function Deployments() {
-  const [deployments, setDeployments] = useState<Deployment[] | null>(null);
-  const [error, setError] = useState("");
+  const { deployments: towerDeps } = useTowerData();
+  const { data: depRes, error: fetchErr } = useCached(
+    "/api/v1/deployments?limit=200",
+    () => api.deploymentsIndex({ limit: 200 }),
+    { ttl: 8_000, interval: 10_000 },
+  );
+  const deployments = depRes?.deployments ?? towerDeps;
+  const error = fetchErr ? fetchErr.message : "";
   const [query, setQuery] = useState("");
   const [params, setParams] = useSearchParams();
   const raw = params.get("status");
@@ -56,18 +64,6 @@ export default function Deployments() {
     else next.add(v);
     apply(next);
   };
-
-  useEffect(() => {
-    const load = () =>
-      document.visibilityState === "visible" &&
-      api
-        .deploymentsIndex({ limit: 200 })
-        .then((r) => setDeployments(r.deployments))
-        .catch((e) => setError(e.message));
-    load();
-    const t = setInterval(load, 10_000);
-    return () => clearInterval(t);
-  }, []);
 
   const counts = useMemo(() => {
     const d = deployments ?? [];

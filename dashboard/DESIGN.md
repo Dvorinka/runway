@@ -89,19 +89,36 @@ stay clear of orange and of the lighting colors.
 
 - **RunwayCover** (project cards, project header): the project's own
   runway from above at night in its livery, designator painted at the
-  threshold. The edge lights are its recent deployments; the taxiway is
-  the logo's curve, and its junction burns orange while a deployment
-  rolls. The approach lights run when the card is hovered.
+  threshold, hold-short bars at the taxiway, touchdown zone bars, and a
+  dark `RWY` telemetry stamp. The edge lights are its recent
+  deployments; the taxiway is the logo's curve, and its junction burns
+  orange while a deployment rolls. The approach lights run when the card
+  is hovered. On the project header banner (`interactive`), edge lights
+  show deployment details on hover and open that deployment on click.
 - **FlightPath** (`components/viz/FlightPath.tsx`): the logo's taxiway and
   runway drawn as the deployment lifecycle on a night airfield: painted
-  threshold and centerline, warm edge lights, a yellow taxiway line. Stages sit on the route
-  (Queued, Building, Deploying, Finalizing, Ready), the lit segment is
-  done, the dashed leg is the active stage, a red leg is where it failed.
-  Per-stage times come from the `step` markers in the build log.
-- **TrafficStrip** (Overview): one asphalt lane per project across 24
-  hours or 7 days, edged in the project's livery, a lamp per deployment,
-  in-flight ones rolling at the threshold. Hover or focus a lamp for its
-  details.
+  threshold, touchdown bars and centerline, warm edge lights, a yellow
+  taxiway line. Stages sit on the route (Queued, Building, Deploying,
+  Finalizing, Ready), the lit segment is done, the dashed leg is the
+  active stage, a red leg is where it failed. Per-stage times come from
+  the `step` markers in the build log, and clicking a reached stage jumps
+  straight to its section in the log viewer.
+- **TrafficStrip** (Overview): an ATC status header (`Airspace clear` or
+  `N in flight`) above one asphalt lane per project across 24 hours or 7
+  days, edged in the project's livery, a lamp per deployment, in-flight
+  ones rolling at the threshold with a lit right edge. Moving across the
+  lanes shows a synchronized cursor crosshair and timestamp readout;
+  hovering or focusing a lamp opens its details.
+- **Tower status** (Overview): when nothing is in flight and every
+  production site is serving, the two boards collapse into one calm status
+  strip so project cards sit above the fold.
+- **Speed vitals & Analytics**: Speed shows five Core Web Vitals
+  instrument gauges with 3-zone rating bars (`Good`, `Needs work`,
+  `Poor`), a `Sparkline` trend and proportional top-path latency rows.
+  Analytics pairs pageview bars with a visitors line and ranked rows
+  with proportional backdrops.
+- **Status board** (`/status/:slug`): asphalt hero status card with live
+  lamp and per-environment uptime bars.
 - **Figures** (Overview): four tiles (Deployments, Ready, Failed, Median
   build), each with a delta against the previous window and a small
   chart: stacked outcome bars for volume, sparklines for the rest. Empty
@@ -113,8 +130,9 @@ stay clear of orange and of the lighting colors.
   deployments as edge lights on a strip of asphalt, oldest to newest.
 - **ApproachLights**: the "rabbit" sequence, the loading and in-flight
   indicator.
-- **Approach scene** (sign-in): one CSS-3D runway plane with markings
-  rolling toward the viewer. The only ambient motion in the product.
+- **Approach scene** (sign-in): one CSS-3D runway plane with markings,
+  threshold `09R` and approach strobes rolling toward the viewer. The
+  only ambient motion in the product.
 
 Asphalt surfaces stay dark in Day too, the way a runway is dark at noon.
 So does the log terminal (`.terminal`): logs are read at night.
@@ -191,7 +209,15 @@ cannot be undone adds `.surface-danger`, a red ring.
   (Two-factor off reads amber). Destructive actions sit last, in a
   `.surface-danger` card, behind a typed confirmation.
 - **Command palette** (`⌘K`) and `g` chords (`g o`, `g p`, `g d`, `g u`,
-  ...); `?` lists them.
+  ...); `?` lists them. Reads live state from `TowerContext` and supports
+  project actions, theme switching and sidebar toggle.
+- **Toast** (`components/Toast.tsx`): bottom-right asphalt clearance
+  pill (`aria-live="polite"`) for copy, deploy and state actions.
+- **Speed & transport**: in-memory SWR cache with GET deduplication and
+  mutation invalidation (`lib/cache.ts`), route/tab chunk & data
+  prefetching on hover (`lib/prefetch.ts`), adaptive tower polling (5s
+  rolling, 20s idle), lazy project tabs, and Brotli/Gzip + immutable
+  `/assets/*` caching in `runway-api` (skipping SSE streams).
 
 ## Components
 

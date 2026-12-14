@@ -1,23 +1,10 @@
-import {
-  api,
-  projectEventsStream,
-  type CronJob,
-  type Deployment,
-  type Domain,
-  type EnvVar,
-  type Project,
-  type RedirectRule,
-  type RemoteNode,
-  type Webhook,
-} from "@/lib/api";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Input, SectionHead, Skeleton, StatusDot, displayStatus } from "@/components/ui";
-import { DeploymentRow } from "@/components/DeploymentRow";
-import { filesToTarGz } from "@/lib/tarball";
-import { cn, timeAgo } from "@/lib/utils";
-import { Globe, Link2, Rocket, Webhook as WebhookIcon, ArrowRightLeft, ListFilter, CheckCircle2, Circle, KeyRound, Clock } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { DOCS, Err, inputCls } from "./shared";
+import { api, type Webhook } from "@/lib/api";
+import { Lamp } from "@/components/brand";
+import { toast } from "@/components/Toast";
+import { Badge, Button, EmptyState, Input } from "@/components/ui";
+import { Webhook as WebhookIcon } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { Err } from "./shared";
 
 export function Webhooks({ id }: { id: string }) {
   const [hooks, setHooks] = useState<Webhook[]>([]);
@@ -40,6 +27,7 @@ export function Webhooks({ id }: { id: string }) {
       setName("");
       setUrl("");
       setSecret("");
+      toast("Webhook added", "go");
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "failed");
@@ -47,55 +35,72 @@ export function Webhooks({ id }: { id: string }) {
   }
 
   return (
-    <>
-      <form onSubmit={add} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 sm:grid-cols-[1fr_2fr_1fr_auto] gap-2">
+    <div className="max-w-3xl space-y-4">
+      <form onSubmit={add} className="surface grid grid-cols-1 gap-2 rounded-panel p-3 sm:grid-cols-[1fr_2fr_1fr_auto]">
         <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
         <Input
           placeholder="https://example.com/hook"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
+          className="font-mono"
           required
         />
         <Input
           placeholder="secret (optional)"
           value={secret}
           onChange={(e) => setSecret(e.target.value)}
+          type="password"
+          autoComplete="new-password"
         />
         <Button type="submit" size="sm">
           Add
         </Button>
       </form>
       <Err msg={error} />
-      <div className="stagger grid grid-cols-1 gap-2">
-        {hooks.map((w) => (
-          <Card key={w.id} className="flex items-center justify-between p-3">
-            <div>
-              <div className="text-sm font-medium">{w.name}</div>
-              <div className="font-mono text-xs text-muted-foreground">
-                {w.url} {w.has_secret && "· signed"} {w.events.length > 0 && `· ${w.events.join(",")}`}
+      {hooks.length === 0 ? (
+        <EmptyState
+          icon={WebhookIcon}
+          title="No webhooks yet"
+          hint="Get signed POST requests for every deployment event."
+        />
+      ) : (
+        <ul className="surface divide-y divide-border overflow-hidden rounded-panel">
+          {hooks.map((w) => (
+            <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Lamp tone={w.status === "active" ? "go" : "off"} size={7} />
+                  <span className="text-[13.5px] font-medium">{w.name}</span>
+                  {w.has_secret && <Badge variant="secondary">Signed</Badge>}
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 pl-[17px]">
+                  <span className="truncate font-mono text-[12px] text-muted-foreground">{w.url}</span>
+                  {w.events.map((ev) => (
+                    <Badge key={ev} variant="outline" className="font-mono text-[10.5px]">
+                      {ev}
+                    </Badge>
+                  ))}
+                </div>
               </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => api.deleteWebhook(id, w.id).then(load).catch(() => {})}
-            >
-              Delete
-            </Button>
-          </Card>
-        ))}
-        {hooks.length === 0 && (
-          <div className="rounded-lg border border-dashed border-border p-8 text-center">
-            <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-accent/50">
-              <WebhookIcon className="h-5 w-5 text-muted-foreground" />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              No webhooks yet — get signed POSTs for every deployment event.
-            </p>
-          </div>
-        )}
-      </div>
-    </>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  api
+                    .deleteWebhook(id, w.id)
+                    .then(() => {
+                      toast("Webhook deleted", "off");
+                      load();
+                    })
+                    .catch(() => {})
+                }
+              >
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
-

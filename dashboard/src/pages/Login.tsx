@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 import { Button, Input, Segmented } from "@/components/ui";
-import { RunwayMark, Wordmark } from "@/components/brand";
+import { ApproachLights, RunwayMark, Wordmark } from "@/components/brand";
 import { Eye, EyeOff, GitBranch, KeyRound, Mail } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 
@@ -72,8 +72,16 @@ export default function Login() {
       {/* The approach: a runway at night, markings rolling toward you. */}
       <div className="approach-scene relative hidden overflow-hidden lg:block" aria-hidden>
         <div className="glow-horizon absolute inset-x-0 top-[6%] h-[22%]" />
-        <div className="approach-plane" />
-        <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#0b0e13] via-[#0b0e13]/70 to-transparent" />
+        <div className="approach-plane">
+          <div className="approach-threshold" />
+          <div className="designator pointer-events-none absolute bottom-[28.5%] left-1/2 -translate-x-1/2 bg-[#121821] px-4 text-center text-[58px] leading-none tracking-[0.08em] text-[#e9edf2]/55">
+            09R
+          </div>
+          <div className="absolute bottom-[16%] left-1/2 flex -translate-x-1/2 flex-col items-center gap-4 opacity-90">
+            <ApproachLights count={5} size={6} tone="intent" className="flex-col gap-4" />
+          </div>
+        </div>
+        <div className="absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-[#0b0e13] via-[#0b0e13]/70 to-transparent" />
         <div className="absolute left-12 top-10 text-[22px] text-white">
           <span className="inline-flex items-center gap-2.5">
             <RunwayMark className="h-8 w-8 text-white" />

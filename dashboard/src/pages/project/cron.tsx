@@ -1,23 +1,11 @@
-import {
-  api,
-  projectEventsStream,
-  type CronJob,
-  type Deployment,
-  type Domain,
-  type EnvVar,
-  type Project,
-  type RedirectRule,
-  type RemoteNode,
-  type Webhook,
-} from "@/lib/api";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Input, SectionHead, Skeleton, StatusDot, displayStatus } from "@/components/ui";
-import { DeploymentRow } from "@/components/DeploymentRow";
-import { filesToTarGz } from "@/lib/tarball";
-import { cn, timeAgo } from "@/lib/utils";
-import { Globe, Link2, Rocket, Webhook as WebhookIcon, ArrowRightLeft, ListFilter, CheckCircle2, Circle, KeyRound, Clock } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { DOCS, Err, inputCls } from "./shared";
+import { api, type CronJob } from "@/lib/api";
+import { Lamp } from "@/components/brand";
+import { toast } from "@/components/Toast";
+import { Button, EmptyState, Input } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import { Clock } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { Err } from "./shared";
 
 export function Cron({ id }: { id: string }) {
   const [jobs, setJobs] = useState<CronJob[]>([]);
@@ -38,6 +26,7 @@ export function Cron({ id }: { id: string }) {
       await api.createCron(id, { name, schedule, branch });
       setName("");
       setSchedule("");
+      toast("Cron schedule added", "go");
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "failed");
@@ -45,8 +34,8 @@ export function Cron({ id }: { id: string }) {
   }
 
   return (
-    <>
-      <form onSubmit={add} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_120px_auto] gap-2">
+    <div className="max-w-3xl space-y-4">
+      <form onSubmit={add} className="surface grid grid-cols-1 gap-2 rounded-panel p-3 sm:grid-cols-[1fr_1fr_120px_auto]">
         <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
         <Input
           placeholder="every 30 minutes"
@@ -55,74 +44,88 @@ export function Cron({ id }: { id: string }) {
           required
           title="every N minutes, every N hours, */N * * * *, or bare minutes"
         />
-        <Input placeholder="branch" value={branch} onChange={(e) => setBranch(e.target.value)} />
+        <Input placeholder="branch" value={branch} onChange={(e) => setBranch(e.target.value)} className="font-mono" />
         <Button type="submit" size="sm">
           Add
         </Button>
       </form>
-      <div className="mb-4 flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {[
           ["15 min", "every 15 minutes"],
-          ["hourly", "every 1 hours"],
-          ["every 6h", "every 6 hours"],
-          ["daily", "every 24 hours"],
+          ["Hourly", "every 1 hours"],
+          ["Every 6h", "every 6 hours"],
+          ["Daily", "every 24 hours"],
         ].map(([label, s]) => (
           <button
             key={s}
             type="button"
             onClick={() => setSchedule(s)}
-            className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+            className={cn(
+              "inline-flex h-7 items-center rounded-full px-2.5 text-[12px] transition-colors",
               schedule === s
-                ? "border-foreground/25 bg-accent text-foreground"
-                : "border-border text-muted-foreground hover:text-foreground"
-            }`}
+                ? "bg-foreground text-background"
+                : "surface text-muted-foreground hover:text-foreground",
+            )}
           >
             {label}
           </button>
         ))}
       </div>
       <Err msg={error} />
-      <div className="stagger grid grid-cols-1 gap-2">
-        {jobs.map((j) => (
-          <Card key={j.id} className="flex items-center justify-between p-3">
-            <div>
-              <div className="text-sm font-medium">
-                {j.name} <span className="font-mono text-xs text-muted-foreground">{j.schedule}</span>
+      {jobs.length === 0 ? (
+        <EmptyState
+          icon={Clock}
+          title="No cron jobs yet"
+          hint="Schedule deployments of a branch on an interval."
+        />
+      ) : (
+        <ul className="surface divide-y divide-border overflow-hidden rounded-panel">
+          {jobs.map((j) => (
+            <li key={j.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Lamp tone={j.enabled ? "go" : "off"} size={7} />
+                  <span className="text-[13.5px] font-medium">{j.name}</span>
+                  <code className="rounded-chip bg-raised px-1.5 py-0.5 font-mono text-[11.5px] text-muted-foreground">
+                    {j.schedule}
+                  </code>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 pl-[17px] text-[12px] text-muted-foreground">
+                  <span className="font-mono">{j.branch}</span>
+                  <span>
+                    {j.enabled ? "Active" : "Paused"}, next{" "}
+                    {j.next_run_at ? new Date(j.next_run_at).toLocaleString() : "unscheduled"}
+                  </span>
+                </div>
               </div>
-              <div className="text-xs text-muted-foreground">
-                {j.branch} · next {j.next_run_at ? new Date(j.next_run_at).toLocaleString() : "—"}
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => api.patchCron(id, j.id, !j.enabled).then(load).catch(() => {})}
+                >
+                  {j.enabled ? "Pause" : "Enable"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    api
+                      .deleteCron(id, j.id)
+                      .then(() => {
+                        toast("Cron job deleted", "off");
+                        load();
+                      })
+                      .catch(() => {})
+                  }
+                >
+                  Delete
+                </Button>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant={j.enabled ? "success" : "secondary"}>
-                {j.enabled ? "enabled" : "disabled"}
-              </Badge>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => api.patchCron(id, j.id, !j.enabled).then(load).catch(() => {})}
-              >
-                {j.enabled ? "Disable" : "Enable"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => api.deleteCron(id, j.id).then(load).catch(() => {})}
-              >
-                Delete
-              </Button>
-            </div>
-          </Card>
-        ))}
-        {jobs.length === 0 && (
-          <EmptyState
-            icon={Clock}
-            title="No cron jobs yet"
-            hint="Schedule deployments of a branch on an interval."
-          />
-        )}
-      </div>
-    </>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
-

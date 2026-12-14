@@ -1,4 +1,5 @@
-import { api, type Deployment, type Project } from "@/lib/api";
+import type { Deployment } from "@/lib/api";
+import { useTowerData } from "@/lib/tower";
 import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { ProjectCard } from "@/components/ProjectCard";
 import { Lamp } from "@/components/brand";
@@ -114,13 +115,13 @@ function Tile({
   chart: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col justify-between gap-3 p-4 sm:p-5">
+    <div className="flex min-w-0 flex-col justify-between gap-2.5 p-3.5 sm:p-4">
       <div>
-        <div className="text-[13px] text-muted-foreground">{label}</div>
-        <div className="figure-in designator mt-1.5 text-[38px] text-foreground" style={cssVars({ "--i": i })}>
+        <div className="text-[12.5px] text-muted-foreground">{label}</div>
+        <div className="figure-in designator mt-1 text-[34px] text-foreground" style={cssVars({ "--i": i })}>
           {value}
         </div>
-        <div className="mt-1.5 h-[18px] truncate">{delta}</div>
+        <div className="mt-1 h-[18px] truncate">{delta}</div>
       </div>
       {chart}
     </div>
@@ -214,28 +215,13 @@ function AttentionBoard({ attention }: { attention: Deployment[] }) {
 
 export default function Overview() {
   const nav = useNavigate();
-  const [projects, setProjects] = useState<Project[] | null>(null);
-  const [deployments, setDeployments] = useState<Deployment[] | null>(null);
+  const { projects, deployments } = useTowerData();
   const [win, setWin] = useState<Window>("24");
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    api.projects().then((r) => setProjects(r.projects)).catch(() => setProjects([]));
-    const load = () =>
-      api
-        // Two windows' worth, so each figure can compare with the one before.
-        .deploymentsIndex({ hours: 336, limit: 500 })
-        .then((r) => {
-          setDeployments(r.deployments);
-          setNow(Date.now());
-        })
-        .catch(() => setDeployments((d) => d ?? []));
-    load();
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, 15_000);
-    return () => clearInterval(t);
-  }, []);
+    if (deployments) setNow(Date.now());
+  }, [deployments]);
 
   const hours = Number(win);
 
@@ -386,19 +372,31 @@ export default function Overview() {
         )}
       </section>
 
-      <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {deployments === null ? (
-          <>
-            <Skeleton className="h-[180px] rounded-panel" />
-            <Skeleton className="h-[180px] rounded-panel" />
-          </>
-        ) : (
-          <>
-            <InFlightBoard running={running} />
-            <AttentionBoard attention={attention} />
-          </>
-        )}
-      </div>
+      {deployments === null ? (
+        <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Skeleton className="h-[180px] rounded-panel" />
+          <Skeleton className="h-[180px] rounded-panel" />
+        </div>
+      ) : running.length === 0 && attention.length === 0 ? (
+        <section
+          aria-label="Tower status"
+          className="surface mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-panel px-4 py-3 text-[13px]"
+        >
+          <span className="inline-flex items-center gap-2 text-muted-foreground">
+            <Lamp tone="off" size={7} />
+            <span className="font-medium text-foreground">In flight:</span> 0, runway clear
+          </span>
+          <span className="inline-flex items-center gap-2 text-muted-foreground">
+            <Lamp tone="go" size={7} />
+            <span className="font-medium text-foreground">Production:</span> every site is serving
+          </span>
+        </section>
+      ) : (
+        <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <InFlightBoard running={running} />
+          <AttentionBoard attention={attention} />
+        </div>
+      )}
 
       <section aria-labelledby="projects-h" className="mb-10">
         <div className="mb-3 flex items-center justify-between">

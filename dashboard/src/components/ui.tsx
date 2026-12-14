@@ -5,6 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn, timeAgo } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { Lamp, type Tone } from "@/components/brand";
+import { toast } from "@/components/Toast";
 import { livery } from "@/lib/livery";
 import { AlertTriangle, ArrowUpRight, Check, ChevronsUpDown, Copy, MoreHorizontal, Search } from "@/components/icons";
 import { Component, forwardRef, useEffect, useRef, useState } from "react";
@@ -453,6 +454,7 @@ export function CopyButton({
           .writeText(value)
           .then(() => {
             setDone(true);
+            toast("Copied to clipboard", "go");
             setTimeout(() => setDone(false), 1400);
           })
           .catch(() => {});
@@ -524,13 +526,13 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn("mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4", className)}>
+    <header className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
       <div className="min-w-0">
-        <h1 className="title-condensed text-[30px] leading-[1.05] text-balance text-foreground">{title}</h1>
+        <h1 className="title-condensed text-[26px] leading-[1.06] text-balance text-foreground">{title}</h1>
         {description && (
-          <p className="mt-1.5 max-w-[68ch] text-[14px] text-muted-foreground">{description}</p>
+          <p className="mt-1 max-w-[68ch] text-[13.5px] text-muted-foreground">{description}</p>
         )}
-        {meta && <div className="mt-3">{meta}</div>}
+        {meta && <div className="mt-2.5">{meta}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>

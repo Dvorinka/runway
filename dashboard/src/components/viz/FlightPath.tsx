@@ -152,12 +152,15 @@ function stageDurations(
 export function FlightPath({
   dep,
   marks,
+  onStageSelect,
   className,
 }: {
   dep: Deployment;
   /** Step-marker timestamps parsed from the log stream; null until the
    *  log has loaded (so "no prepare marker" can mean "still queued"). */
   marks?: Partial<Record<string, string>> | null;
+  /** Called when the user clicks a reached stage to inspect its logs. */
+  onStageSelect?: (stageKey: Stage["key"]) => void;
   className?: string;
 }) {
   const { states, current, queued } = flightState(dep, marks);
@@ -182,20 +185,35 @@ export function FlightPath({
   const label = (i: number) => {
     const s = STAGES[i];
     const st = states[i];
+    const clickable = !!onStageSelect && st !== "pending";
+    const title = (
+      <div
+        className={cn(
+          "truncate font-medium",
+          st === "pending" && "text-[#5b6779]",
+          st === "done" && "text-[#e7ebf0]",
+          st === "active" && (queued ? "text-[#5b95ff]" : "text-[#ff7a3d]"),
+          st === "failed" && "text-[#ff5c63]",
+          st === "stopped" && "text-[#8b96a7]",
+          clickable && "transition-colors group-hover/stage:text-white",
+        )}
+      >
+        {s.key === "live" && !ok && failed ? "Not ready" : s.label}
+      </div>
+    );
     return (
       <>
-        <div
-          className={cn(
-            "truncate font-medium",
-            st === "pending" && "text-[#5b6779]",
-            st === "done" && "text-[#e7ebf0]",
-            st === "active" && (queued ? "text-[#5b95ff]" : "text-[#ff7a3d]"),
-            st === "failed" && "text-[#ff5c63]",
-            st === "stopped" && "text-[#8b96a7]",
-          )}
-        >
-          {s.key === "live" && !ok && failed ? "Not ready" : s.label}
-        </div>
+        {clickable ? (
+          <button
+            type="button"
+            onClick={() => onStageSelect(s.key)}
+            className="group/stage block w-full cursor-pointer rounded-[4px] px-1 py-0.5 transition-colors hover:bg-white/[0.06]"
+          >
+            {title}
+          </button>
+        ) : (
+          title
+        )}
         <div className="font-mono text-[11px] text-[#8b96a7]">{durations[i] ?? (st === "pending" ? "" : "\u00a0")}</div>
       </>
     );
@@ -241,6 +259,17 @@ export function FlightPath({
               strokeLinecap="butt"
             />
           ))}
+          {/* Touchdown aiming bars. */}
+          {[-8, 8].map((k) => (
+            <path
+              key={`td${k}`}
+              d={`M${(M.x + 68 * DIR.x + k * -DIR.y).toFixed(1)} ${(M.y + 68 * DIR.y + k * DIR.x).toFixed(1)} L${(M.x + 92 * DIR.x + k * -DIR.y).toFixed(1)} ${(M.y + 92 * DIR.y + k * DIR.x).toFixed(1)}`}
+              stroke="#e9edf2"
+              strokeOpacity={0.38}
+              strokeWidth={3}
+              strokeLinecap="butt"
+            />
+          ))}
           {/* Taxiway with its yellow centerline. */}
           <path d={segment(0, MERGE)} stroke="#1b222c" strokeWidth={16} />
           <path d={segment(0, MERGE)} stroke="#e8b931" strokeOpacity={0.35} strokeWidth={1.6} strokeDasharray="7 7" />
@@ -268,8 +297,15 @@ export function FlightPath({
           if (i === current && !ok) return null;
           if (s.key === "live" && ok) return null;
           const lit = st === "done";
+          const clickable = !!onStageSelect && st !== "pending";
           return (
-            <g key={s.key} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
+            <g
+              key={s.key}
+              transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}
+              className={clickable ? "cursor-pointer" : undefined}
+              onClick={clickable ? () => onStageSelect(s.key) : undefined}
+            >
+              {clickable && <circle r={13} fill="transparent" />}
               {lit && <circle r={9} fill="var(--rw-go)" opacity={0.18} />}
               <circle r={lit ? 4.5 : 4} fill={lit ? "var(--rw-go)" : "#0b0f15"} stroke={lit ? "#0b0f15" : "#5b6779"} strokeWidth={2} />
             </g>

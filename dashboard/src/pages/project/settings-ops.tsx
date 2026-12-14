@@ -1,22 +1,6 @@
-import {
-  api,
-  projectEventsStream,
-  type CronJob,
-  type Deployment,
-  type Domain,
-  type EnvVar,
-  type Project,
-  type RedirectRule,
-  type RemoteNode,
-  type Webhook,
-} from "@/lib/api";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Input, SectionHead, Skeleton, StatusDot, displayStatus } from "@/components/ui";
-import { DeploymentRow } from "@/components/DeploymentRow";
-import { filesToTarGz } from "@/lib/tarball";
-import { cn, timeAgo } from "@/lib/utils";
-import { Globe, Link2, Rocket, Webhook as WebhookIcon, ArrowRightLeft, ListFilter, CheckCircle2, Circle, KeyRound, Clock } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { api, type Project } from "@/lib/api";
+import { Badge, Button, Card, CardFooter, Input } from "@/components/ui";
+import { useEffect, useState } from "react";
 import { DOCS, Err, inputCls } from "./shared";
 
 type Env = { id: string; name: string; slug: string; branch?: string; status?: string };

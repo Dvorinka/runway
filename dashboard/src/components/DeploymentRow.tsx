@@ -1,4 +1,5 @@
 import type { Deployment } from "@/lib/api";
+import { prefetchRoute } from "@/lib/prefetch";
 import { ApproachLights } from "@/components/brand";
 import { Avatar, EnvChip, StatusLabel, TimeAgo, isRunning } from "@/components/ui";
 import { cn, duration, elapsed, firstLine } from "@/lib/utils";
@@ -32,6 +33,8 @@ export function DeploymentRow({ d, showProject }: { d: Deployment; showProject?:
   return (
     <Link
       to={`/deployments/${d.id}`}
+      onPointerEnter={() => prefetchRoute(`/deployments/${d.id}`)}
+      onFocus={() => prefetchRoute(`/deployments/${d.id}`)}
       className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[132px_minmax(0,1fr)_auto_auto]"
     >
       <div className="order-2 flex items-center gap-2 sm:order-none">

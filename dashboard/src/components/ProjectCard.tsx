@@ -1,4 +1,5 @@
 import type { Deployment, Project } from "@/lib/api";
+import { prefetchRoute } from "@/lib/prefetch";
 import { Avatar, StatusLabel } from "@/components/ui";
 import { RunwayCover } from "@/components/viz/RunwayCover";
 import { firstLine, timeAgo } from "@/lib/utils";
@@ -16,8 +17,12 @@ export function ProjectCard({ p, deps }: { p: Project; deps: Deployment[] }) {
   const href = p.url ? (p.url.startsWith("http") ? p.url : `https://${p.url}`) : null;
   const strip = deps.length ? deps : latest ? [latest] : [];
   return (
-    <div className="group surface surface-lift relative flex h-full flex-col overflow-hidden rounded-panel" data-testid="project-card">
-      <RunwayCover id={p.id} deployments={strip} className="h-[104px] w-full" />
+    <div
+      className="group surface surface-lift relative flex h-full flex-col overflow-hidden rounded-panel"
+      data-testid="project-card"
+      onPointerEnter={() => prefetchRoute(`/projects/${p.id}`)}
+    >
+      <RunwayCover id={p.id} deployments={strip} preset={p.preset} className="h-[92px] w-full" />
       <div className="flex flex-1 flex-col px-4 pb-4">
         <div className="-mt-5 flex items-end justify-between gap-3">
           <Avatar

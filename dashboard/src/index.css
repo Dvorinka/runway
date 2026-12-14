@@ -68,7 +68,8 @@
     0 1px 2px rgb(0 0 0 / 0.45);
   --rw-shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.11), inset 0 1px 0 rgb(255 255 255 / 0.05),
     0 14px 32px -10px rgb(0 0 0 / 0.75);
-  --rw-shadow-panel: 0 0 0 1px rgb(255 255 255 / 0.055), 0 1px 3px rgb(0 0 0 / 0.5);
+  --rw-shadow-panel: 0 0 0 1px rgb(255 255 255 / 0.055), inset 0 1px 0 rgb(255 255 255 / 0.055),
+    0 1px 3px rgb(0 0 0 / 0.5);
   --rw-shadow-float: 0 0 0 1px rgb(255 255 255 / 0.09), 0 2px 4px rgb(0 0 0 / 0.4),
     0 18px 44px -8px rgb(0 0 0 / 0.7);
   --rw-asphalt: #0a0e13;
@@ -290,6 +291,18 @@ kbd {
 .approach-scene .glow-horizon {
   background: radial-gradient(50% 100% at 50% 100%, rgb(255 77 0 / 0.22), transparent 70%);
 }
+.approach-threshold {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  bottom: 24%;
+  height: 28px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(233 237 242 / 0.42) 0 12px,
+    transparent 12px 24px
+  );
+}
 
 /* Approach-lighting "rabbit": sequenced strobes running toward the
    threshold. The in-progress indicator everywhere. */
@@ -347,7 +360,7 @@ kbd {
   }
 }
 .page-enter {
-  animation: rise 0.28s var(--ease-out-quart) both;
+  animation: rise 0.18s var(--ease-out-quart) both;
 }
 
 @keyframes pop-in {

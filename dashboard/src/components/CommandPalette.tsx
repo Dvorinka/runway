@@ -1,9 +1,29 @@
-import { api, type Deployment, type Project } from "@/lib/api";
+import { api } from "@/lib/api";
+import { useTowerData } from "@/lib/tower";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
-import { Kbd, deployTone } from "@/components/ui";
-import { Bell, Copy, CornerDownLeft, ExternalLink, FolderGit2, LayoutDashboard, PieChart, Plus, Rocket, ScrollText, Search, Settings, Users } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
+import { toast } from "@/components/Toast";
+import { Avatar, Kbd, deployTone } from "@/components/ui";
+import {
+  Bell,
+  Copy,
+  CornerDownLeft,
+  ExternalLink,
+  FolderKanban,
+  LayoutDashboard,
+  Moon,
+  PanelLeftClose,
+  PieChart,
+  Plus,
+  Rocket,
+  ScrollText,
+  Search,
+  Settings,
+  Sun,
+  Users,
+} from "@/components/icons";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 interface Item {
@@ -15,127 +35,121 @@ interface Item {
   run?: () => void;
 }
 
-const ACTIONS: Item[] = [
-  { id: "act:new", label: "New project", hint: "create", icon: <Plus className="h-4 w-4" />, to: "/projects?new=1" },
-];
-
 const PAGES: Item[] = [
-  {
-    id: "nav:overview",
-    label: "Overview",
-    icon: <LayoutDashboard className="h-4 w-4" />,
-    to: "/",
-  },
-  {
-    id: "nav:deployments",
-    label: "Deployments",
-    icon: <Rocket className="h-4 w-4" />,
-    to: "/deployments",
-  },
-  {
-    id: "nav:activity",
-    label: "Activity",
-    hint: "audit log",
-    icon: <ScrollText className="h-4 w-4" />,
-    to: "/activity",
-  },
-  {
-    id: "nav:usage",
-    label: "Usage",
-    hint: "build minutes, bandwidth",
-    icon: <PieChart className="h-4 w-4" />,
-    to: "/usage",
-  },
+  { id: "nav:overview", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, to: "/" },
+  { id: "nav:projects", label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/projects" },
+  { id: "nav:deployments", label: "Deployments", icon: <Rocket className="h-4 w-4" />, to: "/deployments" },
+  { id: "nav:activity", label: "Activity", hint: "audit log", icon: <ScrollText className="h-4 w-4" />, to: "/activity" },
+  { id: "nav:usage", label: "Usage", hint: "build minutes, bandwidth", icon: <PieChart className="h-4 w-4" />, to: "/usage" },
   { id: "nav:teams", label: "Teams", icon: <Users className="h-4 w-4" />, to: "/teams" },
-  {
-    id: "nav:notifications",
-    label: "Notifications",
-    icon: <Bell className="h-4 w-4" />,
-    to: "/notifications",
-  },
-  {
-    id: "nav:settings",
-    label: "Settings",
-    icon: <Settings className="h-4 w-4" />,
-    to: "/settings",
-  },
+  { id: "nav:notifications", label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/notifications" },
+  { id: "nav:settings", label: "Settings", icon: <Settings className="h-4 w-4" />, to: "/settings" },
 ];
 
 const PROJECT_TABS: [string, string][] = [
   ["Overview", "overview"],
   ["Deployments", "deployments"],
   ["Logs", "logs"],
-  ["Environment", "environment"],
   ["Analytics", "analytics"],
   ["Speed", "speed"],
-  ["Cron", "cron"],
-  ["Redirects", "redirects"],
   ["Domains", "domains"],
+  ["Environment", "environment"],
+  ["Redirects", "redirects"],
+  ["Cron", "cron"],
   ["Webhooks", "webhooks"],
   ["Settings", "settings"],
 ];
 
-export function CommandPalette() {
+function fuzzy(q: string, s: string): boolean {
+  const ql = q.toLowerCase();
+  const sl = s.toLowerCase();
+  let i = 0;
+  for (const c of sl) if (c === ql[i]) i++;
+  return i >= ql.length;
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  if (!query) return <>{text}</>;
+  const q = query.toLowerCase();
+  let qi = 0;
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (qi < q.length && ch.toLowerCase() === q[qi]) {
+      out.push(
+        <mark key={i} className="bg-transparent font-semibold text-brand-ink">
+          {ch}
+        </mark>,
+      );
+      qi++;
+    } else {
+      out.push(ch);
+    }
+  }
+  return <>{out}</>;
+}
+
+export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
+  const tower = useTowerData();
+  const [, setTheme, resolved] = useTheme();
   const [query, setQuery] = useState("");
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      const typing =
-        el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable;
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        setOpen((o) => !o);
-      } else if (e.key === "f" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        setOpen(true);
-      } else if (e.key === "Escape") setOpen(false);
-    };
-    const onOpen = () => setOpen(true);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("runway:palette", onOpen);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("runway:palette", onOpen);
-    };
-  }, []);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setSel(0);
-    api.projects().then((r) => setProjects(r.projects)).catch(() => {});
-    api.deploymentsIndex().then((r) => setDeployments(r.deployments)).catch(() => {});
     const t = setTimeout(() => inputRef.current?.focus(), 10);
     return () => clearTimeout(t);
   }, [open]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
-  // Subsequence fuzzy match — "dmo" still finds "demo-app".
-  const fuzzy = (q: string, s: string) => {
-    let i = 0;
-    for (const c of s.toLowerCase()) if (c === q[i]) i++;
-    return i >= q.length;
-  };
-  const match = (i: Item) =>
-    !query ||
-    fuzzy(query, i.label) ||
-    (i.hint ? fuzzy(query, i.hint) : false);
+  const { scopedProject, groups, items } = useMemo(() => {
+    const projects = tower.projects ?? [];
+    const deployments = tower.deployments ?? [];
+    const match = (i: Item) =>
+      !query || fuzzy(query, i.label) || (i.hint ? fuzzy(query, i.hint) : false);
 
-  const scopedId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
-  const scopedProject = projects.find((p) => p.id === scopedId);
-  const prodUrl = scopedProject?.url ?? null;
-  const scopedActions: Item[] = (
-    scopedProject
+    const scopedId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
+    const scopedProj = projects.find((p) => p.id === scopedId);
+    const prodUrl = scopedProj?.url ?? null;
+
+    const scopedActions: Item[] = scopedProj
       ? [
+          {
+            id: "scope:deploy",
+            label: scopedProj.repo_provider === "upload" ? "Upload deployment" : "Deploy now",
+            hint: scopedProj.repo_provider === "upload" ? "open upload" : scopedProj.repo_branch,
+            icon: <Rocket className="h-4 w-4 text-brand-ink" />,
+            run: () => {
+              if (scopedProj.repo_provider === "upload") {
+                nav(`/projects/${scopedProj.id}?tab=deployments`);
+                return;
+              }
+              api
+                .deploy(scopedProj.id)
+                .then((d) => {
+                  toast(`Deploying ${scopedProj.name}`, "intent");
+                  tower.refresh();
+                  nav(`/deployments/${d.id}`);
+                })
+                .catch((e) => toast(e instanceof Error ? e.message : "Deploy failed", "stop"));
+            },
+          },
           ...(prodUrl
             ? [
                 {
@@ -147,6 +161,7 @@ export function CommandPalette() {
                     window.open(
                       prodUrl.startsWith("http") ? prodUrl : `https://${prodUrl}`,
                       "_blank",
+                      "noreferrer",
                     ),
                 },
               ]
@@ -157,10 +172,11 @@ export function CommandPalette() {
             hint: prodUrl ? "copy" : "no URL",
             icon: <Copy className="h-4 w-4" />,
             run: () => {
-              if (prodUrl)
-                navigator.clipboard.writeText(
-                  prodUrl.startsWith("http") ? prodUrl : `https://${prodUrl}`,
-                );
+              if (!prodUrl) return;
+              navigator.clipboard
+                .writeText(prodUrl.startsWith("http") ? prodUrl : `https://${prodUrl}`)
+                .then(() => toast("Production URL copied", "go"))
+                .catch(() => {});
             },
           },
           {
@@ -168,52 +184,125 @@ export function CommandPalette() {
             label: "Copy project ID",
             hint: "copy",
             icon: <Copy className="h-4 w-4" />,
-            run: () => navigator.clipboard.writeText(scopedProject.id),
+            run: () => {
+              navigator.clipboard
+                .writeText(scopedProj.id)
+                .then(() => toast("Project ID copied", "go"))
+                .catch(() => {});
+            },
           },
         ]
-      : []
-  ).filter(match);
-  const scopedItems: Item[] = scopedProject
-    ? [
-        ...PROJECT_TABS.map(([label, tab]) => ({
-          id: `scope:${tab}`,
-          label,
-          hint: scopedProject.name,
-          icon: <FolderGit2 className="h-4 w-4" />,
-          to: tab === "overview" ? `/projects/${scopedId}` : `/projects/${scopedId}?tab=${tab}`,
-        })),
-        ...scopedActions,
-      ].filter(match)
-    : [];
-  const projectItems: Item[] = projects
-    .filter((p) => p.id !== scopedId)
-    .map((p) => ({
-      id: p.id,
-      label: p.name,
-      hint: p.repo_full_name,
-      icon: <FolderGit2 className="h-4 w-4" />,
-      to: `/projects/${p.id}`,
-    }))
-    .filter(match);
-  const deploymentItems: Item[] = deployments
-    .map((d) => ({
-      id: `dep:${d.id}`,
-      label: `${d.project_name ?? "deployment"} ${d.commit_sha.slice(0, 7)}`,
-      hint: d.environment_id === "prod" ? "production" : d.environment_id,
-      icon: (
-        <span className="flex h-4 w-4 items-center justify-center">
-          <Lamp tone={deployTone(d)} size={7} />
-        </span>
-      ),
-      to: `/deployments/${d.id}`,
-    }))
-    .filter((it) => !query || fuzzy(query, it.label) || fuzzy(query, it.id));
-  const actionItems = ACTIONS.filter(match);
-  const pageItems = PAGES.filter(match);
-  const items = [...scopedItems, ...projectItems, ...deploymentItems, ...actionItems, ...pageItems];
+      : [];
+
+    const scopedItems: Item[] = scopedProj
+      ? [
+          ...scopedActions,
+          ...PROJECT_TABS.map(([label, tab]) => ({
+            id: `scope:${tab}`,
+            label,
+            hint: scopedProj.name,
+            icon: (
+              <Avatar
+                kind="project"
+                id={scopedProj.id}
+                name={scopedProj.name}
+                hasAvatar={scopedProj.has_avatar}
+                className="h-4 w-4 rounded-[4px] text-[8px]"
+              />
+            ),
+            to: tab === "overview" ? `/projects/${scopedId}` : `/projects/${scopedId}?tab=${tab}`,
+          })),
+        ].filter(match)
+      : [];
+
+    const projectItems: Item[] = projects
+      .filter((p) => p.id !== scopedId)
+      .map((p) => {
+        const d = tower.light.get(p.id);
+        return {
+          id: p.id,
+          label: p.name,
+          hint: p.repo_full_name,
+          icon: (
+            <span className="flex items-center gap-1.5">
+              <Avatar
+                kind="project"
+                id={p.id}
+                name={p.name}
+                hasAvatar={p.has_avatar}
+                className="h-4 w-4 rounded-[4px] text-[8px]"
+              />
+              {d && <Lamp tone={deployTone(d)} size={6} />}
+            </span>
+          ),
+          to: `/projects/${p.id}`,
+        };
+      })
+      .filter(match);
+
+    const deploymentItems: Item[] = deployments
+      .slice(0, 40)
+      .map((d) => ({
+        id: `dep:${d.id}`,
+        label: `${d.project_name ?? "deployment"} ${d.commit_sha.slice(0, 7)}`,
+        hint: d.environment_id === "prod" ? "production" : d.environment_id,
+        icon: (
+          <span className="flex h-4 w-4 items-center justify-center">
+            <Lamp tone={deployTone(d)} size={7} />
+          </span>
+        ),
+        to: `/deployments/${d.id}`,
+      }))
+      .filter((it) => !query || fuzzy(query, it.label) || fuzzy(query, it.id));
+
+    const nextTheme = resolved === "dark" ? "light" : "dark";
+    const actionItems: Item[] = [
+      {
+        id: "act:new",
+        label: "New project",
+        hint: "create",
+        icon: <Plus className="h-4 w-4" />,
+        to: "/projects?new=1",
+      },
+      {
+        id: "act:theme",
+        label: `Switch to ${nextTheme === "dark" ? "Night" : "Day"} theme`,
+        hint: "appearance",
+        icon: nextTheme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />,
+        run: () => {
+          setTheme(nextTheme);
+          toast(`Switched to ${nextTheme === "dark" ? "Night" : "Day"} theme`, "go");
+        },
+      },
+      {
+        id: "act:rail",
+        label: "Toggle sidebar",
+        hint: "[",
+        icon: <PanelLeftClose className="h-4 w-4" />,
+        run: () => window.dispatchEvent(new Event("runway:toggle-rail")),
+      },
+    ].filter(match);
+
+    const pageItems = PAGES.filter(match);
+
+    const grouped: [string, Item[]][] = [
+      [scopedProj?.name ?? "", scopedItems],
+      ["Projects", projectItems],
+      ["Deployments", deploymentItems],
+      ["Actions", actionItems],
+      ["Pages", pageItems],
+    ];
+    return {
+      scopedProject: scopedProj,
+      groups: grouped,
+      items: grouped.flatMap(([, list]) => list),
+    };
+  }, [tower, query, pathname, resolved, setTheme, nav]);
+
+  if (!open) return null;
 
   const go = (it: Item) => {
-    setOpen(false);
+    onClose();
     if (it.run) it.run();
     else if (it.to) nav(it.to);
   };
@@ -221,7 +310,7 @@ export function CommandPalette() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-[#0f131a]/55 px-4 pt-[14vh] backdrop-blur-[2px]"
-      onMouseDown={() => setOpen(false)}
+      onMouseDown={onClose}
     >
       <div
         role="dialog"
@@ -231,49 +320,42 @@ export function CommandPalette() {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-border px-4">
-        <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <input
-          ref={inputRef}
-          role="combobox"
-          aria-expanded="true"
-          aria-label="Jump to a project or page"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setSel(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setSel((s) => Math.min(s + 1, items.length - 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setSel((s) => Math.max(s - 1, 0));
-            } else if (e.key === "Enter" && items[sel]) {
-              go(items[sel]);
-            }
-          }}
-          placeholder="Find a project, deployment, or page"
-          className="h-12 w-full bg-transparent text-[15px] placeholder:text-faint focus:outline-none"
-        />
-        <Kbd>esc</Kbd>
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            ref={inputRef}
+            role="combobox"
+            aria-expanded="true"
+            aria-label="Jump to a project or page"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSel(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && items.length) {
+                e.preventDefault();
+                setSel((s) => Math.min(s + 1, items.length - 1));
+              } else if (e.key === "ArrowUp" && items.length) {
+                e.preventDefault();
+                setSel((s) => Math.max(s - 1, 0));
+              } else if (e.key === "Enter" && items[sel]) {
+                e.preventDefault();
+                go(items[sel]);
+              }
+            }}
+            placeholder="Find a project, deployment, or action"
+            className="h-12 w-full bg-transparent text-[15px] placeholder:text-faint focus:outline-none"
+          />
+          <Kbd>esc</Kbd>
         </div>
         <div role="listbox" className="max-h-[min(420px,55vh)] overflow-y-auto p-1.5">
           {items.length === 0 && (
             <p className="px-3 py-6 text-center text-xs text-muted-foreground">No matches</p>
           )}
-          {(
-            [
-              [scopedProject?.name ?? "", scopedItems],
-              ["Projects", projectItems],
-              ["Deployments", deploymentItems],
-              ["Actions", actionItems],
-              ["Pages", pageItems],
-            ] as [string, Item[]][]
-          ).map(([group, groupItems]) => {
+          {groups.map(([group, groupItems]) => {
             if (groupItems.length === 0) return null;
             return (
-              <div key={group}>
+              <div key={group || scopedProject?.id || "group"}>
                 <div className="px-3 pb-1 pt-2.5 text-[11.5px] font-medium text-faint">
                   {group}
                 </div>
@@ -292,7 +374,9 @@ export function CommandPalette() {
                       )}
                     >
                       <span className={cn("text-muted-foreground", i === sel && "text-foreground")}>{it.icon}</span>
-                      <span className="flex-1 truncate">{it.label}</span>
+                      <span className="flex-1 truncate">
+                        <Highlight text={it.label} query={query} />
+                      </span>
                       {it.hint && (
                         <span className="truncate font-mono text-[11.5px] text-muted-foreground">{it.hint}</span>
                       )}

@@ -1,4 +1,7 @@
 import { api, deploymentLogsStream, type Deployment, type KeyDiff, type PromotionDiff } from "@/lib/api";
+import { setCache, useCached } from "@/lib/cache";
+import { useTowerData } from "@/lib/tower";
+import { toast } from "@/components/Toast";
 import {
   Button,
   CopyButton,
@@ -8,12 +11,13 @@ import {
   Skeleton,
   StatusLabel,
   TimeAgo,
+  isFailed,
   isRunning,
   type MenuItem,
 } from "@/components/ui";
-import { FlightPath } from "@/components/viz/FlightPath";
+import { FlightPath, type Stage } from "@/components/viz/FlightPath";
 import { livery } from "@/lib/livery";
-import { LivePreview } from "@/pages/project/overview";
+import { LivePreview } from "@/components/LivePreview";
 import { Ansi } from "@/lib/ansi";
 import { cn, duration, elapsed, firstLine, fmtBytes } from "@/lib/utils";
 import {
@@ -36,7 +40,7 @@ import {
   X,
 } from "@/components/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 // Log lines arrive as "<rfc3339>\t<stream>\t<text>".
 const logText = (l: string) => {
@@ -481,13 +485,26 @@ function PromotePreview({ diff }: { diff: PromotionDiff | null | undefined }) {
 
 export default function DeploymentPage() {
   const { id = "" } = useParams();
-  const [dep, setDep] = useState<Deployment | null | undefined>(undefined);
+  const nav = useNavigate();
+  const tower = useTowerData();
+  const { data: cachedDep, error: depErr, refresh: refreshDep } = useCached(
+    id ? `/api/v1/deployments/${id}` : null,
+    () => api.deployment(id),
+    { ttl: 8_000 },
+  );
+  const dep = depErr ? null : cachedDep;
+  const setDep = (next: Deployment) => {
+    setCache(`/api/v1/deployments/${id}`, next);
+  };
   const [lines, setLines] = useState<string[]>([]);
   const [logsLoaded, setLogsLoaded] = useState(false);
   const [filter, setFilter] = useState("");
+  const [wrap, setWrap] = useState(true);
   const [following, setFollowing] = useState(true);
   const [logTab, setLogTab] = useState<"build" | "runtime">("build");
   const [stepOpen, setStepOpen] = useState<Record<number, boolean>>({});
+  const logSectionRef = useRef<HTMLElement>(null);
+  const errLineRef = useRef<HTMLDivElement>(null);
   const [aliasAction, setAliasAction] = useState<{
     kind: "rollback" | "promote";
     phase: "confirm" | "busy" | "done" | "error";
@@ -517,7 +534,6 @@ export default function DeploymentPage() {
   useEffect(() => {
     setLines([]);
     setLogsLoaded(false);
-    api.deployment(id).then(setDep).catch(() => setDep(null));
 
     // Logs come from two overlapping sources: the REST tail and the SSE
     // stream (which replays the tail before live lines, and again on every
@@ -545,13 +561,13 @@ export default function DeploymentPage() {
   const errMsg = typeof dep?.error === "string" ? dep.error : (dep?.error?.message ?? null);
   useEffect(() => {
     if (!active) return;
-    const poll = setInterval(() => api.deployment(id).then(setDep).catch(() => {}), 3000);
+    const poll = setInterval(() => refreshDep(true), 3000);
     const tick = setInterval(() => setTick((t) => t + 1), 1000);
     return () => {
       clearInterval(poll);
       clearInterval(tick);
     };
-  }, [id, active]);
+  }, [id, active, refreshDep]);
 
   useEffect(() => {
     if (following) logRef.current?.scrollTo(0, logRef.current.scrollHeight);
@@ -564,20 +580,6 @@ export default function DeploymentPage() {
     for (const l of lines) if (logStream(l) === "step") m[logText(l)] ??= logTime(l);
     return m;
   }, [lines, logsLoaded]);
-
-  if (dep === null) {
-    return (
-      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-        <EmptyState icon={Rocket} title="Deployment not found" hint="It was pruned, or the link is wrong." />
-      </div>
-    );
-  }
-
-  function onLogScroll() {
-    const el = logRef.current;
-    if (!el) return;
-    setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
-  }
 
   // Build vs runtime split: the worker marks the conclusion with a
   // `step live` line; later lines are post-deploy output. Older logs lack
@@ -600,10 +602,60 @@ export default function DeploymentPage() {
         : [];
   const viewLines = logTab === "runtime" ? runtimeLines : buildLines;
 
+  const isErrorLine = (l: string) => {
+    const stream = logStream(l);
+    if (stream === "stderr") return true;
+    const txt = logText(l);
+    return /\b(error|err!|fatal|panic|failed)\b/i.test(txt);
+  };
+  const firstErrorLine = useMemo(() => viewLines.findIndex(isErrorLine), [viewLines]);
+
+  if (dep === null) {
+    return (
+      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+        <EmptyState icon={Rocket} title="Deployment not found" hint="It was pruned, or the link is wrong." />
+      </div>
+    );
+  }
+
+  function onLogScroll() {
+    const el = logRef.current;
+    if (!el) return;
+    setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+  }
+
   const sections = groupLogLines(buildLines);
   const lastSection = sections.length - 1;
   // Completed phases collapse; a click toggles and sticks.
   const sectionOpen = (i: number) => stepOpen[i] ?? i === lastSection;
+  const depFailed = !!dep && isFailed(dep);
+
+  function selectStage(stageKey: Stage["key"]) {
+    if (stageKey === "live") {
+      setLogTab("runtime");
+    } else {
+      setLogTab("build");
+      const idx = sections.findIndex((s) => s.step === stageKey);
+      if (idx >= 0) {
+        setStepOpen((o) => ({ ...o, [idx]: true }));
+      }
+    }
+    setFollowing(false);
+    logSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function jumpToError() {
+    setFollowing(false);
+    if (logTab === "build") {
+      const idx = sections.findIndex((s) => s.lines.some(isErrorLine));
+      if (idx >= 0) setStepOpen((o) => ({ ...o, [idx]: true }));
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        errLineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+  }
 
   function downloadLogs() {
     const blob = new Blob([viewLines.join("\n")], { type: "text/plain" });
@@ -631,7 +683,9 @@ export default function DeploymentPage() {
     call
       .then(() => {
         setAliasAction({ kind, phase: "done" });
-        api.deployment(id).then(setDep).catch(() => {});
+        toast(kind === "rollback" ? "Rolled back" : "Promoted to production", "go");
+        tower.refresh();
+        refreshDep(true);
       })
       .catch((e) => setAliasAction({ kind, phase: "error", error: e.message ?? "unknown error" }));
   }
@@ -657,19 +711,31 @@ export default function DeploymentPage() {
       {
         label: "Redeploy",
         icon: <Repeat className="h-3.5 w-3.5" />,
-        onSelect: () => api.redeploy(d.id).then((n) => (location.href = `/deployments/${n.id}`)),
+        onSelect: () =>
+          api
+            .redeploy(d.id)
+            .then((n) => {
+              toast("Redeployment started", "intent");
+              tower.refresh();
+              nav(`/deployments/${n.id}`);
+            })
+            .catch((e) => toast(e instanceof Error ? e.message : "Redeploy failed", "stop")),
       },
       {
         label: "Refresh status",
         icon: <RefreshCw className="h-3.5 w-3.5" />,
-        onSelect: () => api.reconcile(d.id).then(setDep).catch(() => api.deployment(d.id).then(setDep)),
+        onSelect: () => api.reconcile(d.id).then(setDep).catch(() => refreshDep(true)),
       },
     );
     if (canSkip)
       items.push({
         label: "Skip build",
         icon: <ListPlus className="h-3.5 w-3.5" />,
-        onSelect: () => api.skip(d.id).then(() => api.deployment(d.id).then(setDep)),
+        onSelect: () =>
+          api.skip(d.id).then(() => {
+            toast("Build skipped", "go");
+            refreshDep(true);
+          }),
       });
     return items;
   }
@@ -724,7 +790,20 @@ export default function DeploymentPage() {
             </a>
           )}
           {active && (
-            <Button variant="outline" onClick={() => api.cancel(id).then(() => location.reload())} data-testid="cancel-deployment">
+            <Button
+              variant="outline"
+              onClick={() =>
+                api
+                  .cancel(id)
+                  .then((next) => {
+                    setDep(next);
+                    tower.refresh();
+                    toast("Deployment canceled", "off");
+                  })
+                  .catch((e) => toast(e instanceof Error ? e.message : "Cancel failed", "stop"))
+              }
+              data-testid="cancel-deployment"
+            >
               <X /> Cancel
             </Button>
           )}
@@ -783,7 +862,7 @@ export default function DeploymentPage() {
               style={{ background: `radial-gradient(70% 90% at 100% 0%, color-mix(in oklab, ${livery(dep.project_id).from} 30%, transparent), transparent 70%)` }}
             />
           )}
-          {dep ? <FlightPath dep={dep} marks={marks} className="relative" /> : <Skeleton className="h-40 bg-white/5" />}
+          {dep ? <FlightPath dep={dep} marks={marks} onStageSelect={selectStage} className="relative" /> : <Skeleton className="h-40 bg-white/5" />}
         </div>
         {errMsg && (
           <div className="flex gap-3 border-b border-stop/30 bg-stop/10 px-5 py-3 sm:px-8">
@@ -854,7 +933,7 @@ export default function DeploymentPage() {
       </section>
 
       {/* Logs are always read at night. */}
-      <section className="terminal relative flex h-[56vh] min-h-72 flex-col overflow-hidden rounded-panel" aria-label="Logs">
+      <section ref={logSectionRef} className="terminal relative flex h-[56vh] min-h-72 flex-col overflow-hidden rounded-panel" aria-label="Logs">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--t-rule)] px-3 py-2">
           <div className="flex items-center gap-3">
             <div role="tablist" className="flex rounded-[7px] bg-white/[0.06] p-0.5">
@@ -882,6 +961,26 @@ export default function DeploymentPage() {
             )}
           </div>
           <div className="flex items-center gap-1">
+            {depFailed && firstErrorLine >= 0 && (
+              <button
+                type="button"
+                onClick={jumpToError}
+                className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-stop/15 px-2 text-[11.5px] font-medium text-stop transition-colors hover:bg-stop/25"
+              >
+                Jump to error
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setWrap((w) => !w)}
+              aria-pressed={wrap}
+              className={cn(
+                "inline-flex h-7 items-center rounded-[6px] px-2 text-[11.5px] transition-colors",
+                wrap ? "bg-white/[0.1] text-white" : "text-[var(--t-muted)] hover:bg-white/10 hover:text-white",
+              )}
+            >
+              Wrap
+            </button>
             <label className="flex h-7 items-center gap-1.5 rounded-[6px] bg-white/[0.06] px-2">
               <Search className="h-3.5 w-3.5 text-[var(--t-muted)]" />
               <input
@@ -921,41 +1020,80 @@ export default function DeploymentPage() {
                 .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
                 .toLowerCase()
                 .includes(filter.toLowerCase()) ? null : (
-                <div key={i} className="whitespace-pre-wrap break-all">
-                  <Ansi text={logText(l)} />
+                <div key={i} className={cn("flex gap-3", wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre")}>
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#526074]">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <Ansi text={logText(l)} />
+                  </span>
                 </div>
               ),
             )
           ) : logTab === "runtime" ? (
-            runtimeLines.map((l, i) => (
-              <div key={i} className="whitespace-pre-wrap break-all">
-                <Ansi text={logText(l)} />
-              </div>
-            ))
+            runtimeLines.map((l, i) => {
+              const err = isErrorLine(l);
+              return (
+                <div
+                  key={i}
+                  ref={err && i === firstErrorLine ? errLineRef : undefined}
+                  className={cn(
+                    "flex gap-3",
+                    wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                    err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
+                  )}
+                >
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#526074]">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <Ansi text={logText(l)} />
+                  </span>
+                </div>
+              );
+            })
           ) : (
-            sections.map((s, si) => (
-              <div key={si}>
-                {s.step !== null && (
-                  <button
-                    onClick={() => setStepOpen((o) => ({ ...o, [si]: !sectionOpen(si) }))}
-                    aria-expanded={sectionOpen(si)}
-                    className="-mx-2 mt-1 flex w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 py-1.5 text-left font-sans transition-colors hover:bg-white/[0.05]"
-                  >
-                    <ChevronRight className={cn("h-3.5 w-3.5 text-[var(--t-muted)] transition-transform", sectionOpen(si) && "rotate-90")} />
-                    <span className="text-[12.5px] font-semibold text-white">{stepTitle(s.step)}</span>
-                    <span className="text-[11.5px] text-[var(--t-muted)]">
-                      {s.lines.length} line{s.lines.length === 1 ? "" : "s"}
-                    </span>
-                  </button>
-                )}
-                {(s.step === null || sectionOpen(si)) &&
-                  s.lines.map((l, i) => (
-                    <div key={i} className={cn("whitespace-pre-wrap break-all", s.step !== null && "pl-5")}>
-                      <Ansi text={logText(l)} />
-                    </div>
-                  ))}
-              </div>
-            ))
+            (() => {
+              let lineNo = 0;
+              let setFirstErr = false;
+              return sections.map((s, si) => (
+                <div key={si}>
+                  {s.step !== null && (
+                    <button
+                      onClick={() => setStepOpen((o) => ({ ...o, [si]: !sectionOpen(si) }))}
+                      aria-expanded={sectionOpen(si)}
+                      className="-mx-2 mt-1 flex w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 py-1.5 text-left font-sans transition-colors hover:bg-white/[0.05]"
+                    >
+                      <ChevronRight className={cn("h-3.5 w-3.5 text-[var(--t-muted)] transition-transform", sectionOpen(si) && "rotate-90")} />
+                      <span className="text-[12.5px] font-semibold text-white">{stepTitle(s.step)}</span>
+                      <span className="text-[11.5px] text-[var(--t-muted)]">
+                        {s.lines.length} line{s.lines.length === 1 ? "" : "s"}
+                      </span>
+                    </button>
+                  )}
+                  {s.lines.map((l, i) => {
+                    lineNo++;
+                    if (s.step !== null && !sectionOpen(si)) return null;
+                    const err = isErrorLine(l);
+                    const attachErrRef = err && !setFirstErr;
+                    if (attachErrRef) setFirstErr = true;
+                    return (
+                      <div
+                        key={i}
+                        ref={attachErrRef ? errLineRef : undefined}
+                        className={cn(
+                          "flex gap-3",
+                          wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                          s.step !== null && "pl-5",
+                          err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
+                        )}
+                      >
+                        <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#526074]">{lineNo}</span>
+                        <span className="min-w-0 flex-1">
+                          <Ansi text={logText(l)} />
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ));
+            })()
           )}
         </div>
         {!following && (

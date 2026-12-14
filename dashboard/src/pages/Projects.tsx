@@ -1,8 +1,10 @@
+import { useTowerData } from "@/lib/tower";
+import { useCached } from "@/lib/cache";
+import { prefetchRoute } from "@/lib/prefetch";
 import {
   api,
   type CreateProjectInput,
   type GitConnection,
-  type Project,
   type Repo,
 } from "@/lib/api";
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel, type GitProvider } from "@/lib/gitproviders";
@@ -403,9 +405,14 @@ function hostOf(url: string) {
 }
 
 export default function Projects() {
-  const [projects, setProjects] = useState<Project[] | null>(null);
-  const [deployments, setDeployments] = useState<Deployment[]>([]);
-  const [error, setError] = useState("");
+  const { projects, deployments: towerDeps } = useTowerData();
+  const { data: monthDeps, error: depsErr } = useCached(
+    "/api/v1/deployments?limit=500&hours=720",
+    () => api.deploymentsIndex({ hours: 24 * 30, limit: 500 }),
+    { ttl: 20_000 },
+  );
+  const deployments = monthDeps?.deployments ?? towerDeps ?? [];
+  const error = depsErr ? depsErr.message : "";
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"grid" | "list">(() => {
@@ -416,14 +423,6 @@ export default function Projects() {
     }
   });
   const [searchParams, setSearchParams] = useSearchParams();
-
-  useEffect(() => {
-    api.projects().then((r) => setProjects(r.projects)).catch((e) => setError(e.message));
-    api
-      .deploymentsIndex({ hours: 24 * 30, limit: 500 })
-      .then((r) => setDeployments(r.deployments))
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (searchParams.get("new")) {
@@ -538,7 +537,11 @@ export default function Projects() {
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} />
                       <div className="min-w-0">
-                        <Link to={`/projects/${p.id}`} className="block truncate text-[14px] font-semibold after:absolute after:inset-0">
+                        <Link
+                          to={`/projects/${p.id}`}
+                          onPointerEnter={() => prefetchRoute(`/projects/${p.id}`)}
+                          className="block truncate text-[14px] font-semibold after:absolute after:inset-0"
+                        >
                           {p.name}
                         </Link>
                         <div className="flex items-center gap-1 truncate font-mono text-[11.5px] text-muted-foreground">

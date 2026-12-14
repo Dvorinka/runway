@@ -1,14 +1,14 @@
-import { api, type Me } from "@/lib/api";
+import { consumeBootMe, type Me } from "@/lib/api";
 import Layout from "@/components/Layout";
 import { ErrorBoundary } from "@/components/ui";
-import Login from "@/pages/Login";
 import Overview from "@/pages/Overview";
 import { ApproachLights } from "@/components/brand";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
-// Overview and Login ship in the entry chunk; every other page loads on
-// first visit so the first paint doesn't pay for Settings or Team.
+// Overview ships in the entry chunk; Login and every secondary route
+// load on demand so signed-in sessions paint fast.
+const Login = lazy(() => import("@/pages/Login"));
 const Projects = lazy(() => import("@/pages/Projects"));
 const DeploymentsPage = lazy(() => import("@/pages/Deployments"));
 const ProjectPage = lazy(() => import("@/pages/Project"));
@@ -29,13 +29,18 @@ const pageFallback = (
   </div>
 );
 
+const fullFallback = (
+  <div className="flex min-h-screen items-center justify-center">
+    <ApproachLights count={7} label="Loading Runway" />
+  </div>
+);
+
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .me()
+    consumeBootMe()
       .then(setMe)
       .catch(() => setMe(null))
       .finally(() => setLoading(false));
@@ -59,41 +64,47 @@ export default function App() {
   );
 }
 
-function Authed({ me, loading }: { me: Me | null; loading: boolean }) {
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <ApproachLights count={7} label="Loading Runway" />
-      </div>
-    );
-  }
-  if (!me) return <Login />;
-
-  const page = (el: React.ReactNode) => (
+function AuthedShell({ me }: { me: Me }) {
+  return (
     <Layout me={me}>
       <ErrorBoundary>
-        <Suspense fallback={pageFallback}>{el}</Suspense>
+        <Suspense fallback={pageFallback}>
+          <Outlet />
+        </Suspense>
       </ErrorBoundary>
     </Layout>
   );
+}
+
+function Authed({ me, loading }: { me: Me | null; loading: boolean }) {
+  if (loading) return fullFallback;
+  if (!me) {
+    return (
+      <Suspense fallback={fullFallback}>
+        <Login />
+      </Suspense>
+    );
+  }
 
   return (
     <Routes>
-      <Route path="/" element={page(<Overview />)} />
-      <Route path="/projects" element={page(<Projects />)} />
-      <Route path="/projects/:id" element={page(<ProjectPage />)} />
-      <Route path="/deployments" element={page(<DeploymentsPage />)} />
-      <Route path="/deployments/:id" element={page(<DeploymentPage />)} />
-      <Route path="/teams" element={page(<TeamsPage />)} />
-      <Route path="/teams/:id" element={page(<TeamPage me={me} />)} />
-      <Route path="/invites/:id" element={page(<InvitePage />)} />
-      <Route path="/notifications" element={page(<NotificationsPage />)} />
-      <Route path="/activity" element={page(<ActivityPage />)} />
-      <Route path="/usage" element={page(<UsagePage />)} />
-      <Route path="/settings" element={page(<SettingsPage me={me} />)} />
-      {/* Already signed in — /login bounces home instead of 404ing. */}
-      <Route path="/login" element={<Navigate to="/" replace />} />
-      <Route path="*" element={page(<NotFound />)} />
+      <Route element={<AuthedShell me={me} />}>
+        <Route path="/" element={<Overview />} />
+        <Route path="/projects" element={<Projects />} />
+        <Route path="/projects/:id" element={<ProjectPage />} />
+        <Route path="/deployments" element={<DeploymentsPage />} />
+        <Route path="/deployments/:id" element={<DeploymentPage />} />
+        <Route path="/teams" element={<TeamsPage />} />
+        <Route path="/teams/:id" element={<TeamPage me={me} />} />
+        <Route path="/invites/:id" element={<InvitePage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/usage" element={<UsagePage />} />
+        <Route path="/settings" element={<SettingsPage me={me} />} />
+        {/* Already signed in — /login bounces home instead of 404ing. */}
+        <Route path="/login" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
     </Routes>
   );
 }

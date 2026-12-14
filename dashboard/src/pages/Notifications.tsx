@@ -1,4 +1,6 @@
 import { api, type AppNotification } from "@/lib/api";
+import { useTowerData } from "@/lib/tower";
+import { toast } from "@/components/Toast";
 import { Avatar, Button, EmptyState, PageHeader, Segmented, Skeleton, TimeAgo } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { Bell, CheckCheck, CircleCheck, CircleX, HeartCrack, Mail } from "@/components/icons";
@@ -64,6 +66,7 @@ function Row({ n, onOpen }: { n: AppNotification; onOpen: () => void }) {
 }
 
 export default function NotificationsPage() {
+  const tower = useTowerData();
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState("");
@@ -75,6 +78,7 @@ export default function NotificationsPage() {
       .then((r) => {
         setItems(r.notifications);
         setUnread(r.unread);
+        tower.setUnread(r.unread);
       })
       .catch((e) => setError(e.message));
 
@@ -86,7 +90,9 @@ export default function NotificationsPage() {
     if (n.read) return;
     api.markRead(n.id).catch(() => {});
     setItems((cur) => cur?.map((x) => (x.id === n.id ? { ...x, read: true } : x)) ?? cur);
-    setUnread((u) => Math.max(0, u - 1));
+    const nextUnread = Math.max(0, unread - 1);
+    setUnread(nextUnread);
+    tower.setUnread(nextUnread);
   };
 
   const shown = (items ?? []).filter((n) => filter === "all" || !n.read);
@@ -114,7 +120,17 @@ export default function NotificationsPage() {
                 { value: "unread", label: unread ? `Unread ${unread}` : "Unread" },
               ]}
             />
-            <Button size="sm" variant="outline" disabled={unread === 0} onClick={() => api.markAllRead().then(load)}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={unread === 0}
+              onClick={() =>
+                api.markAllRead().then(() => {
+                  toast("All notifications marked read", "go");
+                  return load();
+                })
+              }
+            >
               <CheckCheck className="h-4 w-4" />
               Mark all read
             </Button>

@@ -1,23 +1,10 @@
-import {
-  api,
-  projectEventsStream,
-  type CronJob,
-  type Deployment,
-  type Domain,
-  type EnvVar,
-  type Project,
-  type RedirectRule,
-  type RemoteNode,
-  type Webhook,
-} from "@/lib/api";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Input, SectionHead, Skeleton, StatusDot, displayStatus } from "@/components/ui";
-import { DeploymentRow } from "@/components/DeploymentRow";
-import { filesToTarGz } from "@/lib/tarball";
-import { cn, timeAgo } from "@/lib/utils";
-import { Globe, Link2, Rocket, Webhook as WebhookIcon, ArrowRightLeft, ListFilter, CheckCircle2, Circle, KeyRound, Clock } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { DOCS, Err, inputCls } from "./shared";
+import { api, type RedirectRule } from "@/lib/api";
+import { Lamp } from "@/components/brand";
+import { toast } from "@/components/Toast";
+import { Button, ComboBox, EmptyState, Input } from "@/components/ui";
+import { ArrowRightLeft } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { Err } from "./shared";
 
 export function Redirects({ id }: { id: string }) {
   const [rules, setRules] = useState<RedirectRule[]>([]);
@@ -43,6 +30,7 @@ export function Redirects({ id }: { id: string }) {
       });
       setSource("");
       setTarget("");
+      toast("Redirect rule added", "go");
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "failed");
@@ -50,18 +38,20 @@ export function Redirects({ id }: { id: string }) {
   }
 
   return (
-    <>
-      <form onSubmit={add} className="surface mb-5 rounded-panel p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_90px_auto] gap-2">
+    <div className="max-w-3xl space-y-4">
+      <form onSubmit={add} className="surface grid grid-cols-1 gap-2 rounded-panel p-3 sm:grid-cols-[1fr_1fr_92px_auto]">
         <Input
           placeholder="/old-path"
           value={source}
           onChange={(e) => setSource(e.target.value)}
+          className="font-mono"
           required
         />
         <Input
           placeholder="https://example.com/new"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
+          className="font-mono"
           required
         />
         <ComboBox
@@ -75,46 +65,58 @@ export function Redirects({ id }: { id: string }) {
         </Button>
       </form>
       <Err msg={error} />
-      <div className="stagger grid grid-cols-1 gap-2">
-        {rules.map((r) => (
-          <Card key={r.id} className="flex items-center justify-between p-3">
-            <div className="font-mono text-sm">
-              {r.source_path} → {r.target_url}
-              <span className="ml-2 text-xs text-muted-foreground">{r.status_code}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant={r.enabled ? "success" : "secondary"}>
-                {r.enabled ? "on" : "off"}
-              </Badge>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  api.patchRedirect(id, r.id, { enabled: !r.enabled }).then(load).catch(() => {})
-                }
-              >
-                {r.enabled ? "Disable" : "Enable"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => api.deleteRedirect(id, r.id).then(load).catch(() => {})}
-              >
-                Delete
-              </Button>
-            </div>
-          </Card>
-        ))}
-        {rules.length === 0 && (
-          <div className="rounded-lg border border-dashed border-border p-8 text-center">
-            <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-accent/50">
-              <ArrowRightLeft className="h-5 w-5 text-muted-foreground" />
-            </div>
-            <p className="text-xs text-muted-foreground">No redirect rules yet — /old-path → new home.</p>
-          </div>
-        )}
-      </div>
-    </>
+      {rules.length === 0 ? (
+        <EmptyState
+          icon={ArrowRightLeft}
+          title="No redirect rules yet"
+          hint="Send an old path to its new home with 301, 302, 307, or 308."
+        />
+      ) : (
+        <ul className="surface divide-y divide-border overflow-hidden rounded-panel">
+          {rules.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Lamp tone={r.enabled ? "go" : "off"} size={7} />
+                <span className="truncate font-mono text-[13px]">
+                  <span className="font-medium text-foreground">{r.source_path}</span>
+                  <span className="mx-2 text-faint">→</span>
+                  <span className="text-muted-foreground">{r.target_url}</span>
+                </span>
+                <span className="rounded-chip bg-raised px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                  {r.status_code}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="mr-1 text-[12px] text-muted-foreground">{r.enabled ? "Active" : "Paused"}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    api.patchRedirect(id, r.id, { enabled: !r.enabled }).then(load).catch(() => {})
+                  }
+                >
+                  {r.enabled ? "Pause" : "Enable"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    api
+                      .deleteRedirect(id, r.id)
+                      .then(() => {
+                        toast("Redirect deleted", "off");
+                        load();
+                      })
+                      .catch(() => {})
+                  }
+                >
+                  Delete
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
-

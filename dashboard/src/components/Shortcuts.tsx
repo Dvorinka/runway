@@ -1,51 +1,27 @@
+import { GO_TO } from "@/lib/shortcuts";
 import { Kbd } from "@/components/ui";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
-export const GO_TO: { key: string; label: string; to: string }[] = [
-  { key: "o", label: "Overview", to: "/" },
-  { key: "p", label: "Projects", to: "/projects" },
-  { key: "d", label: "Deployments", to: "/deployments" },
-  { key: "a", label: "Activity", to: "/activity" },
-  { key: "u", label: "Usage", to: "/usage" },
-  { key: "n", label: "Notifications", to: "/notifications" },
-  { key: "t", label: "Teams", to: "/teams" },
-  { key: "s", label: "Settings", to: "/settings" },
-];
+export { GO_TO };
 
-function typingTarget(el: EventTarget | null): boolean {
-  const node = el as HTMLElement | null;
-  return !!node && (node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.isContentEditable);
-}
-
-export function Shortcuts() {
-  const [open, setOpen] = useState(false);
-
+export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setOpen(false);
-        return;
+        e.preventDefault();
+        onClose();
       }
-      if (typingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key !== "?") return;
-      if (!open && document.querySelector("[role=dialog]")) return;
-      e.preventDefault();
-      setOpen((v) => !v);
     };
-    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("runway:shortcuts", onOpen);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("runway:shortcuts", onOpen);
-    };
-  }, [open]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-[#0f131a]/55 px-4 pt-[16vh] backdrop-blur-[2px]"
-      onMouseDown={() => setOpen(false)}
+      onMouseDown={onClose}
     >
       <div
         role="dialog"

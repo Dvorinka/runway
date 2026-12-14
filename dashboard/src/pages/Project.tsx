@@ -1,22 +1,25 @@
-import { api, type Deployment, type Project } from "@/lib/api";
+import { api } from "@/lib/api";
+import { useCached } from "@/lib/cache";
+import { prefetchProjectTab } from "@/lib/prefetch";
 import { RunwayCover } from "@/components/viz/RunwayCover";
-import { Avatar, Button, CopyButton, EmptyState, StatusLabel } from "@/components/ui";
-import { Analytics } from "@/pages/project/analytics";
-import { Cron } from "@/pages/project/cron";
+import { Avatar, Button, CopyButton, EmptyState, Skeleton, StatusLabel } from "@/components/ui";
 import { Overview } from "@/pages/project/overview";
-import { Deployments } from "@/pages/project/deployments";
-import { Domains } from "@/pages/project/domains";
-import { Environment } from "@/pages/project/environment";
-import { ProjectLogs } from "@/pages/project/logs";
-import { Redirects } from "@/pages/project/redirects";
-import { Settings } from "@/pages/project/settings";
-import { Speed } from "@/pages/project/speed";
-import { Webhooks } from "@/pages/project/webhooks";
 import { DeployButton } from "@/components/DeployButton";
 import { cn } from "@/lib/utils";
 import { ArrowUpRight, GitBranch, Rocket } from "@/components/icons";
-import { useEffect, useState } from "react";
+import { lazy, Suspense } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
+
+const Deployments = lazy(() => import("@/pages/project/deployments").then((m) => ({ default: m.Deployments })));
+const ProjectLogs = lazy(() => import("@/pages/project/logs").then((m) => ({ default: m.ProjectLogs })));
+const Analytics = lazy(() => import("@/pages/project/analytics").then((m) => ({ default: m.Analytics })));
+const Speed = lazy(() => import("@/pages/project/speed").then((m) => ({ default: m.Speed })));
+const Domains = lazy(() => import("@/pages/project/domains").then((m) => ({ default: m.Domains })));
+const Environment = lazy(() => import("@/pages/project/environment").then((m) => ({ default: m.Environment })));
+const Redirects = lazy(() => import("@/pages/project/redirects").then((m) => ({ default: m.Redirects })));
+const Cron = lazy(() => import("@/pages/project/cron").then((m) => ({ default: m.Cron })));
+const Webhooks = lazy(() => import("@/pages/project/webhooks").then((m) => ({ default: m.Webhooks })));
+const Settings = lazy(() => import("@/pages/project/settings").then((m) => ({ default: m.Settings })));
 
 const TABS = [
   "overview",
@@ -47,10 +50,23 @@ const TAB_HEAD: Record<string, [string, string]> = {
   settings: ["Settings", "Build, edge and data configuration for this project."],
 };
 
+const tabFallback = <Skeleton className="h-[260px] rounded-panel" />;
+
 export default function ProjectPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const [project, setProject] = useState<Project | null | undefined>(undefined);
+  const { data: project, error: projErr } = useCached(
+    id ? `/api/v1/projects/${id}` : null,
+    () => api.project(id),
+    { ttl: 15_000 },
+  );
+  const { data: depsRes } = useCached(
+    id ? `/api/v1/projects/${id}/deployments` : null,
+    () => api.deployments(id),
+    { ttl: 10_000 },
+  );
+  const deps = depsRes?.deployments ?? null;
+
   const tabParam = params.get("tab");
   const tab: Tab = (TABS as readonly string[]).includes(tabParam ?? "")
     ? // SAFETY: membership checked against TABS on the line above.
@@ -58,16 +74,9 @@ export default function ProjectPage() {
     : "overview";
   const setTab = (t: Tab) => setParams(t === "overview" ? {} : { tab: t }, { replace: true });
 
-  const [deps, setDeps] = useState<Deployment[]>([]);
-  useEffect(() => {
-    setProject(undefined);
-    setDeps([]);
-    api.project(id).then(setProject).catch(() => setProject(null));
-    api.deployments(id).then((r) => setDeps(r.deployments)).catch(() => {});
-  }, [id]);
-  const live = deps.find((d) => d.environment_id === "prod") ?? deps[0];
+  const live = deps?.find((d) => d.environment_id === "prod") ?? deps?.[0];
 
-  if (project === null) {
+  if (projErr) {
     return (
       <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
         <EmptyState icon={Rocket} title="Project not found" hint="It was deleted, or the link is wrong." />
@@ -79,11 +88,18 @@ export default function ProjectPage() {
 
   return (
     <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-      <header className="surface mb-6 overflow-hidden rounded-panel">
+      <header className="surface relative mb-6 rounded-panel">
         {project ? (
-          <RunwayCover id={project.id} deployments={deps} wide className="h-[96px] w-full sm:h-[120px]" />
+          <RunwayCover
+            id={project.id}
+            deployments={deps ?? []}
+            preset={project.preset}
+            wide
+            interactive
+            className="h-[96px] w-full rounded-t-panel sm:h-[116px]"
+          />
         ) : (
-          <div className="skeleton h-[96px] rounded-none sm:h-[120px]" />
+          <div className="skeleton h-[96px] rounded-t-panel rounded-b-none sm:h-[116px]" />
         )}
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 px-4 pb-4 sm:px-6 sm:pb-5">
           <div className="flex min-w-0 items-start gap-3 sm:items-end sm:gap-4">
@@ -140,6 +156,7 @@ export default function ProjectPage() {
         {TABS.map((t) => (
           <button
             key={t}
+            onPointerEnter={() => prefetchProjectTab(t)}
             onClick={() => setTab(t)}
             aria-current={tab === t ? "page" : undefined}
             className={cn(
@@ -153,26 +170,26 @@ export default function ProjectPage() {
           </button>
         ))}
       </div>
-      {project !== undefined && TAB_HEAD[tab] && (
+      {project && TAB_HEAD[tab] && (
         <div className="mb-6" data-testid="tab-head">
           <h2 className="text-[20px] font-semibold tracking-[-0.015em]">{TAB_HEAD[tab][0]}</h2>
           <p className="mt-1 text-[13.5px] text-muted-foreground">{TAB_HEAD[tab][1]}</p>
         </div>
       )}
-      {project === undefined ? null : (
-        <>
-          {tab === "overview" && <Overview id={id} project={project} />}
+      {project && (
+        <Suspense fallback={tabFallback}>
+          {tab === "overview" && <Overview id={id} project={project} deps={deps} />}
           {tab === "deployments" && <Deployments id={id} project={project} />}
           {tab === "logs" && <ProjectLogs id={id} />}
-          {tab === "environment" && <Environment id={id} />}
-          {tab === "analytics" && <Analytics id={id} />}
-          {tab === "speed" && <Speed id={id} />}
+          {tab === "environment" && <Environment id={id} project={project} />}
+          {tab === "analytics" && <Analytics id={id} project={project} />}
+          {tab === "speed" && <Speed id={id} project={project} />}
           {tab === "cron" && <Cron id={id} />}
           {tab === "redirects" && <Redirects id={id} />}
-          {tab === "domains" && <Domains id={id} />}
+          {tab === "domains" && <Domains id={id} deps={deps} />}
           {tab === "webhooks" && <Webhooks id={id} />}
           {tab === "settings" && <Settings id={id} project={project} />}
-        </>
+        </Suspense>
       )}
     </div>
   );

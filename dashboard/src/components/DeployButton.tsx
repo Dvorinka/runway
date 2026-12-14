@@ -1,6 +1,7 @@
 import { api, type Project } from "@/lib/api";
+import { useTowerData } from "@/lib/tower";
+import { toast } from "@/components/Toast";
 import { Button } from "@/components/ui";
-import { filesToTarGz } from "@/lib/tarball";
 import { FolderUp, Rocket } from "@/components/icons";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -9,6 +10,7 @@ import { useNavigate } from "react-router-dom";
  *  folder and ship it. Lands on the new deployment either way. */
 export function DeployButton({ project, size = "default" }: { project: Project; size?: "default" | "sm" }) {
   const nav = useNavigate();
+  const tower = useTowerData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const picker = useRef<HTMLInputElement>(null);
@@ -20,8 +22,16 @@ export function DeployButton({ project, size = "default" }: { project: Project; 
     setError("");
     try {
       const single = files[0];
-      const blob = files.length === 1 && single.name.endsWith(".tar.gz") ? single : await filesToTarGz(files);
+      let blob: Blob;
+      if (files.length === 1 && single.name.endsWith(".tar.gz")) {
+        blob = single;
+      } else {
+        const { filesToTarGz } = await import("@/lib/tarball");
+        blob = await filesToTarGz(files);
+      }
       const d = await api.uploadDeploy(project.id, blob);
+      toast(`Deploying ${project.name}`, "intent");
+      tower.refresh();
       nav(`/deployments/${d.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "upload failed");
@@ -60,7 +70,11 @@ export function DeployButton({ project, size = "default" }: { project: Project; 
           setError("");
           api
             .deploy(project.id)
-            .then((d) => nav(`/deployments/${d.id}`))
+            .then((d) => {
+              toast(`Deploying ${project.name}`, "intent");
+              tower.refresh();
+              nav(`/deployments/${d.id}`);
+            })
             .catch((e) => {
               setError(e.message);
               setBusy(false);
