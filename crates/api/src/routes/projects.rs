@@ -141,12 +141,19 @@ async fn default_team_id(state: &AppState, user: &runway_core::models::User) -> 
 
 pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
     let projects = user_projects(&state, user.user.id).await?;
-    let latest: Vec<Deployment> = sqlx::query_as(
-        "SELECT DISTINCT ON (project_id) * FROM deployment \
-         ORDER BY project_id, created_at DESC",
-    )
-    .fetch_all(&state.db)
-    .await?;
+    let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
+    let latest: Vec<Deployment> = if ids.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(
+            "SELECT DISTINCT ON (project_id) * FROM deployment \
+             WHERE project_id = ANY($1) \
+             ORDER BY project_id, created_at DESC",
+        )
+        .bind(&ids)
+        .fetch_all(&state.db)
+        .await?
+    };
     let latest_by_project: std::collections::HashMap<&str, &Deployment> =
         latest.iter().map(|d| (d.project_id.as_str(), d)).collect();
     let items: Vec<Value> = projects
