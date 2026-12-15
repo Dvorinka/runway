@@ -52,8 +52,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: x86_64-unknown-linux-gnu, name: linux-x64, runner: ubuntu-22.04 }
-          - { target: aarch64-unknown-linux-gnu, name: linux-arm64, runner: ubuntu-22.04-arm }
+          - { target: x86_64-unknown-linux-gnu, name: linux-x64, runner: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-gnu, name: linux-arm64, runner: linux-arm64 }
           - { target: x86_64-apple-darwin, name: darwin-x64, runner: macos-15-intel }
           - { target: aarch64-apple-darwin, name: darwin-arm64, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
@@ -71,7 +71,15 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           cargo build --release --locked -p runway --target "$TARGET"
-          test "$("./target/$TARGET/release/runway" --version)" = "runway ${TAG#v}"
+          # Smoke-test only when the target runs natively on this host:
+          # darwin-arm64 cross-builds on the x86_64 mac runner, whose
+          # binary cannot execute there.
+          host_triple=$(rustc -vV | sed -n 's/^host: //p')
+          if [ "$TARGET" = "$host_triple" ]; then
+            test "$("./target/$TARGET/release/runway" --version)" = "runway ${TAG#v}"
+          else
+            echo "cross build $TARGET on $host_triple; skipping exec smoke test"
+          fi
           mkdir -p dist
           cp "target/$TARGET/release/runway" dist/
           tar -czf "$ASSET" -C dist runway
@@ -90,7 +98,7 @@ jobs:
       matrix:
         include:
           - { platform: amd64, runner: ubuntu-24.04 }
-          - { platform: arm64, runner: ubuntu-24.04-arm }
+          - { platform: arm64, runner: linux-arm64 }
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -102,7 +110,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -126,7 +134,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Create multi-arch manifest
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
