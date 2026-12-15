@@ -1413,21 +1413,95 @@ async fn cron_jobs(client: &Client, base: &str) -> anyhow::Result<Vec<Value>> {
         .map(|r| r["cron_jobs"].as_array().cloned().unwrap_or_default())
 }
 
-/// `runway open` — print (and best-effort open) the project's production URL.
-pub async fn open(print_only: bool) -> anyhow::Result<()> {
+pub async fn inspect(deployment: Option<String>, json_out: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
-    let dep_id = latest_deployment(&client).await?;
-    let dep = client.get(&format!("/api/v1/deployments/{dep_id}")).await?;
-    let host = dep["urls"]["environment"]
-        .as_str()
-        .or(dep["urls"]["immutable"].as_str())
-        .context("deployment has no URL yet")?;
-    let url = format!("https://{host}");
+    let id = match deployment {
+        Some(id) => id,
+        None => latest_deployment(&client).await?,
+    };
+    let dep = inspect_deployment(&client, &id).await?;
+    if json_out {
+        return print_json(&dep);
+    }
+
+    println!("deployment: {id}");
+    println!("dashboard:  {}/deployments/{id}", client.base_url());
+    for (label, key) in [
+        ("project", "project_name"),
+        ("branch", "branch"),
+        ("environment", "environment_id"),
+        ("status", "status"),
+        ("conclusion", "conclusion"),
+        ("runtime", "computed_status"),
+    ] {
+        if let Some(value) = dep[key].as_str() {
+            println!("{label}: {value}");
+        }
+    }
+    println!(
+        "preview: {}",
+        deployment_preview(&dep).unwrap_or("unavailable")
+    );
+    if let Some(current) = dep["prod_state"]["current_deployment_id"].as_str() {
+        println!("production: {current}");
+    }
+    if let Some(error) = dep["error"].as_str().or(dep["error"]["message"].as_str()) {
+        println!("error: {error}");
+    }
+    Ok(())
+}
+
+/// `runway open` — print (and best-effort open) a deployment or production URL.
+pub async fn open(deployment: Option<String>, print_only: bool) -> anyhow::Result<()> {
+    let client = Client::from_config()?;
+    let url = if let Some(id) = deployment {
+        let dep = inspect_deployment(&client, &id).await?;
+        deployment_preview(&dep)
+            .context("deployment has no preview URL available")?
+            .to_owned()
+    } else {
+        let link = client::load_link()?;
+        let project = client
+            .get(&format!("/api/v1/projects/{}", link.project_id))
+            .await?;
+        if project["production_deployment_id"].is_string() {
+            project["url"]
+                .as_str()
+                .context("project has no production URL")?
+                .to_owned()
+        } else {
+            let id = latest_deployment(&client).await?;
+            let dep = inspect_deployment(&client, &id).await?;
+            deployment_preview(&dep)
+                .context("latest deployment has no preview URL available")?
+                .to_owned()
+        }
+    };
     println!("{url}");
     if !print_only {
         open_browser(&url);
     }
     Ok(())
+}
+
+async fn inspect_deployment(client: &Client, id: &str) -> anyhow::Result<Value> {
+    anyhow::ensure!(
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'),
+        "invalid deployment ID"
+    );
+    client.get(&format!("/api/v1/deployments/{id}")).await
+}
+
+fn deployment_preview(dep: &Value) -> Option<&str> {
+    // Older instances return the deployment URL without a preview field.
+    match dep.get("preview_url") {
+        Some(url) => url.as_str(),
+        None if dep["conclusion"].as_str() == Some("succeeded") => dep["url"].as_str(),
+        None => None,
+    }
 }
 
 async fn list_nodes(client: &Client) -> anyhow::Result<Vec<Value>> {

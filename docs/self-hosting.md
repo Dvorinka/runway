@@ -77,6 +77,11 @@ Two ways to get traffic in:
   `DEPLOY_DOMAIN`. The account ID is on the zone Overview page sidebar.
   The domain's DNS must already live on Cloudflare.
 
+Set `DISABLE_TLS=true` when an upstream edge handles TLS. Runway's managed
+Cloudflare tunnel uses HTTPS for public links automatically. For a manually
+managed TLS proxy, also set `URL_SCHEME=https` so deployment links, webhooks,
+and dashboard previews use the public scheme.
+
 > **Docker Desktop caveat.** `runway serve` run directly on the host
 > against a Docker Desktop socket (the `desktop` docker context on
 > macOS/Windows/Linux) cannot complete deployments: the readiness probe

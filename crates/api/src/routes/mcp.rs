@@ -95,7 +95,7 @@ fn tools() -> Value {
         ),
         tool(
             "get_deployment",
-            "Deployment details incl. status, conclusion, URLs",
+            "Inspect deployment status, runtime health, preview URL and current and previous environment targets",
             json!({"type": "object", "required": ["deployment_id"],
                    "properties": {"deployment_id": {"type": "string"}}}),
             READ_ONLY
@@ -642,15 +642,7 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
         }
         "get_deployment" => {
             let (d, p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
-            Ok(json!({
-                "id": d.id, "project_id": d.project_id, "status": d.status,
-                "conclusion": d.conclusion, "branch": d.branch,
-                "commit_sha": d.commit_sha, "commit_meta": d.commit_meta,
-                "trigger": d.trigger, "error": d.error,
-                "computed_status": d.computed_status(),
-                "url": d.url(p.slug.as_deref().unwrap_or(&p.id), &state.settings),
-                "created_at": d.created_at, "concluded_at": d.concluded_at,
-            }))
+            crate::routes::deployments::deployment_details(state, &d, &p).await
         }
         "deployment_stats" => {
             let (d, _p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;

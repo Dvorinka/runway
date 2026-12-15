@@ -12,7 +12,7 @@ pub struct Settings {
     pub app_hostname: String,
     /// Wildcard root for deployment URLs, e.g. `deploy.example.com`.
     pub deploy_domain: String,
-    /// `http` or `https`. `https` unless DISABLE_TLS or dev mode.
+    /// Public URL scheme. An upstream tunnel can serve HTTPS while Traefik serves HTTP.
     pub url_scheme: String,
     /// TLS terminated upstream (Cloudflare edge, external LB).
     pub disable_tls: bool,
@@ -133,17 +133,15 @@ impl Settings {
 
         let disable_tls = env_bool("DISABLE_TLS", false);
         let env_dev = env_or("RUNWAY_ENV", "") == "development";
-        // URL_SCHEME overrides the derivation: edge-terminated TLS
-        // (Cloudflare tunnel, external LB) means DISABLE_TLS=true while
-        // public URLs — webhooks, redirects — are still https.
-        let url_scheme = env_or("URL_SCHEME", "");
-        let url_scheme = if !url_scheme.is_empty() {
-            url_scheme
-        } else if disable_tls || env_dev {
-            "http".into()
-        } else {
-            "https".into()
-        };
+        let cf_api_token = opt("CF_API_TOKEN").or_else(|| opt("CLOUDFLARE_API_TOKEN"));
+        let cf_account_id = opt("CF_ACCOUNT_ID").or_else(|| opt("CLOUDFLARE_ACCOUNT_ID"));
+        let url_scheme = public_url_scheme(
+            &env_or("URL_SCHEME", ""),
+            env_dev,
+            disable_tls,
+            cf_api_token.is_some() && cf_account_id.is_some(),
+        )
+        .to_owned();
 
         let data_dir = env_or("DATA_DIR", "./data");
 
@@ -210,14 +208,19 @@ impl Settings {
             smtp_from: opt("SMTP_FROM"),
             smtp_tls: env_bool("SMTP_TLS", true),
             web_dir: env_or("WEB_DIR", "./dashboard/dist"),
-            cf_api_token: opt("CF_API_TOKEN").or_else(|| opt("CLOUDFLARE_API_TOKEN")),
-            cf_account_id: opt("CF_ACCOUNT_ID").or_else(|| opt("CLOUDFLARE_ACCOUNT_ID")),
+            cf_api_token,
+            cf_account_id,
         })
     }
 
     /// True when the instance-level Cloudflare Tunnel can be managed.
     pub fn cf_configured(&self) -> bool {
         self.cf_api_token.is_some() && self.cf_account_id.is_some()
+    }
+
+    /// Whether deployment routers need TLS on Traefik itself.
+    pub fn traefik_tls(&self) -> bool {
+        !self.disable_tls && self.url_scheme == "https"
     }
 
     /// True when the GitHub App integration is fully configured.
@@ -253,6 +256,16 @@ impl Settings {
 
     pub fn logs_dir(&self) -> PathBuf {
         PathBuf::from(&self.data_dir).join("logs")
+    }
+}
+
+fn public_url_scheme(explicit: &str, development: bool, disable_tls: bool, tunnel: bool) -> &str {
+    if !explicit.is_empty() {
+        explicit
+    } else if development || (disable_tls && !tunnel) {
+        "http"
+    } else {
+        "https"
     }
 }
 
@@ -351,4 +364,20 @@ pub(crate) fn test_settings() -> Settings {
         cf_api_token: None,
         cf_account_id: None,
     }
+}
+
+#[test]
+fn public_https_does_not_enable_tls_on_the_origin() {
+    let mut settings = test_settings();
+    assert!(settings.traefik_tls());
+
+    settings.disable_tls = true;
+    settings.url_scheme = public_url_scheme("", false, true, true).into();
+    assert_eq!(settings.url_scheme, "https");
+    assert!(!settings.traefik_tls());
+
+    assert_eq!(public_url_scheme("", false, true, false), "http");
+    assert_eq!(public_url_scheme("", true, false, false), "http");
+    assert_eq!(public_url_scheme("https", false, true, false), "https");
+    assert_eq!(public_url_scheme("http", false, true, true), "http");
 }

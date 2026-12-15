@@ -58,6 +58,7 @@ export interface Deployment {
   trigger?: string;
   error?: string | { message?: string; status?: string } | null;
   url?: string;
+  preview_url?: string | null;
   urls?: { immutable?: string | null; environment?: string | null; branch?: string | null };
   env_state?: {
     subdomain: string;

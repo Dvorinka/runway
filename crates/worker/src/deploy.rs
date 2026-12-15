@@ -557,7 +557,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ("runway.edge_network".into(), edge_network.clone()),
         ("runway.workspace_network".into(), workspace_network.clone()),
     ]);
-    if ctx.settings.url_scheme == "https" {
+    if ctx.settings.traefik_tls() {
         labels.insert(
             format!("traefik.http.routers.{router}.entrypoints"),
             "websecure".into(),

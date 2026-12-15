@@ -11,6 +11,8 @@ runway link                       # link cwd → project (.runway/project.json)
 runway deploy --follow            # upload source, stream build logs
 runway deploy --root ../..        # monorepo: pack the repo root; project
                                   # config.root_directory picks the app subtree
+runway inspect <deployment-id> --json  # status, preview URL, current and previous targets
+runway open <deployment-id> --print    # print that deployment's preview URL
 runway logs --follow              # runtime logs (deployment)
 runway logs --project             # merged tail across recent deployments
 runway stats                      # live CPU/mem/net snapshot
@@ -37,7 +39,7 @@ runway cron rm nightly --yes          # delete a job
 ```
 
 `--json` on the read commands (`projects`, `deployments`, `env`,
-`domains`, `cron`, `nodes`, `whoami`, `status`, `stats`, `audit`) prints the raw API
+`domains`, `cron`, `nodes`, `whoami`, `status`, `stats`, `inspect`, `audit`) prints the raw API
 payload for scripts. Destructive commands (`nodes rm`,
 `domains remove`, `cron rm`) ask for typed confirmation on a TTY and require
 `--yes` when piped.
@@ -106,6 +108,9 @@ system vars — project env vars are withheld (Vercel parity).
 `create_storage`, `link_storage`.
 `deploy_project` accepts `idempotency_key`; REST deploy endpoints take
 an `Idempotency-Key` header (same key → `idempotent_replay: true`).
+`get_deployment`, `GET /api/v1/deployments/{id}`, and `runway inspect --json`
+return the same deployment details. Use `preview_url` for opening a serving
+deployment and `prod_state.current_deployment_id` for the production alias target.
 The protocol-level `ping` method answers `{}` — it is
 not a callable tool.
 

@@ -38,5 +38,7 @@ jobs:
           cache-dependency-path: dashboard/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
         working-directory: dashboard
+      - run: node --test tests/*.test.ts
+        working-directory: dashboard
       - run: pnpm build
         working-directory: dashboard
