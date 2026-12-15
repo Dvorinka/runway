@@ -48,6 +48,11 @@ jobs:
     if: needs.prepare.outputs.release == 'true'
     permissions:
       contents: read
+    # Release rustc invocations (runway-api at opt-level 3) OOM under the
+    # default 1g job cgroup limit on the small arm64 runner; trusted runs
+    # honor KERN_JOB_MEMORY as the container memory ceiling.
+    env:
+      KERN_JOB_MEMORY: 8g
     strategy:
       fail-fast: false
       matrix:
