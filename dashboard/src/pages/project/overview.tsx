@@ -1,4 +1,4 @@
-import { api, type Deployment, type Domain, type Project, type Usage } from "@/lib/api";
+import { api, type Deployment, type Project, type Usage } from "@/lib/api";
 import { Button, CopyButton, EmptyState, EnvChip, Skeleton, StatusLabel, TimeAgo } from "@/components/ui";
 import { RunwayStrip } from "@/components/viz/RunwayStrip";
 import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
@@ -78,7 +78,8 @@ export function Overview({
   deps?: Deployment[] | null;
 }) {
   const [fetchedDeps, setFetchedDeps] = useState<Deployment[] | null>(null);
-  const [domains, setDomains] = useState<Domain[]>([]);
+  const { data: domainList } = useCached(`/api/v1/projects/${id}/domains`, () => api.domains(id));
+  const domains = domainList?.domains ?? [];
   const [envCount, setEnvCount] = useState<number | null>(null);
   const [error, setError] = useState("");
   const deps = parentDeps !== undefined ? parentDeps : fetchedDeps;
@@ -94,7 +95,6 @@ export function Overview({
     if (parentDeps === undefined) {
       api.deployments(id).then((r) => setFetchedDeps(r.deployments)).catch((e) => setError(e.message));
     }
-    api.domains(id).then((r) => setDomains(r.domains)).catch(() => {});
     api.getEnv(id).then((r) => setEnvCount(r.env.length)).catch(() => setEnvCount(0));
   }, [id, parentDeps]);
 
@@ -128,18 +128,22 @@ export function Overview({
     );
   }
 
+  const primaryUrl = project.primary_url ?? project.url;
   const live = prod?.conclusion === "succeeded" && ["running", "unhealthy"].includes(prod.computed_status ?? prod.container_status ?? "")
-    ? project.url ?? null
+    ? primaryUrl
     : null;
+  const custom = domains
+    .map((domain) => ({ domain, url: `${primaryUrl?.split("://")[0] ?? "https"}://${domain.hostname}` }))
+    .sort((a, b) => Number(b.url === primaryUrl) - Number(a.url === primaryUrl));
   const aliases: { label: string; url: string }[] = [];
   if (prod) {
     const push = (label: string, host?: string | null) => {
       const u = hrefOf(prod, host);
       if (u && !aliases.some((a) => a.url === u)) aliases.push({ label, url: u });
     };
-    push("Production", project.url);
-    push("Branch", prod.urls?.branch);
-    push("This deployment", prod.urls?.immutable);
+    push("Production alias", project.url);
+    push("Branch alias", prod.urls?.branch);
+    push("Deployment URL", prod.urls?.immutable);
   }
   const canRollback = !!prod?.prod_state?.previous_deployment_id;
 
@@ -192,16 +196,22 @@ export function Overview({
                 <Fact label="Status">
                   <StatusLabel d={prod} />
                 </Fact>
-                <Fact label="Domains">
+                {custom.length > 0 && <Fact label="Custom domains">
                   <ul className="space-y-1">
-                    {domains.map((d) => (
+                    {custom.map(({ domain: d, url }) => (
                       <li key={d.id} className="flex min-w-0 items-center gap-1.5">
-                        <a href={`https://${d.hostname}`} target="_blank" rel="noreferrer" className="truncate font-mono text-[12.5px] font-medium hover:underline">
+                        <a href={url} target="_blank" rel="noreferrer" className="truncate font-mono text-[12.5px] font-medium hover:underline">
                           {d.hostname}
                         </a>
+                        {url === primaryUrl && <span className="shrink-0 rounded-chip border border-border px-1.5 text-[11px] text-muted-foreground">Primary</span>}
                         {d.status !== "active" && <span className="text-[11.5px] text-hold">{d.status}</span>}
+                        <CopyButton value={url} label={`Copy ${d.hostname} URL`} className="ml-auto h-6 w-6 shrink-0" />
                       </li>
                     ))}
+                  </ul>
+                </Fact>}
+                {aliases.length > 0 && <Fact label="Runway domains">
+                  <ul className="space-y-1">
                     {aliases.map((a) => (
                       <li key={a.url} className="flex min-w-0 items-center gap-1">
                         <a href={a.url} target="_blank" rel="noreferrer" className="truncate font-mono text-[12.5px] text-muted-foreground hover:text-foreground" title={a.label}>
@@ -211,7 +221,7 @@ export function Overview({
                       </li>
                     ))}
                   </ul>
-                </Fact>
+                </Fact>}
                 <Fact label="Source">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="flex items-center gap-1.5 font-mono text-[12.5px]">

@@ -617,7 +617,10 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
                     .bind(&p.id)
                     .fetch_all(&state.db)
                     .await?;
-            Ok(json!({ "project": p, "domains": domains }))
+            let primary = crate::routes::projects::primary_domains(state, &[p.id.as_str()]).await?;
+            let primary_url =
+                crate::routes::projects::project_primary_url(state, &p, primary.get(&p.id));
+            Ok(json!({ "project": p, "domains": domains, "primary_url": primary_url }))
         }
         "list_deployments" => {
             let p = project_for(state, user_id, arg(args, "project_id")?).await?;

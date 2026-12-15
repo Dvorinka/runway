@@ -126,7 +126,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
     const scopedId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
     const scopedProj = projects.find((p) => p.id === scopedId);
-    const prodUrl = scopedProj?.url ?? null;
+    const prodUrl = scopedProj?.primary_url ?? scopedProj?.url ?? null;
 
     const scopedActions: Item[] = scopedProj
       ? [

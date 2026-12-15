@@ -82,6 +82,17 @@ Cloudflare tunnel uses HTTPS for public links automatically. For a manually
 managed TLS proxy, also set `URL_SCHEME=https` so deployment links, webhooks,
 and dashboard previews use the public scheme.
 
+Runway uses the first active custom domain serving production as a project's
+primary URL. Select **Make primary** on the Domains tab to choose a different
+production domain. Generated Runway URLs remain available below the custom domains.
+
+The Domains tab also provides an opt-in **Runway site toolbar** script. Add it
+to your site's HTML with `defer`. The toolbar is shown on eligible domains for
+team members signed in to the dashboard. The site and dashboard must share
+the same scheme and registrable domain for the session cookie to reach the
+toolbar iframe. If the site sets a Content Security Policy, allow the
+dashboard origin in its `script-src` and `frame-src`.
+
 > **Docker Desktop caveat.** `runway serve` run directly on the host
 > against a Docker Desktop socket (the `desktop` docker context on
 > macOS/Windows/Linux) cannot complete deployments: the readiness probe

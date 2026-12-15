@@ -1,5 +1,5 @@
 import { api, type Deployment, type Me, type Project } from "@/lib/api";
-import { fetchCached, useCached } from "@/lib/cache";
+import { useCached } from "@/lib/cache";
 import { livery } from "@/lib/livery";
 import { prefetchRoute } from "@/lib/prefetch";
 import { TowerProvider, useTowerData, type TowerData } from "@/lib/tower";
@@ -382,13 +382,16 @@ function ThemeRow() {
   );
 }
 
-function VersionLine() {
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    fetchCached("/health", () => api.health(), { ttl: 300_000 })
-      .then((h) => setVersion(h.version ?? null))
-      .catch(() => {});
-  }, []);
+function VersionLine({ compact = false }: { compact?: boolean }) {
+  const { data: health } = useCached("/health", api.health, { ttl: 300_000 });
+  const version = health?.version;
+  if (compact) {
+    return version ? (
+      <span title={`Runway ${version}`} className="max-w-full truncate rounded-chip border border-border px-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
+        v{version}
+      </span>
+    ) : null;
+  }
   return (
     <div className="flex items-center gap-2 px-2.5 pb-1 pt-2 text-[11.5px] text-faint">
       <RunwayMark className="h-3.5 w-3.5 text-muted-foreground" />
@@ -714,10 +717,11 @@ function Rail({
   const at = (to: string) => pathname.startsWith(to);
   return (
     <div className="flex h-full flex-col">
-      <div className={cn("flex h-14 shrink-0 items-center", collapsed ? "justify-center" : "px-4")}>
+      <div className={cn("flex h-14 shrink-0 items-center", collapsed ? "flex-col justify-center gap-0.5" : "gap-2.5 px-4")}>
         <Link to="/" onPointerEnter={() => prefetchRoute("/")} aria-label="Runway overview" className="text-[17px]">
-          {collapsed ? <RunwayMark className="h-6 w-6 text-foreground" /> : <Wordmark />}
+          {collapsed ? <RunwayMark className="h-5 w-5 text-foreground" /> : <Wordmark />}
         </Link>
+        <VersionLine compact />
       </div>
       <div className={cn("pb-3", collapsed ? "px-0" : "px-3")}>
         <FindButton collapsed={collapsed} />

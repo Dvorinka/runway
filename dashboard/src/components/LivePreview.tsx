@@ -24,7 +24,7 @@ export function LivePreview({ url }: { url: string }) {
   }
   const reason = !site
     ? "The deployment URL is invalid."
-    : site.origin === window.location.origin
+    : site.hostname === window.location.hostname
       ? "The deployment and dashboard share an address. Open the site directly."
       : window.location.protocol === "https:" && site.protocol === "http:"
         ? "This site uses HTTP. Open it directly, or configure HTTPS for deployment links."
@@ -90,7 +90,7 @@ export function LivePreview({ url }: { url: string }) {
               title="Live site preview"
               loading="lazy"
               tabIndex={-1}
-              sandbox="allow-scripts"
+              sandbox="allow-scripts allow-same-origin"
               referrerPolicy="no-referrer"
               className="pointer-events-none absolute left-0 top-0 origin-top-left border-0 bg-white"
               style={{ width, height, transform: `scale(${scale})` }}

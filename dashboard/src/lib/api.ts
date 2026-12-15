@@ -7,6 +7,7 @@ export interface Project {
   slug: string | null;
   description: string | null;
   url: string | null;
+  primary_url?: string | null;
   repo_provider: string;
   repo_full_name: string;
   repo_branch: string;
@@ -123,6 +124,7 @@ export interface Domain {
   hostname: string;
   type: string;
   status: string;
+  environment_id?: string | null;
 }
 
 export interface GitConnection {

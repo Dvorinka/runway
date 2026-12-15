@@ -84,7 +84,8 @@ export default function ProjectPage() {
     );
   }
 
-  const url = project?.url ? (project.url.startsWith("http") ? project.url : `https://${project.url}`) : null;
+  const projectUrl = project?.primary_url ?? project?.url;
+  const url = projectUrl ? (projectUrl.startsWith("http") ? projectUrl : `https://${projectUrl}`) : null;
 
   return (
     <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
@@ -186,7 +187,7 @@ export default function ProjectPage() {
           {tab === "speed" && <Speed id={id} project={project} />}
           {tab === "cron" && <Cron id={id} />}
           {tab === "redirects" && <Redirects id={id} />}
-          {tab === "domains" && <Domains id={id} deps={deps} />}
+          {tab === "domains" && <Domains id={id} deps={deps} project={project} />}
           {tab === "webhooks" && <Webhooks id={id} />}
           {tab === "settings" && <Settings id={id} project={project} />}
         </Suspense>
