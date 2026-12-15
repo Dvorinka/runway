@@ -143,6 +143,7 @@ config in `~/.config/runway`, project link in `.runway/project.json`:
 runway login                 # browser or API-key auth
 runway link                  # link cwd to a project
 runway deploy --follow       # upload source, stream build logs
+runway inspect <id> --json   # state, preview URL and environment alias targets
 runway logs --follow         # runtime logs
 runway env set KEY=value
 runway env pull              # write .env.local (decrypted, 0600)
@@ -151,7 +152,8 @@ runway domains assign-cf app.example.com   # one-click CF DNS via team tunnel
 runway promote <id>          # point the production alias at a deployment
 runway promote <id> --diff   # preview env and config key changes; does not promote
 runway rollback              # re-point the alias to the previous deployment
-runway open                  # current deployment URL
+runway open                  # open the linked project's production site
+runway open <id> --print     # print an individual deployment preview URL
 runway audit                 # actions this account is allowed to see
 runway audit --before ID --at TIME   # older rows, from that row
 ```

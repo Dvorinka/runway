@@ -6,11 +6,10 @@ import { DeployButton } from "@/components/DeployButton";
 import { LivePreview } from "@/components/LivePreview";
 import { Preflight } from "@/components/Preflight";
 import { cn, duration, firstLine, fmtBytes } from "@/lib/utils";
+import { useCached } from "@/lib/cache";
 import { GitBranch, GitCommitHorizontal, History, Rocket, ScrollText } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-
-export { LivePreview };
 
 const hostOf = (u: string) => u.replace(/^https?:\/\//, "");
 
@@ -83,6 +82,13 @@ export function Overview({
   const [envCount, setEnvCount] = useState<number | null>(null);
   const [error, setError] = useState("");
   const deps = parentDeps !== undefined ? parentDeps : fetchedDeps;
+  const productionId = project.production_deployment_id;
+  const listedProd = deps?.find((d) => d.id === productionId);
+  const { data: fetchedProd, error: productionError } = useCached(
+    productionId && deps && !listedProd ? `/api/v1/deployments/${productionId}` : null,
+    () => api.deployment(productionId ?? ""),
+  );
+  const prod = listedProd ?? (fetchedProd?.id === productionId ? fetchedProd : undefined);
 
   useEffect(() => {
     if (parentDeps === undefined) {
@@ -102,11 +108,6 @@ export function Overview({
     );
   }
 
-  const prod =
-    deps.find((d) => d.id === project.production_deployment_id) ??
-    deps.find((d) => d.conclusion === "succeeded" && d.environment_id === "prod") ??
-    deps.find((d) => d.conclusion === "succeeded") ??
-    null;
   const previews = deps.filter((d) => d.environment_id !== "prod").slice(0, 5);
 
   if (deps.length === 0) {
@@ -127,14 +128,16 @@ export function Overview({
     );
   }
 
-  const live = prod ? hrefOf(prod, prod.urls?.environment ?? prod.urls?.branch ?? prod.urls?.immutable) ?? prod.url ?? null : null;
+  const live = prod?.conclusion === "succeeded" && ["running", "unhealthy"].includes(prod.computed_status ?? prod.container_status ?? "")
+    ? project.url ?? null
+    : null;
   const aliases: { label: string; url: string }[] = [];
   if (prod) {
     const push = (label: string, host?: string | null) => {
       const u = hrefOf(prod, host);
       if (u && !aliases.some((a) => a.url === u)) aliases.push({ label, url: u });
     };
-    push("Production", prod.urls?.environment);
+    push("Production", project.url);
     push("Branch", prod.urls?.branch);
     push("This deployment", prod.urls?.immutable);
   }
@@ -181,7 +184,7 @@ export function Overview({
               <LivePreview url={live} />
             ) : (
               <div className="flex aspect-[16/10] items-center justify-center rounded-card border border-dashed border-rule-strong text-[13px] text-muted-foreground">
-                No public URL yet
+                No production preview available
               </div>
             )}
             <div className="min-w-0">
@@ -240,7 +243,7 @@ export function Overview({
         ) : (
           <div className="p-5">
             <p className="text-[13.5px] text-muted-foreground">
-              No deployment has reached Ready yet. The newest one is below.
+              {productionError ? "Couldn't load the production deployment." : productionId ? "Loading the production deployment…" : "No deployment serves the production domain yet."}
             </p>
           </div>
         )}

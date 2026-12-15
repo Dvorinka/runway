@@ -289,32 +289,78 @@ pub async fn get(
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     let (dep, project) = accessible_deployment(&state, user.user.id, &id).await?;
-    let mut body = deployment_json(&state, &dep, &project);
-    // Alias state for this deployment's environment — lets the UI mark the
-    // live deployment and gate "instant rollback" on the actual target.
-    body["env_state"] =
-        match deploy::environment_alias(&state.db, &project, &dep.environment_id).await? {
-            Some(a) => json!({
-                "subdomain": a.subdomain,
-                "current_deployment_id": a.deployment_id,
-                "previous_deployment_id": a.previous_deployment_id,
-            }),
-            None => Value::Null,
-        };
-    // Production alias state as well — gates "Promote to production".
+    Ok(Json(deployment_details(&state, &dep, &project).await?).into_response())
+}
+
+pub(super) async fn deployment_details(
+    state: &AppState,
+    dep: &Deployment,
+    project: &Project,
+) -> ApiResult<Value> {
+    let mut body = deployment_json(state, dep, project);
+    let alias_state = |alias: runway_core::models::Alias| {
+        json!({
+            "subdomain": alias.subdomain,
+            "current_deployment_id": alias.deployment_id,
+            "previous_deployment_id": alias.previous_deployment_id,
+        })
+    };
+    // Implicit branch previews have no named environment or rollback alias.
+    body["env_state"] = if dep.environment_id == "prod"
+        || project.environment_by_id(&dep.environment_id).is_some()
+    {
+        deploy::environment_alias(&state.db, project, &dep.environment_id)
+            .await?
+            .map(alias_state)
+            .unwrap_or(Value::Null)
+    } else {
+        Value::Null
+    };
     body["prod_state"] = if dep.environment_id == "prod" {
         body["env_state"].clone()
     } else {
-        match deploy::environment_alias(&state.db, &project, "prod").await? {
-            Some(a) => json!({
-                "subdomain": a.subdomain,
-                "current_deployment_id": a.deployment_id,
-                "previous_deployment_id": a.previous_deployment_id,
-            }),
-            None => Value::Null,
-        }
+        deploy::environment_alias(&state.db, project, "prod")
+            .await?
+            .map(alias_state)
+            .unwrap_or(Value::Null)
     };
-    Ok(Json(body).into_response())
+    body["preview_url"] = Value::Null;
+    if dep.conclusion.as_deref() == Some("succeeded")
+        && matches!(
+            body["computed_status"].as_str(),
+            Some("running" | "unhealthy")
+        )
+    {
+        let protected = project
+            .config
+            .pointer("/protection/users")
+            .and_then(Value::as_array)
+            .is_some_and(|users| !users.is_empty());
+        let firewall = project.config.get("firewall").is_some_and(Value::is_object);
+        if dep.remote_node_id.is_none() && !protected && !firewall {
+            body["preview_url"] = body["url"].clone();
+        } else {
+            // File-provider aliases apply project protection and can reach remote runtimes.
+            let domains = deploy::alias_domains(dep, project, &state.settings);
+            if body["prod_state"]["current_deployment_id"].as_str() == Some(dep.id.as_str()) {
+                body["preview_url"] = json!(project.url(&state.settings));
+            } else if body["env_state"]["current_deployment_id"].as_str() == Some(dep.id.as_str()) {
+                body["preview_url"] = json!(domains.get("environment_url"));
+            } else if let Some(subdomain) = domains.get("environment_id_subdomain") {
+                let serves_deployment: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM alias WHERE subdomain = $1 AND deployment_id = $2)",
+                )
+                .bind(subdomain)
+                .bind(&dep.id)
+                .fetch_one(&state.db)
+                .await?;
+                if serves_deployment {
+                    body["preview_url"] = json!(domains.get("environment_id_url"));
+                }
+            }
+        }
+    }
+    Ok(body)
 }
 
 pub async fn cancel(

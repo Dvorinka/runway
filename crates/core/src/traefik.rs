@@ -99,7 +99,7 @@ pub async fn update_project_config(
 
     let mut routers = serde_json::Map::new();
     let mut middlewares = serde_json::Map::new();
-    let https = settings.url_scheme == "https";
+    let https = settings.traefik_tls();
     let entry_points = if https {
         json!(["web", "websecure"])
     } else {

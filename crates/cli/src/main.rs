@@ -220,6 +220,14 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Inspect a deployment's status, preview URL, and alias targets.
+    Inspect {
+        /// Deployment ID (defaults to the latest of the linked project).
+        deployment: Option<String>,
+        /// Print the raw API response as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Roll back an environment to its previous deployment.
     Rollback {
         /// Environment slug (default: prod).
@@ -252,8 +260,10 @@ enum Command {
         /// Deployment ID (defaults to the latest of the linked project).
         deployment: Option<String>,
     },
-    /// Open the project's deployment URL in the browser.
+    /// Open a deployment preview, or the linked project's production site.
     Open {
+        /// Deployment ID to open without a linked project.
+        deployment: Option<String>,
         /// Print the URL instead of opening a browser.
         #[arg(long)]
         print: bool,
@@ -447,6 +457,7 @@ async fn main() -> anyhow::Result<()> {
             json,
         } => commands::audit(team, action, limit, before, at, export, json).await?,
         Command::Deployments { limit, json } => commands::deployments(limit, json).await?,
+        Command::Inspect { deployment, json } => commands::inspect(deployment, json).await?,
         Command::Rollback { environment } => commands::rollback(environment).await?,
         Command::Promote {
             deployment,
@@ -456,7 +467,7 @@ async fn main() -> anyhow::Result<()> {
         } => commands::promote(deployment, environment, diff, json).await?,
         Command::Cancel { deployment } => commands::cancel(deployment).await?,
         Command::Skip { deployment } => commands::skip(deployment).await?,
-        Command::Open { print } => commands::open(print).await?,
+        Command::Open { deployment, print } => commands::open(deployment, print).await?,
         Command::Nodes { args } => commands::nodes(args).await?,
     }
 

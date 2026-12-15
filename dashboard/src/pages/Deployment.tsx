@@ -485,6 +485,10 @@ function PromotePreview({ diff }: { diff: PromotionDiff | null | undefined }) {
 
 export default function DeploymentPage() {
   const { id = "" } = useParams();
+  return <DeploymentDetail key={id} id={id} />;
+}
+
+function DeploymentDetail({ id }: { id: string }) {
   const nav = useNavigate();
   const tower = useTowerData();
   const { data: cachedDep, error: depErr, refresh: refreshDep } = useCached(
@@ -492,7 +496,7 @@ export default function DeploymentPage() {
     () => api.deployment(id),
     { ttl: 8_000 },
   );
-  const dep = depErr ? null : cachedDep;
+  const dep = !depErr && cachedDep?.id === id ? cachedDep : null;
   const setDep = (next: Deployment) => {
     setCache(`/api/v1/deployments/${id}`, next);
   };
@@ -532,28 +536,35 @@ export default function DeploymentPage() {
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setLines([]);
-    setLogsLoaded(false);
+    if (!id) return;
+    let closed = false;
 
     // Logs come from two overlapping sources: the REST tail and the SSE
     // stream (which replays the tail before live lines, and again on every
     // reconnect). Dedupe against what's rendered; the rfc3339 prefix makes
     // each line unique, and using prev survives StrictMode remounts.
-    const add = (batch: string[]) =>
+    const add = (batch: string[]) => {
+      if (closed) return;
       setLines((prev) => {
         const existing = new Set(prev);
         const fresh = batch.filter((l) => !existing.has(l));
         return fresh.length ? [...prev, ...fresh].slice(-4000) : prev;
       });
+    };
     api
       .deploymentLogs(id)
       .then((t) => add(t.split("\n").filter(Boolean)))
       .catch(() => {})
-      .finally(() => setLogsLoaded(true));
+      .finally(() => {
+        if (!closed) setLogsLoaded(true);
+      });
 
     const es = deploymentLogsStream(id);
     es.onmessage = (ev) => add([ev.data as string]);
-    return () => es.close();
+    return () => {
+      closed = true;
+      es.close();
+    };
   }, [id]);
 
   // Re-fetch while running so status/conclusion settle live.
@@ -584,22 +595,24 @@ export default function DeploymentPage() {
   // Build vs runtime split: the worker marks the conclusion with a
   // `step live` line; later lines are post-deploy output. Older logs lack
   // the marker, so fall back to `runtime` lines after `finalize`.
-  const stepIndex = (name: string) =>
-    lines.reduce((acc, l, i) => (logStream(l) === "step" && logText(l) === name ? i : acc), -1);
-  const liveIdx = stepIndex("live");
-  const finIdx = liveIdx >= 0 ? -1 : stepIndex("finalize");
-  const buildLines =
-    liveIdx >= 0
-      ? lines.slice(0, liveIdx)
-      : finIdx >= 0
-        ? lines.filter((l, i) => i <= finIdx || logStream(l) !== "runtime")
-        : lines;
-  const runtimeLines =
-    liveIdx >= 0
-      ? lines.slice(liveIdx + 1).filter((l) => logStream(l) !== "step")
-      : finIdx >= 0
-        ? lines.slice(finIdx + 1).filter((l) => logStream(l) === "runtime")
-        : [];
+  const { buildLines, runtimeLines } = useMemo(() => {
+    const stepIndex = (name: string) =>
+      lines.reduce((acc, l, i) => (logStream(l) === "step" && logText(l) === name ? i : acc), -1);
+    const liveIdx = stepIndex("live");
+    if (liveIdx >= 0) {
+      return {
+        buildLines: lines.slice(0, liveIdx),
+        runtimeLines: lines.slice(liveIdx + 1).filter((l) => logStream(l) !== "step"),
+      };
+    }
+    const finIdx = stepIndex("finalize");
+    if (finIdx < 0) return { buildLines: lines, runtimeLines: [] };
+    return {
+      buildLines: lines.filter((l, i) => i <= finIdx || logStream(l) !== "runtime"),
+      runtimeLines: lines.slice(finIdx + 1).filter((l) => logStream(l) === "runtime"),
+    };
+  }, [lines]);
+  const sections = useMemo(() => groupLogLines(buildLines), [buildLines]);
   const viewLines = logTab === "runtime" ? runtimeLines : buildLines;
 
   const isErrorLine = (l: string) => {
@@ -613,7 +626,16 @@ export default function DeploymentPage() {
   if (dep === null) {
     return (
       <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-        <EmptyState icon={Rocket} title="Deployment not found" hint="It was pruned, or the link is wrong." />
+        {id && !depErr ? (
+          <div className="space-y-4" role="status" aria-label="Loading deployment">
+            <Skeleton className="h-9 w-48" />
+            <Skeleton className="h-64 rounded-panel" />
+          </div>
+        ) : (
+          <EmptyState icon={Rocket} title="Couldn't load deployment" hint={depErr?.message ?? "No deployment ID was supplied."}>
+            {id && <Button variant="outline" onClick={() => refreshDep()}>Retry</Button>}
+          </EmptyState>
+        )}
       </div>
     );
   }
@@ -624,7 +646,6 @@ export default function DeploymentPage() {
     setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
   }
 
-  const sections = groupLogLines(buildLines);
   const lastSection = sections.length - 1;
   // Completed phases collapse; a click toggles and sticks.
   const sectionOpen = (i: number) => stepOpen[i] ?? i === lastSection;
@@ -670,7 +691,8 @@ export default function DeploymentPage() {
 
   const isCurrent = !!dep && dep.env_state?.current_deployment_id === dep.id;
   const canRollback = !!dep && dep.env_state?.previous_deployment_id === dep.id;
-  const canPromote = !!dep && dep.conclusion === "succeeded" && dep.prod_state?.current_deployment_id !== dep.id;
+  const isProduction = !!dep && dep.prod_state?.current_deployment_id === dep.id;
+  const canPromote = !!dep && dep.conclusion === "succeeded" && !isProduction;
   const canSkip = !!dep && !dep.conclusion && ["pending", "queued"].includes(dep.status);
 
   function doAliasAction(kind: "rollback" | "promote") {
@@ -706,7 +728,7 @@ export default function DeploymentPage() {
         onSelect: () => setAliasAction({ kind: "promote", phase: "confirm" }),
       });
     items.push(
-      { label: "Copy deployment URL", icon: <Copy className="h-3.5 w-3.5" />, disabled: !d.url, onSelect: () => d.url && copy(d.url) },
+      { label: "Copy site URL", icon: <Copy className="h-3.5 w-3.5" />, disabled: !d.preview_url, onSelect: () => d.preview_url && copy(d.preview_url) },
       { label: "Copy deployment ID", icon: <Copy className="h-3.5 w-3.5" />, onSelect: () => copy(d.id) },
       {
         label: "Redeploy",
@@ -751,9 +773,8 @@ export default function DeploymentPage() {
   ] as const) {
     if (host && !urls.some((u) => u.host === host)) urls.push({ label, host });
   }
-  // Only a deployment that went live is worth visiting.
   const live = dep?.conclusion === "succeeded";
-  const mainUrl = live && urls[0] ? toHref(urls[0].host) : null;
+  const mainUrl = dep?.preview_url ?? null;
   const title = firstLine(dep?.commit_meta?.message) || (dep ? `Deployment ${dep.commit_sha.slice(0, 7)}` : "");
   const took = dep && !active ? duration(dep.created_at, dep.concluded_at) : null;
   const cUrl = dep ? commitUrl(dep) : null;
@@ -767,8 +788,10 @@ export default function DeploymentPage() {
             <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <StatusLabel d={dep} />
               <EnvChip env={dep.environment_id} />
-              {isCurrent && (
-                <span className="rounded-chip border border-go/40 px-1.5 py-0.5 text-[11.5px] font-medium text-go">Current</span>
+              {(isProduction || isCurrent) && (
+                <span className="rounded-chip border border-go/40 px-1.5 py-0.5 text-[11.5px] font-medium text-go">
+                  {isProduction ? "Serving production" : "Current in environment"}
+                </span>
               )}
               <Link to={`/projects/${dep.project_id}`} className="text-[13px] text-muted-foreground hover:text-foreground">
                 {dep.project_name}
@@ -902,11 +925,19 @@ export default function DeploymentPage() {
               <Fact label={active ? "Running for" : "Duration"}>
                 <span className="font-mono text-[12.5px]">{active ? elapsed(dep.created_at) : (took ?? "–")}</span>
               </Fact>
+              <Fact label="CLI">
+                <span className="flex min-w-0 items-center gap-1">
+                  <code className="min-w-0 truncate text-[12px]" title={`runway inspect ${dep.id}`}>runway inspect {dep.id}</code>
+                  <CopyButton value={`runway inspect ${dep.id}`} label="Copy CLI inspection command" className="h-6 w-6 shrink-0" />
+                </span>
+              </Fact>
               <Fact label="Domains">
-                {dep.conclusion && !live ? (
-                  <span className="text-muted-foreground">Not served. This deployment never went live.</span>
+                {!dep.conclusion ? (
+                  <span className="text-muted-foreground">Available after the deployment is ready</span>
+                ) : !live ? (
+                  <span className="text-muted-foreground">This deployment never went live.</span>
                 ) : urls.length === 0 ? (
-                  <span className="text-muted-foreground">Assigned once the build finishes</span>
+                  <span className="text-muted-foreground">No domains are available</span>
                 ) : (
                   <ul className="space-y-0.5">
                     {urls.map((u) => (

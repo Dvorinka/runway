@@ -130,6 +130,9 @@ stay clear of orange and of the lighting colors.
   deployments as edge lights on a strip of asphalt, oldest to newest.
 - **ApproachLights**: the "rabbit" sequence, the loading and in-flight
   indicator.
+- **Site preview**: a sandboxed view with desktop and phone sizes on the
+  project and deployment pages. Keep the hostname and direct link visible
+  so sites with their own embedding or sign-in rules can open in a new tab.
 - **Approach scene** (sign-in): one CSS-3D runway plane with markings,
   threshold `09R` and approach strobes rolling toward the viewer. The
   only ambient motion in the product.

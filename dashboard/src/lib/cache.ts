@@ -48,14 +48,20 @@ export function fetchCached<T>(
       return Promise.resolve(entry.data as T);
     }
   }
-  return dedupe(`fetch:${key}`, async () => {
+  const flightKey = `fetch:${key}`;
+  const request: Promise<T> = dedupe(flightKey, async () => {
     const data = await fetcher();
-    setCache(key, data);
+    if (inflight.get(flightKey) === request) setCache(key, data);
     return data;
   });
+  return request;
 }
 
 export function invalidate(prefix?: string): void {
+  for (const key of inflight.keys()) {
+    const path = key.slice(key.indexOf(":") + 1);
+    if (!prefix || path.startsWith(prefix)) inflight.delete(key);
+  }
   if (!prefix) {
     const keys = [...new Set([...store.keys(), ...listeners.keys()])];
     store.clear();
@@ -87,39 +93,46 @@ export function useCached<T>(
   const activeKey = useRef(key);
   activeKey.current = key;
 
-  const [data, setData] = useState<T | undefined>(() => (key ? peek<T>(key) : undefined));
-  const [error, setError] = useState<Error | null>(null);
+  const [snapshot, setSnapshot] = useState<{ key: string | null; data: T | undefined; error: Error | null }>(() => ({
+    key,
+    data: key ? peek<T>(key) : undefined,
+    error: null,
+  }));
+  const latest = useRef<Promise<T> | null>(null);
+  const data = snapshot.key === key ? snapshot.data : key ? peek<T>(key) : undefined;
+  const error = snapshot.key === key ? snapshot.error : null;
 
   const load = useCallback(
     (force = false) => {
-      if (!key) return;
-      fetchCached(key, () => fetcherRef.current(), { ttl, force })
+      if (!key || activeKey.current !== key) return;
+      const request = fetchCached(key, () => fetcherRef.current(), { ttl, force });
+      latest.current = request;
+      request
         .then((d) => {
-          if (activeKey.current !== key) return;
-          setData(d);
-          setError(null);
+          if (activeKey.current !== key || latest.current !== request) return;
+          setSnapshot({ key, data: d, error: null });
         })
         .catch((e) => {
-          if (activeKey.current !== key) return;
-          setError(e instanceof Error ? e : new Error(String(e)));
+          if (activeKey.current !== key || latest.current !== request) return;
+          setSnapshot((prev) => ({
+            key,
+            data: prev.key === key ? prev.data : peek<T>(key),
+            error: e instanceof Error ? e : new Error(String(e)),
+          }));
         });
     },
     [key, ttl],
   );
 
   useEffect(() => {
-    if (!key) {
-      setData(undefined);
-      setError(null);
-      return;
-    }
-    setData(peek<T>(key));
-    setError(null);
+    if (!key) return;
+    setSnapshot({ key, data: peek<T>(key), error: null });
     load(false);
 
     const onUpdate = () => {
+      if (activeKey.current !== key) return;
       const next = peek<T>(key);
-      if (next !== undefined) setData(next);
+      if (next !== undefined) setSnapshot({ key, data: next, error: null });
       else load(false);
     };
     let set = listeners.get(key);
@@ -147,5 +160,6 @@ export function useCached<T>(
     };
   }, [key, interval, load]);
 
-  return { data, error, refresh: (force = true) => load(force) };
+  const refresh = useCallback((force = true) => load(force), [load]);
+  return { data, error, refresh };
 }
