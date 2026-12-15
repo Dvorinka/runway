@@ -182,6 +182,10 @@ pub fn router(state: AppState) -> Router {
                 .delete(routes::projects::delete),
         )
         .route(
+            "/api/v1/projects/{id}/site-toolbar",
+            get(routes::projects::site_toolbar),
+        )
+        .route(
             "/api/v1/projects/{id}/protection/bypass-secret",
             get(routes::projects::get_bypass_secret),
         )
@@ -537,26 +541,34 @@ async fn response_headers(req: Request<axum::body::Body>, next: Next) -> axum::r
     res
 }
 
+#[derive(Clone)]
+pub(crate) struct SiteToolbarPolicy(HeaderValue);
+
 /// Baseline hardening headers on every response, API and SPA alike.
 async fn security_headers(mut res: axum::response::Response) -> axum::response::Response {
+    let toolbar = res.extensions_mut().remove::<SiteToolbarPolicy>();
     let h = res.headers_mut();
-    h.insert(
-        "content-security-policy",
-        // cloudflareinsights: beacon injected by the Cloudflare proxy.
-        // https:/http: on connect-src + frame-src: deployment previews
-        // embed and probe arbitrary operator-controlled origins.
-        // github.com on form-action: the App manifest flow POSTs to
-        // github.com/settings/apps/new.
-        "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; \
+    if let Some(policy) = toolbar {
+        h.insert("content-security-policy", policy.0);
+    } else {
+        h.insert(
+            "content-security-policy",
+            // cloudflareinsights: beacon injected by the Cloudflare proxy.
+            // https:/http: on connect-src + frame-src: deployment previews
+            // embed and probe arbitrary operator-controlled origins.
+            // github.com on form-action: the App manifest flow POSTs to
+            // github.com/settings/apps/new.
+            "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; \
          style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
          connect-src 'self' https: http:; font-src 'self'; object-src 'none'; \
          base-uri 'self'; form-action 'self' https://github.com; \
          frame-src 'self' https: http:; frame-ancestors 'none'"
-            .parse()
-            .unwrap(),
-    );
+                .parse()
+                .unwrap(),
+        );
+        h.insert("x-frame-options", "DENY".parse().unwrap());
+    }
     h.insert("x-content-type-options", "nosniff".parse().unwrap());
-    h.insert("x-frame-options", "DENY".parse().unwrap());
     h.insert(
         "referrer-policy",
         "strict-origin-when-cross-origin".parse().unwrap(),
@@ -570,7 +582,29 @@ mod tests {
     use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING};
     use axum::http::StatusCode;
     use axum::response::sse::{Event, KeepAlive, Sse};
+    use axum::response::IntoResponse;
     use std::convert::Infallible;
+
+    #[tokio::test]
+    async fn only_the_site_toolbar_has_a_frame_allowlist() {
+        let dashboard = security_headers(axum::response::Html("Dashboard").into_response()).await;
+        assert_eq!(dashboard.headers()["x-frame-options"], "DENY");
+        assert!(dashboard.headers()["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors 'none'"));
+
+        let mut toolbar = axum::response::Html("Toolbar").into_response();
+        let policy =
+            HeaderValue::from_static("default-src 'none'; frame-ancestors https://site.test");
+        toolbar
+            .extensions_mut()
+            .insert(SiteToolbarPolicy(policy.clone()));
+        let toolbar = security_headers(toolbar).await;
+        assert_eq!(toolbar.headers()["content-security-policy"], policy);
+        assert!(!toolbar.headers().contains_key("x-frame-options"));
+        assert_eq!(toolbar.headers()["x-content-type-options"], "nosniff");
+    }
 
     #[test]
     fn cache_control_matches_asset_policy() {

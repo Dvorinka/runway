@@ -1465,8 +1465,9 @@ pub async fn open(deployment: Option<String>, print_only: bool) -> anyhow::Resul
             .get(&format!("/api/v1/projects/{}", link.project_id))
             .await?;
         if project["production_deployment_id"].is_string() {
-            project["url"]
+            project["primary_url"]
                 .as_str()
+                .or(project["url"].as_str())
                 .context("project has no production URL")?
                 .to_owned()
         } else {

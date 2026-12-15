@@ -14,7 +14,8 @@ function hostOf(url: string) {
  *  landed underneath. The whole card links to the project. */
 export function ProjectCard({ p, deps }: { p: Project; deps: Deployment[] }) {
   const latest = deps[0] ?? p.latest_deployment ?? null;
-  const href = p.url ? (p.url.startsWith("http") ? p.url : `https://${p.url}`) : null;
+  const url = p.primary_url ?? p.url;
+  const href = url ? (url.startsWith("http") ? url : `https://${url}`) : null;
   const strip = deps.length ? deps : latest ? [latest] : [];
   return (
     <div

@@ -443,7 +443,7 @@ export default function Projects() {
       !q ||
       p.name.toLowerCase().includes(q) ||
       p.repo_full_name.toLowerCase().includes(q) ||
-      (p.url ?? "").toLowerCase().includes(q)
+      (p.primary_url ?? p.url ?? "").toLowerCase().includes(q)
     );
   });
 
@@ -532,6 +532,7 @@ export default function Projects() {
               {filtered.map((p) => {
                 const deps = byProject.get(p.id) ?? [];
                 const latest = deps[0] ?? p.latest_deployment ?? null;
+                const url = p.primary_url ?? p.url;
                 return (
                   <li key={p.id} className="relative grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 transition-colors hover:bg-raised/60 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_200px_96px]">
                     <div className="flex min-w-0 items-center gap-3">
@@ -545,8 +546,8 @@ export default function Projects() {
                           {p.name}
                         </Link>
                         <div className="flex items-center gap-1 truncate font-mono text-[11.5px] text-muted-foreground">
-                          {p.url ? hostOf(p.url) : p.repo_full_name}
-                          {p.url && <CopyButton value={p.url} label="Copy URL" className="relative z-10 h-5 w-5" />}
+                          {url ? hostOf(url) : p.repo_full_name}
+                          {url && <CopyButton value={url} label="Copy URL" className="relative z-10 h-5 w-5" />}
                         </div>
                       </div>
                     </div>

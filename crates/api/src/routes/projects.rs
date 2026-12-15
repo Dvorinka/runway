@@ -1,13 +1,14 @@
 //! Project routes: create (from a GitHub repo), list, inspect, env vars,
 //! deploy tokens, domains.
 
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
 use axum::Json;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use runway_core::deploy;
@@ -79,6 +80,126 @@ pub(crate) async fn user_projects(state: &AppState, user_id: i64) -> ApiResult<V
     .bind(user_id)
     .fetch_all(&state.db)
     .await?)
+}
+
+pub(super) async fn primary_domains(
+    state: &AppState,
+    ids: &[&str],
+) -> ApiResult<HashMap<String, String>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT ON (d.project_id) d.project_id, d.hostname
+         FROM domain d JOIN project p ON p.id = d.project_id
+         WHERE d.project_id = ANY($1) AND d.status = 'active' AND d.type = 'route'
+           AND COALESCE(NULLIF(d.environment_id, ''), 'prod') = 'prod'
+         ORDER BY d.project_id, COALESCE(d.hostname = p.config->>'primary_domain', false) DESC,
+           (d.hostname LIKE 'www.%') ASC, d.id",
+    )
+    .bind(ids)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+pub(super) fn project_primary_url(
+    state: &AppState,
+    project: &Project,
+    domain: Option<&String>,
+) -> String {
+    domain
+        .map(|host| format!("{}://{host}", state.settings.url_scheme))
+        .unwrap_or_else(|| project.url(&state.settings))
+}
+
+#[derive(Deserialize)]
+pub struct SiteToolbarQuery {
+    origin: String,
+}
+
+pub async fn site_toolbar(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<SiteToolbarQuery>,
+) -> ApiResult<Response> {
+    if !id
+        .bytes()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    {
+        return Err(ApiError::not_found("project"));
+    }
+    let project = accessible_project(&state, user.user.id, &id).await?;
+    let origin = reqwest::Url::parse(&query.origin)
+        .map_err(|_| ApiError::bad_request("invalid site origin"))?;
+    let host = origin
+        .host_str()
+        .filter(|host| {
+            host.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
+        })
+        .ok_or_else(|| ApiError::bad_request("invalid site origin"))?;
+    if origin.scheme() != state.settings.url_scheme
+        || !matches!(origin.scheme(), "http" | "https")
+        || origin.port().is_some()
+        || origin.origin().ascii_serialization() != query.origin
+    {
+        return Err(ApiError::bad_request("invalid site origin"));
+    }
+
+    if host != project.hostname(&state.settings) {
+        let allowed: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM domain
+             WHERE project_id = $1 AND hostname = $2 AND status = 'active' AND type = 'route')",
+        )
+        .bind(&project.id)
+        .bind(host)
+        .fetch_one(&state.db)
+        .await?;
+        if !allowed {
+            return Err(ApiError::forbidden(
+                "site origin is not an active project domain",
+            ));
+        }
+    }
+
+    let project_path = format!("/projects/{}", project.id);
+    let html = format!(
+        r#"<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Runway site toolbar</title>
+<style>
+body{{margin:0;color:#e8ecf1;font:600 13px system-ui,sans-serif}}
+nav{{display:flex;align-items:center;justify-content:center;gap:3px;padding:4px;
+background:#12171f;border:1px solid #303a47;border-radius:12px}}
+a{{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;
+border-radius:8px;color:inherit;text-decoration:none;white-space:nowrap}}
+a:hover,a:focus-visible{{background:#262e39}}
+img{{width:19px;height:19px}}
+</style>
+<nav aria-label="Runway site toolbar">
+<a href="{project_path}" target="_blank" rel="noopener noreferrer"><img src="/runway-mark-white.svg" alt="">Runway</a>
+<a href="{project_path}?tab=deployments" target="_blank" rel="noopener noreferrer">Deployments</a>
+<a href="{project_path}?tab=speed" target="_blank" rel="noopener noreferrer">Speed insights</a>
+</nav>
+<script src="/runway-toolbar.js" data-parent-origin="{site_origin}"></script></html>"#,
+        site_origin = query.origin,
+    );
+    let mut response = Html(html).into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    let policy = HeaderValue::from_str(&format!(
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; \
+         base-uri 'none'; form-action 'none'; frame-ancestors {}",
+        query.origin
+    ))
+    .map_err(ApiError::internal)?;
+    response
+        .extensions_mut()
+        .insert(crate::SiteToolbarPolicy(policy));
+    Ok(response)
 }
 
 /// Load a project the user can access (membership on its team).
@@ -156,6 +277,7 @@ pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Re
     };
     let latest_by_project: std::collections::HashMap<&str, &Deployment> =
         latest.iter().map(|d| (d.project_id.as_str(), d)).collect();
+    let primary = primary_domains(&state, &ids).await?;
     let items: Vec<Value> = projects
         .iter()
         .map(|p| {
@@ -166,6 +288,7 @@ pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Re
                 "slug": p.slug,
                 "has_avatar": p.has_avatar,
                 "url": p.url(&state.settings),
+                "primary_url": project_primary_url(&state, p, primary.get(&p.id)),
                 "repo_provider": p.repo_provider,
                 "repo_full_name": p.repo_full_name,
                 "repo_branch": p.repo_branch,
@@ -686,6 +809,9 @@ async fn project_json(state: &AppState, p: &Project) -> Value {
         .ok()
         .flatten()
         .map(|a| a.deployment_id);
+    let primary = primary_domains(state, &[p.id.as_str()])
+        .await
+        .unwrap_or_default();
     json!({
         "id": p.id,
         "team_id": p.team_id,
@@ -693,6 +819,7 @@ async fn project_json(state: &AppState, p: &Project) -> Value {
         "slug": p.slug,
         "description": p.description,
         "url": p.url(&state.settings),
+        "primary_url": project_primary_url(state, p, primary.get(&p.id)),
         "repo_provider": p.repo_provider,
         "repo_id": p.repo_id,
         "repo_full_name": p.repo_full_name,

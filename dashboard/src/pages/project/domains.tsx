@@ -1,4 +1,4 @@
-import { api, type Deployment, type Domain } from "@/lib/api";
+import { api, type Deployment, type Domain, type Project } from "@/lib/api";
 import { useCached } from "@/lib/cache";
 import { Lamp } from "@/components/brand";
 import { Chip } from "@/components/SettingsShell";
@@ -8,7 +8,7 @@ import { Globe, Link2 } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Err } from "./shared";
 
-export function Domains({ id, deps: parentDeps }: { id: string; deps?: Deployment[] | null }) {
+export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: Deployment[] | null; project: Project }) {
   const [domains, setDomains] = useState<Domain[]>([]);
   const { data: fetchedDeps } = useCached(
     parentDeps === undefined ? `/api/v1/projects/${id}/deployments` : null,
@@ -18,6 +18,10 @@ export function Domains({ id, deps: parentDeps }: { id: string; deps?: Deploymen
   const deps = parentDeps !== undefined ? (parentDeps ?? []) : (fetchedDeps?.deployments ?? []);
   const [hostname, setHostname] = useState("");
   const [error, setError] = useState("");
+  const [savingPrimary, setSavingPrimary] = useState(false);
+  const primaryHost = project.primary_url?.replace(/^https?:\/\//, "");
+  const scheme = project.url?.split("://")[0] ?? "https";
+  const snippet = `<script defer src="${window.location.origin}/runway-toolbar.js" data-project="${id}"></script>`;
 
   const load = () => {
     api.domains(id).then((r) => setDomains(r.domains)).catch((e) => setError(e.message));
@@ -66,7 +70,7 @@ export function Domains({ id, deps: parentDeps }: { id: string; deps?: Deploymen
                 <div className="flex min-w-0 items-center gap-2.5">
                   <Badge variant="secondary">{a.label}</Badge>
                   <a
-                    href={`https://${a.host}`}
+                    href={`${scheme}://${a.host}`}
                     target="_blank"
                     rel="noreferrer"
                     className="min-w-0 flex-1 truncate font-mono text-[13px] hover:text-foreground hover:underline"
@@ -74,7 +78,7 @@ export function Domains({ id, deps: parentDeps }: { id: string; deps?: Deploymen
                     {a.host}
                   </a>
                 </div>
-                <CopyButton value={`https://${a.host}`} label={`Copy ${a.label.toLowerCase()} URL`} />
+                <CopyButton value={`${scheme}://${a.host}`} label={`Copy ${a.label.toLowerCase()} URL`} />
               </li>
             ))}
           </ul>
@@ -105,17 +109,43 @@ export function Domains({ id, deps: parentDeps }: { id: string; deps?: Deploymen
           />
         ) : (
           <ul className="surface divide-y divide-border overflow-hidden rounded-panel">
-            {domains.map((d) => {
+            {[...domains]
+              .sort((a, b) => Number(b.hostname === primaryHost) - Number(a.hostname === primaryHost))
+              .map((d) => {
               const active = d.status === "active";
+              const primary = primaryHost === d.hostname;
+              const productionRoute = active && d.type === "route" && (!d.environment_id || d.environment_id === "prod");
               return (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Lamp tone={active ? "go" : "hold"} size={7} />
                     <span className="truncate font-mono text-[13.5px] font-medium">{d.hostname}</span>
-                    <CopyButton value={`https://${d.hostname}`} label="Copy domain URL" />
+                    <CopyButton value={`${scheme}://${d.hostname}`} label="Copy domain URL" />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Chip tone={active ? "go" : "hold"}>{active ? "Active" : d.status}</Chip>
+                    {primary && <Badge variant="outline">Primary</Badge>}
+                    {productionRoute && !primary && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={savingPrimary}
+                        onClick={async () => {
+                          setSavingPrimary(true);
+                          setError("");
+                          try {
+                            await api.patchProject(id, { config: { primary_domain: d.hostname } });
+                            toast("Primary domain updated", "go");
+                          } catch (e) {
+                            setError(e instanceof Error ? e.message : "Couldn't update the primary domain");
+                          } finally {
+                            setSavingPrimary(false);
+                          }
+                        }}
+                      >
+                        Make primary
+                      </Button>
+                    )}
                     {!active && (
                       <>
                         <Button
@@ -171,6 +201,15 @@ export function Domains({ id, deps: parentDeps }: { id: string; deps?: Deploymen
             })}
           </ul>
         )}
+      </section>
+      <section>
+        <SectionHead icon={Link2} title="Runway site toolbar">
+          Add this script to your site. Team members signed in to Runway can open deployments and speed insights when your site and dashboard share the same base domain.
+        </SectionHead>
+        <div className="surface flex min-w-0 items-center gap-2 rounded-panel p-3">
+          <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-[12px]">{snippet}</code>
+          <CopyButton value={snippet} label="Copy site toolbar script" className="shrink-0" />
+        </div>
       </section>
     </div>
   );
