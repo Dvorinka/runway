@@ -1,255 +1,266 @@
-import {
-  api,
-  type Deployment,
-  type Domain,
-  type Project,
-} from "@/lib/api";
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Skeleton,
-  StatusDot,
-  displayStatus,
-} from "@/components/ui";
-import { cn, timeAgo } from "@/lib/utils";
-import { ArrowUpRight, Copy, ExternalLink, Rocket } from "lucide-react";
+import { api, type Deployment, type Domain, type Project, type Usage } from "@/lib/api";
+import { Button, CopyButton, EmptyState, EnvChip, Skeleton, StatusLabel, TimeAgo } from "@/components/ui";
+import { RunwayStrip } from "@/components/viz/RunwayStrip";
+import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
+import { DeployButton } from "@/components/DeployButton";
+import { LivePreview } from "@/components/LivePreview";
+import { Preflight } from "@/components/Preflight";
+import { cn, duration, firstLine, fmtBytes } from "@/lib/utils";
+import { GitBranch, GitCommitHorizontal, History, Rocket, ScrollText } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-function liveUrlOf(dep: Deployment | null): string | null {
-  if (!dep) return null;
+export { LivePreview };
+
+const hostOf = (u: string) => u.replace(/^https?:\/\//, "");
+
+function hrefOf(dep: Deployment, host?: string | null): string | null {
+  if (!host) return null;
+  if (host.startsWith("http")) return host;
   const scheme = dep.url?.split("://")[0] || "https";
-  const host = dep.urls?.environment ?? dep.urls?.branch ?? dep.urls?.immutable;
-  if (host?.startsWith("http")) return host;
-  return host ? `${scheme}://${host}` : dep.url ?? null;
+  return `${scheme}://${host}`;
 }
 
-function hostOf(u: string): string {
-  return u.replace(/^https?:\/\//, "");
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[88px_1fr] items-baseline gap-3 py-2">
+      <dt className="text-[12.5px] text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-[13.5px]">{children}</dd>
+    </div>
+  );
 }
 
-export function Overview({ id, project }: { id: string; project: Project }) {
-  const [deps, setDeps] = useState<Deployment[] | null>(null);
+function UsagePanel({ id }: { id: string }) {
+  const [u, setU] = useState<Usage | null>(null);
+  useEffect(() => {
+    api.projectUsage(id, 30).then(setU).catch(() => {});
+  }, [id]);
+  const rate = u && u.succeeded + u.failed ? Math.round((u.succeeded / (u.succeeded + u.failed)) * 100) : null;
+  const mins = u ? Math.round(u.build_seconds / 60) : 0;
+  const cells: [string, string][] = u
+    ? [
+        ["Deployments", String(u.deployments)],
+        ["Ready", rate === null ? "–" : `${rate}%`],
+        ["Build time", mins < 1 && u.build_seconds ? `${u.build_seconds}s` : `${mins}m`],
+        ["Bandwidth", fmtBytes(u.bandwidth_bytes)],
+      ]
+    : [];
+  return (
+    <section className="surface rounded-panel">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <h3 className="text-[14px] font-semibold">Last 30 days</h3>
+        <Link to="/usage" className="text-[12.5px] text-muted-foreground hover:text-foreground">
+          Usage
+        </Link>
+      </div>
+      {u === null ? (
+        <Skeleton className="m-4 h-16" />
+      ) : (
+        <dl className="grid grid-cols-2 divide-x divide-y divide-border">
+          {cells.map(([k, v]) => (
+            <div key={k} className="px-4 py-3">
+              <dt className="text-[12px] text-muted-foreground">{k}</dt>
+              <dd className="designator mt-1 text-[26px]">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+export function Overview({
+  id,
+  project,
+  deps: parentDeps,
+}: {
+  id: string;
+  project: Project;
+  deps?: Deployment[] | null;
+}) {
+  const [fetchedDeps, setFetchedDeps] = useState<Deployment[] | null>(null);
   const [domains, setDomains] = useState<Domain[]>([]);
-  const [copied, setCopied] = useState("");
-  const [deploying, setDeploying] = useState(false);
+  const [envCount, setEnvCount] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const deps = parentDeps !== undefined ? parentDeps : fetchedDeps;
 
-  const load = () => {
-    api.deployments(id).then((r) => setDeps(r.deployments)).catch((e) => setError(e.message));
-    api.domains(id).then((r) => setDomains(r.domains)).catch(() => {});
-  };
-  useEffect(load, [id]);
-
-  const latest =
-    deps?.find((d) => d.id === project.production_deployment_id) ??
-    deps?.find((d) => d.conclusion === "succeeded") ??
-    deps?.[0] ??
-    null;
-  const liveUrl = liveUrlOf(latest);
-  const status = latest ? displayStatus(latest) : null;
-
-  // Automatic aliases from the live deployment + custom domains.
-  const aliases: { label: string; url: string }[] = [];
-  if (latest) {
-    const scheme = latest.url?.split("://")[0] || "https";
-    const push = (label: string, host?: string | null) => {
-      if (!host) return;
-      const url = host.startsWith("http") ? host : `${scheme}://${host}`;
-      if (!aliases.some((a) => a.url === url)) aliases.push({ label, url });
-    };
-    push("Environment", latest.urls?.environment);
-    push("Branch", latest.urls?.branch);
-    push("Immutable", latest.urls?.immutable);
-  }
-
-  function copy(url: string) {
-    navigator.clipboard.writeText(url).then(() => {
-      setCopied(url);
-      setTimeout(() => setCopied(""), 1500);
-    });
-  }
-
-  async function deploy() {
-    setDeploying(true);
-    setError("");
-    try {
-      await api.deploy(id);
-      load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "deploy failed");
-    } finally {
-      setDeploying(false);
+  useEffect(() => {
+    if (parentDeps === undefined) {
+      api.deployments(id).then((r) => setFetchedDeps(r.deployments)).catch((e) => setError(e.message));
     }
-  }
+    api.domains(id).then((r) => setDomains(r.domains)).catch(() => {});
+    api.getEnv(id).then((r) => setEnvCount(r.env.length)).catch(() => setEnvCount(0));
+  }, [id, parentDeps]);
 
   if (deps === null) {
     return (
-      <div className="space-y-3">
-        <Skeleton className="h-[380px]" />
+      <div className="space-y-4">
+        <Skeleton className="h-[340px] rounded-panel" />
         <Skeleton className="h-24" />
+        {error && <p className="text-[13px] text-stop">{error}</p>}
       </div>
     );
   }
 
-  if (!latest) {
+  const prod =
+    deps.find((d) => d.id === project.production_deployment_id) ??
+    deps.find((d) => d.conclusion === "succeeded" && d.environment_id === "prod") ??
+    deps.find((d) => d.conclusion === "succeeded") ??
+    null;
+  const previews = deps.filter((d) => d.environment_id !== "prod").slice(0, 5);
+
+  if (deps.length === 0) {
     return (
-      <EmptyState
-        icon={Rocket}
-        title="Nothing deployed yet"
-        hint="Deploy now or drop files on the Deployments tab to put this project live."
-      />
+      <div className="space-y-6">
+        <EmptyState
+          icon={Rocket}
+          title="Ready for its first deployment"
+          hint={
+            project.repo_provider === "upload"
+              ? "Upload a folder, drop files on the Deployments tab, or run runway deploy from a linked directory."
+              : `Deploy ${project.repo_branch} now, or push to it and Runway builds automatically.`
+          }
+        >
+          <DeployButton project={project} />
+        </EmptyState>
+      </div>
     );
   }
+
+  const live = prod ? hrefOf(prod, prod.urls?.environment ?? prod.urls?.branch ?? prod.urls?.immutable) ?? prod.url ?? null : null;
+  const aliases: { label: string; url: string }[] = [];
+  if (prod) {
+    const push = (label: string, host?: string | null) => {
+      const u = hrefOf(prod, host);
+      if (u && !aliases.some((a) => a.url === u)) aliases.push({ label, url: u });
+    };
+    push("Production", prod.urls?.environment);
+    push("Branch", prod.urls?.branch);
+    push("This deployment", prod.urls?.immutable);
+  }
+  const canRollback = !!prod?.prod_state?.previous_deployment_id;
 
   return (
-    <div className="space-y-4">
-      {liveUrl && (
-        <div className="overflow-hidden rounded-lg border border-border">
-          <div className="flex items-center justify-between border-b border-border bg-card px-4 py-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                className={cn(
-                  "h-2 w-2 shrink-0 rounded-full",
-                  status?.variant === "success"
-                    ? "bg-success"
-                    : status?.variant === "destructive"
-                      ? "bg-destructive"
-                      : "bg-muted-foreground/60",
-                )}
-              />
-              <span className="truncate font-mono text-sm">{hostOf(liveUrl)}</span>
+    <div className="space-y-8">
+      <Preflight
+        ready={envCount !== null}
+        done={{
+          deploy: deps.length > 0,
+          live: !!prod,
+          domain: domains.length > 0,
+          env: (envCount ?? 0) > 0,
+        }}
+      />
+
+      <section className="overflow-hidden surface rounded-panel" aria-labelledby="prod-h">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+          <h2 id="prod-h" className="flex items-center gap-2.5 text-[15px] font-semibold">
+            Production deployment
+            {prod && <EnvChip env="prod" />}
+          </h2>
+          {prod && (
+            <div className="flex items-center gap-2">
+              {canRollback && (
+                <Link to={`/deployments/${prod.prod_state?.previous_deployment_id}`}>
+                  <Button variant="ghost" size="sm">
+                    <History /> Previous
+                  </Button>
+                </Link>
+              )}
+              <Link to={`/deployments/${prod.id}`}>
+                <Button variant="outline" size="sm">
+                  <ScrollText /> Build logs
+                </Button>
+              </Link>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => copy(liveUrl)}
-                title="Copy URL"
-                aria-label="Copy URL"
-              >
-                {copied === liveUrl ? "✓" : <Copy className="h-3.5 w-3.5" />}
-              </Button>
-              <a
-                href={liveUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-              >
-                Open <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
-            </div>
-          </div>
-          <iframe
-            src={liveUrl}
-            title="Live preview"
-            loading="lazy"
-            sandbox="allow-scripts allow-forms allow-popups allow-modals"
-            className="h-[480px] w-full bg-muted/20"
-          />
+          )}
         </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Production deployment
-            </span>
-            <StatusDot
-              status={latest.status}
-              conclusion={latest.conclusion}
-              computed={latest.computed_status}
-            />
+        {prod ? (
+          <div className="grid grid-cols-1 gap-6 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            {live ? (
+              <LivePreview url={live} />
+            ) : (
+              <div className="flex aspect-[16/10] items-center justify-center rounded-card border border-dashed border-rule-strong text-[13px] text-muted-foreground">
+                No public URL yet
+              </div>
+            )}
+            <div className="min-w-0">
+              <dl className="divide-y divide-border">
+                <Fact label="Status">
+                  <StatusLabel d={prod} />
+                </Fact>
+                <Fact label="Domains">
+                  <ul className="space-y-1">
+                    {domains.map((d) => (
+                      <li key={d.id} className="flex min-w-0 items-center gap-1.5">
+                        <a href={`https://${d.hostname}`} target="_blank" rel="noreferrer" className="truncate font-mono text-[12.5px] font-medium hover:underline">
+                          {d.hostname}
+                        </a>
+                        {d.status !== "active" && <span className="text-[11.5px] text-hold">{d.status}</span>}
+                      </li>
+                    ))}
+                    {aliases.map((a) => (
+                      <li key={a.url} className="flex min-w-0 items-center gap-1">
+                        <a href={a.url} target="_blank" rel="noreferrer" className="truncate font-mono text-[12.5px] text-muted-foreground hover:text-foreground" title={a.label}>
+                          {hostOf(a.url)}
+                        </a>
+                        <CopyButton value={a.url} label={`Copy ${a.label.toLowerCase()} URL`} className="h-6 w-6" />
+                      </li>
+                    ))}
+                  </ul>
+                </Fact>
+                <Fact label="Source">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex items-center gap-1.5 font-mono text-[12.5px]">
+                      <GitBranch className="h-3 w-3 text-muted-foreground" /> {prod.branch}
+                      <GitCommitHorizontal className="ml-1 h-3 w-3 text-muted-foreground" /> {prod.commit_sha.slice(0, 7)}
+                    </span>
+                    {firstLine(prod.commit_meta?.message) && (
+                      <span className="truncate text-[13px] text-muted-foreground">{firstLine(prod.commit_meta?.message)}</span>
+                    )}
+                  </div>
+                </Fact>
+                <Fact label="Created">
+                  <TimeAgo at={prod.created_at} />
+                  {prod.commit_meta?.author && <span className="text-muted-foreground"> by {prod.commit_meta.author}</span>}
+                  {duration(prod.created_at, prod.concluded_at) && (
+                    <span className="ml-2 font-mono text-[12px] text-muted-foreground">
+                      built in {duration(prod.created_at, prod.concluded_at)}
+                    </span>
+                  )}
+                </Fact>
+                <Fact label="Recent">
+                  <Link to="?tab=deployments" className="block" aria-label="All deployments">
+                    <RunwayStrip deployments={deps} slots={14} />
+                  </Link>
+                </Fact>
+              </dl>
+            </div>
           </div>
-          <Link
-            to={`/deployments/${latest.id}`}
-            className="mt-2 block text-sm font-medium hover:underline"
-          >
-            {status?.label ?? latest.status}
-            <span className="ml-2 font-mono text-xs text-muted-foreground">
-              {latest.commit_sha.slice(0, 7)}
-            </span>
-          </Link>
-          <dl className="mt-3 space-y-1.5 text-xs text-muted-foreground">
-            <div className="flex justify-between gap-2">
-              <dt>Source</dt>
-              <dd className="truncate font-mono">
-                {latest.branch}@{latest.commit_sha.slice(0, 7)}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt>Via</dt>
-              <dd className="truncate font-mono">{latest.trigger ?? "—"}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt>Deployed</dt>
-              <dd>{timeAgo(latest.created_at)}</dd>
-            </div>
-          </dl>
-        </Card>
+        ) : (
+          <div className="p-5">
+            <p className="text-[13.5px] text-muted-foreground">
+              No deployment has reached Ready yet. The newest one is below.
+            </p>
+          </div>
+        )}
+      </section>
 
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Domains
-            </span>
-            <Link
-              to="?tab=domains"
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              Manage
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="min-w-0">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[15px] font-semibold">{previews.length ? "Preview deployments" : "Latest deployments"}</h2>
+            <Link to="?tab=deployments" className="text-[13px] text-muted-foreground hover:text-foreground">
+              All deployments
             </Link>
           </div>
-          <div className="mt-2 space-y-1.5">
-            {aliases.slice(0, 3).map((a) => (
-              <a
-                key={a.url}
-                href={a.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-2 truncate font-mono text-xs text-muted-foreground hover:text-foreground"
-              >
-                <Badge variant="secondary" className="shrink-0">
-                  {a.label}
-                </Badge>
-                <span className="truncate">{hostOf(a.url)}</span>
-              </a>
+          <DeploymentList>
+            {(previews.length ? previews : deps.slice(0, 5)).map((d) => (
+              <DeploymentRow key={d.id} d={d} />
             ))}
-            {domains.map((d) => (
-              <a
-                key={d.id}
-                href={`https://${d.hostname}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-2 truncate font-mono text-xs text-muted-foreground hover:text-foreground"
-              >
-                <Badge variant={d.status === "active" ? "success" : "warning"} className="shrink-0">
-                  {d.status}
-                </Badge>
-                <span className="truncate">{d.hostname}</span>
-              </a>
-            ))}
-            {aliases.length === 0 && domains.length === 0 && (
-              <p className="text-xs text-muted-foreground">No domains yet.</p>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={deploying} onClick={deploy}>
-          {deploying ? "Deploying…" : "Deploy now"}
-        </Button>
-        <Link
-          to={`/deployments/${latest.id}`}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-        >
-          <ExternalLink className="h-3.5 w-3.5" /> Full deployment details
-        </Link>
-        {error && <span className="text-xs text-destructive">{error}</span>}
+          </DeploymentList>
+        </section>
+        <UsagePanel id={id} />
       </div>
     </div>
   );

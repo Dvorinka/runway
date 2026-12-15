@@ -40,3 +40,37 @@ export function fmtBytes(n: number): string {
   if (n >= 1 << 10) return `${(n / (1 << 10)).toFixed(0)} KB`;
   return `${n} B`;
 }
+
+/** "Today", "Yesterday", or a short date, for grouping lists by day. */
+export function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(today) - start(d)) / 86_400_000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
+/** Split a newest-first list into consecutive day groups. */
+export function groupByDay<T extends { created_at: string }>(items: T[]): { day: string; items: T[] }[] {
+  const out: { day: string; items: T[] }[] = [];
+  for (const it of items) {
+    const day = dayLabel(it.created_at);
+    const last = out[out.length - 1];
+    if (last?.day === day) last.items.push(it);
+    else out.push({ day, items: [it] });
+  }
+  return out;
+}
+
+/** Inline style that only sets CSS custom properties (`--i`, ...). */
+export function cssVars(vars: Record<`--${string}`, string | number>): React.CSSProperties {
+  // SAFETY: custom properties are valid declarations; React passes them through untouched.
+  return vars as React.CSSProperties;
+}

@@ -18,3 +18,6 @@ dashboard/.vite/
 
 # desloppify scan state — local, not the product
 .desloppify/
+
+# local build logs
+/.cache/

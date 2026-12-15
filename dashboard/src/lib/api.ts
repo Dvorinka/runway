@@ -1,3 +1,5 @@
+import { dedupe, fetchCached, invalidate } from "@/lib/cache";
+
 export interface Project {
   id: string;
   team_id: string;
@@ -257,6 +259,26 @@ export interface TeamWebhook {
   status: string;
 }
 
+export interface Usage {
+  days: number;
+  deployments: number;
+  succeeded: number;
+  failed: number;
+  build_seconds: number;
+  artifact_bytes: number;
+  image_bytes: number;
+  bandwidth_bytes: number;
+}
+
+export interface DeployHook {
+  id: string;
+  name: string;
+  branch: string | null;
+  created_at: string;
+  /** Masked: the token is only shown once, at creation. */
+  url: string;
+}
+
 export interface CreateProjectInput {
   name: string;
   provider?: string;
@@ -268,18 +290,62 @@ export interface CreateProjectInput {
   preset?: string;
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    ...init,
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as { error?: string }).error || `${res.status}`);
+function invalidateFor(path: string) {
+  if (path.startsWith("/api/auth/")) invalidate("/api/auth/me");
+  if (path.includes("/projects") || path.includes("/deployments")) {
+    invalidate("/api/v1/projects");
+    invalidate("/api/v1/deployments");
+    invalidate("/api/v1/audit");
   }
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  if (path.includes("/notifications")) invalidate("/api/v1/notifications");
+  if (path.includes("/teams") || path.includes("/invites")) {
+    invalidate("/api/v1/teams");
+    invalidate("/api/v1/projects");
+    invalidate("/api/v1/audit");
+  }
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const run = async (): Promise<T> => {
+    const res = await fetch(path, {
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      ...init,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error || `${res.status}`);
+    }
+    if (res.status === 204) {
+      if (method !== "GET") invalidateFor(path);
+      return undefined as T;
+    }
+    const data = (await res.json()) as T;
+    if (method !== "GET") invalidateFor(path);
+    return data;
+  };
+  if (method === "GET") return dedupe(`get:${path}`, run);
+  return run();
+}
+
+let bootMe: Promise<Me | null> | null = null;
+
+/** Start fetching /api/auth/me before React finishes mounting. */
+export function prefetchMe(): Promise<Me | null> {
+  if (!bootMe) {
+    bootMe = fetchCached("/api/auth/me", () => api.me(), { ttl: 30_000 }).catch(() => null);
+  }
+  return bootMe;
+}
+
+export function consumeBootMe(): Promise<Me | null> {
+  if (bootMe) {
+    const p = bootMe;
+    bootMe = null;
+    return p;
+  }
+  return fetchCached("/api/auth/me", () => api.me(), { ttl: 30_000 }).catch(() => null);
 }
 
 export const api = {
@@ -398,7 +464,25 @@ export const api = {
 
   deployments: (projectId: string) =>
     req<{ deployments: Deployment[] }>(`/api/v1/projects/${projectId}/deployments`),
-  deploymentsIndex: () => req<{ deployments: Deployment[] }>("/api/v1/deployments"),
+  deploymentsIndex: (q?: { limit?: number; hours?: number }) => {
+    const p = new URLSearchParams();
+    if (q?.limit) p.set("limit", String(q.limit));
+    if (q?.hours) p.set("hours", String(q.hours));
+    const s = p.toString();
+    return req<{ deployments: Deployment[] }>(`/api/v1/deployments${s ? `?${s}` : ""}`);
+  },
+  projectUsage: (id: string, days = 30) =>
+    req<Usage>(`/api/v1/projects/${id}/usage?days=${days}`),
+  teamUsage: (id: string, days = 30) => req<Usage>(`/api/v1/teams/${id}/usage?days=${days}`),
+  deployHooks: (projectId: string) =>
+    req<{ hooks: DeployHook[] }>(`/api/v1/projects/${projectId}/hooks`),
+  createDeployHook: (projectId: string, body: { name?: string; branch?: string }) =>
+    req<{ hook: { id: string; name: string; branch: string | null }; url: string }>(
+      `/api/v1/projects/${projectId}/hooks`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  deleteDeployHook: (projectId: string, hookId: string) =>
+    req<void>(`/api/v1/projects/${projectId}/hooks/${hookId}`, { method: "DELETE" }),
   deploy: (projectId: string, body: { branch?: string } = {}) =>
     req<Deployment>(`/api/v1/projects/${projectId}/deployments`, {
       method: "POST",
@@ -500,6 +584,7 @@ export const api = {
     }).then(async (r) => {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error ?? `upload failed (${r.status})`);
+      invalidateFor(`/api/v1/projects/${projectId}/deployments`);
       return d as Deployment;
     }),
   cancel: (id: string) =>
@@ -514,6 +599,7 @@ export const api = {
       body: file,
     }).then(async (r) => {
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "upload failed");
+      invalidate("/api/auth/me");
     }),
   deleteAvatar: () =>
     req<void>(`/api/auth/avatar`, { method: "DELETE" }),
@@ -525,6 +611,7 @@ export const api = {
       body: file,
     }).then(async (r) => {
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "upload failed");
+      invalidate(kind === "team" ? "/api/v1/teams" : "/api/v1/projects");
     }),
   deleteEntityAvatar: (kind: "team" | "project", id: string) =>
     req<void>(`/api/v1/${kind === "team" ? "teams" : "projects"}/${id}/avatar`, {

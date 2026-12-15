@@ -35,8 +35,12 @@ async function gzip(data: Uint8Array): Promise<Blob> {
  * so it serves at the site root. Paths are sanitized to a flat prefix. */
 export async function filesToTarGz(files: File[]): Promise<Blob> {
   const entries: { name: string; data: Uint8Array }[] = [];
+  const rel = (f: File) => f.webkitRelativePath || f.name;
+  // A picked folder ("dist/…") deploys its contents, not the folder itself.
+  const top = rel(files[0] ?? new File([], "")).split("/")[0];
+  const strip = files.length > 0 && files.every((f) => rel(f).startsWith(`${top}/`)) ? top.length + 1 : 0;
   for (const [i, f] of files.entries()) {
-    const raw = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+    const raw = rel(f).slice(strip);
     let name = raw.replace(/^\/+/, "").replace(/\.\./g, "");
     if (!name) name = `file-${i}`;
     if (files.length === 1 && name.toLowerCase().endsWith(".html") && name !== "index.html")

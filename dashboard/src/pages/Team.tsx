@@ -8,9 +8,10 @@ import {
   type TeamInvite,
   type TeamWebhook,
 } from "@/lib/api";
-import { Avatar, AvatarRow, Badge, Button, Card, ComboBox, EmptyState, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Field, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { AuditFeed } from "@/components/AuditFeed";
-import { Cloud, Database, MailPlus, ScrollText, Users, Webhook } from "lucide-react";
+import { Cloud, Database, MailPlus, ScrollText, SlidersHorizontal, Trash2, Users, Webhook } from "@/components/icons";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -29,49 +30,47 @@ function Members({ team, myRole, me, reload }: {
   const act = (p: Promise<unknown>) => p.then(reload).catch((e) => setError(e.message));
   return (
     <Card className="p-5">
-      <SectionHead icon={Users} title="Members" />
+      <SectionHead icon={Users} title="Members">
+        {team.members.length} {team.members.length === 1 ? "person" : "people"} with access to this team's projects.
+      </SectionHead>
       <Err msg={error} />
-      <div className="stagger grid grid-cols-1 gap-2">
+      <ul className="-mx-5 -mb-5 divide-y divide-border border-t border-border">
         {team.members.map((m) => (
-          <div
-            key={m.user_id}
-            className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-          >
-            <div className="text-sm">
-              {m.username}
-              {m.user_id === me.id && (
-                <span className="ml-2 text-xs text-muted-foreground">you</span>
-              )}
+          <li key={m.user_id} className="flex items-center justify-between gap-3 px-5 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar kind="user" id={m.user_id} name={m.username} className="h-8 w-8 text-[12px]" />
+              <div className="min-w-0">
+                <div className="truncate text-[13.5px] font-medium">
+                  {m.username}
+                  {m.user_id === me.id && <span className="ml-2 text-[12px] font-normal text-faint">You</span>}
+                </div>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               {admin && m.user_id !== me.id ? (
                 <ComboBox
                   className="w-28"
                   value={m.role}
                   onChange={(v) => act(api.updateMember(team.id, m.user_id, v))}
                   options={[
-                    { value: "owner", label: "owner" },
-                    { value: "admin", label: "admin" },
-                    { value: "member", label: "member" },
+                    { value: "owner", label: "Owner" },
+                    { value: "admin", label: "Admin" },
+                    { value: "member", label: "Member" },
                   ]}
-                  placeholder="role…"
+                  placeholder="Role"
                 />
               ) : (
                 <Badge variant={m.role === "owner" ? "brand" : m.role === "admin" ? "default" : "secondary"}>{m.role}</Badge>
               )}
               {(admin || m.user_id === me.id) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => act(api.removeMember(team.id, m.user_id))}
-                >
+                <Button variant="ghost" size="sm" onClick={() => act(api.removeMember(team.id, m.user_id))}>
                   {m.user_id === me.id ? "Leave" : "Remove"}
                 </Button>
               )}
             </div>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </Card>
   );
 }
@@ -528,7 +527,6 @@ function Audit({ teamId }: { teamId: string }) {
 
 export default function TeamPage({ me }: { me: Me }) {
   const { id } = useParams<{ id: string }>();
-  const nav = useNavigate();
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -546,7 +544,7 @@ export default function TeamPage({ me }: { me: Me }) {
 
   if (!team) {
     return (
-      <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
+      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
         {error ? (
           <EmptyState icon={Users} title="Team unavailable" hint={error} />
         ) : (
@@ -574,65 +572,103 @@ export default function TeamPage({ me }: { me: Me }) {
     }
   }
 
-  return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-9 w-9 text-sm" />
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-semibold">
-              {team.name}
-              <Badge variant={myRole === "owner" ? "brand" : myRole === "admin" ? "default" : "secondary"}>{myRole}</Badge>
-            </h1>
-            <p className="text-xs text-muted-foreground">{team.slug}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {admin && (
-            <form onSubmit={rename} className="flex gap-2">
-              <Input value={name} onChange={(e) => setName(e.target.value)} required />
-              <Button type="submit" variant="outline" size="sm">
-                Rename
+  const groups: SettingsGroup[] = [
+    { id: "members", title: "Members", icon: Users, bare: true, body: <Members team={team} myRole={myRole} me={me} reload={load} /> },
+    { id: "invites", title: "Invites", icon: MailPlus, bare: true, body: <Invites teamId={team.id} admin={admin} /> },
+  ];
+  if (admin)
+    groups.push({
+      id: "general",
+      title: "General",
+      icon: SlidersHorizontal,
+      bare: true,
+      body: (
+        <Card className="p-5">
+          <SectionHead icon={SlidersHorizontal} title="General">
+            The team's name and avatar, as members see them.
+          </SectionHead>
+          <AvatarRow kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} onChanged={load} />
+          <form onSubmit={rename}>
+            <Field label="Team name" className="max-w-md">
+              <Input value={name} onChange={(e) => setName(e.target.value)} required aria-label="Team name" />
+            </Field>
+            <CardFooter>
+              <Button type="submit" size="sm" disabled={!name.trim() || name === team.name}>
+                Save
               </Button>
-            </form>
-          )}
-          {myRole === "owner" && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() =>
-                api
-                  .deleteTeam(team.id)
-                  .then(() => nav("/teams"))
-                  .catch((e) => setError(e.message))
-              }
-            >
-              Delete team
-            </Button>
-          )}
+            </CardFooter>
+          </form>
+        </Card>
+      ),
+    });
+  groups.push(
+    { id: "storage", title: "Storage", icon: Database, section: "Integrations", bare: true, body: <StorageSection teamId={team.id} admin={admin} /> },
+    { id: "cloudflare", title: "Cloudflare", icon: Cloud, bare: true, body: <Cloudflare teamId={team.id} admin={admin} /> },
+    { id: "webhooks", title: "Webhooks", icon: Webhook, bare: true, body: <Webhooks teamId={team.id} admin={admin} /> },
+  );
+  if (admin) groups.push({ id: "audit", title: "Audit log", icon: ScrollText, bare: true, body: <Audit teamId={team.id} /> });
+  if (myRole === "owner")
+    groups.push({
+      id: "danger",
+      title: "Delete team",
+      icon: Trash2,
+      danger: true,
+      bare: true,
+      body: <DeleteTeam team={team} onError={setError} />,
+    });
+
+  return (
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
+      <div className="surface relative mb-10 overflow-hidden rounded-panel" data-testid="team-header">
+        <div className="plate absolute inset-y-0 right-0 hidden w-[46%] opacity-70 [mask-image:linear-gradient(to_left,black,transparent)] sm:block" aria-hidden />
+        <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
+          <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-16 w-16 rounded-[16px] text-[22px] ring-4 ring-card" />
+          <div className="min-w-0 flex-1">
+            <h1 className="title-condensed truncate text-[28px] leading-[1.05]">{team.name}</h1>
+            <p className="mt-1 flex flex-wrap gap-x-3 text-[13.5px] text-muted-foreground">
+              {team.slug && <span className="font-mono text-[12.5px] leading-[1.6]">{team.slug}</span>}
+              <span>
+                {team.members.length} {team.members.length === 1 ? "member" : "members"}
+              </span>
+            </p>
+          </div>
+          <Chip tone={myRole === "owner" ? "intent" : myRole === "admin" ? "go" : "off"}>
+            {myRole === "owner" ? "Owner" : myRole === "admin" ? "Admin" : "Member"}
+          </Chip>
         </div>
       </div>
       <Err msg={error} />
-      <div className="grid grid-cols-1 gap-4">
-        {admin && (
-          <Card className="p-5">
-            <h2 className="mb-3 text-sm font-medium">Avatar</h2>
-            <AvatarRow
-              kind="team"
-              id={team.id}
-              name={team.name}
-              hasAvatar={team.has_avatar}
-              onChanged={load}
-            />
-          </Card>
-        )}
-        <Members team={team} myRole={myRole} me={me} reload={load} />
-        <Invites teamId={team.id} admin={admin} />
-        <StorageSection teamId={team.id} admin={admin} />
-        <Cloudflare teamId={team.id} admin={admin} />
-        <Webhooks teamId={team.id} admin={admin} />
-        {admin && <Audit teamId={team.id} />}
-      </div>
+      <SettingsShell groups={groups} prefix="team" />
     </div>
+  );
+}
+
+function DeleteTeam({ team, onError }: { team: TeamDetail; onError: (m: string) => void }) {
+  const nav = useNavigate();
+  const [confirm, setConfirm] = useState("");
+  return (
+    <Card className="surface-danger p-5">
+      <SectionHead icon={Trash2} title="Delete team" danger>
+        Removes the team, its members' access and its settings. Type{" "}
+        <span className="font-mono text-foreground">{team.name}</span> to confirm.
+      </SectionHead>
+      <div className="flex flex-wrap gap-2">
+        <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={team.name} className="max-w-64" />
+        <Button
+          variant="destructive"
+          size="sm"
+          className="h-9"
+          disabled={confirm !== team.name}
+          onClick={() =>
+            api
+              .deleteTeam(team.id)
+              .then(() => nav("/teams"))
+              .catch((e) => onError(e instanceof Error ? e.message : "failed"))
+          }
+        >
+          Delete team
+        </Button>
+      </div>
+    </Card>
   );
 }

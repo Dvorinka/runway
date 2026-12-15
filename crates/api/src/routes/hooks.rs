@@ -59,7 +59,7 @@ pub async fn list(
             json!({
                 "id": h["id"], "name": h["name"], "branch": h["branch"],
                 "created_at": h["created_at"],
-                "url": format!("/api/deploy-hook/…{}", &h["token_hash"].as_str().unwrap_or("")[..6]),
+                "url": format!("/api/deploy-hook/…{}", h["token_hash"].as_str().and_then(|t| t.get(..6)).unwrap_or("")),
             })
         })
         .collect();

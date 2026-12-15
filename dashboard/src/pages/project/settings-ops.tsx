@@ -1,22 +1,6 @@
-import {
-  api,
-  projectEventsStream,
-  type CronJob,
-  type Deployment,
-  type Domain,
-  type EnvVar,
-  type Project,
-  type RedirectRule,
-  type RemoteNode,
-  type Webhook,
-} from "@/lib/api";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Input, SectionHead, Skeleton, StatusDot, displayStatus } from "@/components/ui";
-import { DeploymentRow } from "@/components/DeploymentRow";
-import { filesToTarGz } from "@/lib/tarball";
-import { cn, timeAgo } from "@/lib/utils";
-import { Globe, Link2, Rocket, Webhook as WebhookIcon, ArrowRightLeft, ListFilter, CheckCircle2, Circle, KeyRound, Clock } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { api, type Project } from "@/lib/api";
+import { Badge, Button, Card, CardFooter, Input } from "@/components/ui";
+import { useEffect, useState } from "react";
 import { DOCS, Err, inputCls } from "./shared";
 
 type Env = { id: string; name: string; slug: string; branch?: string; status?: string };
@@ -54,9 +38,9 @@ export function Environments({ id, project }: { id: string; project: Project | n
   }
 
   return (
-    <Card className="p-4">
-      <h3 className="mb-2 text-sm font-medium">Environments</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <Card className="p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Environments</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Deploy targets matched by branch pattern (<code>*</code> = any). Each gets its own
         environment domain.
       </p>
@@ -181,9 +165,9 @@ export function DockerBuild({ id, project }: { id: string; project: Project | nu
   }
 
   return (
-    <Card className="p-4">
-      <h3 className="mb-1 text-sm font-medium">Dockerfile</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <Card className="p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Dockerfile</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Build the repo with <code className="font-mono">docker build</code> instead of a preset —
         the image's own command serves the app. Path is relative to the repo root (or the root
         directory if set).
@@ -244,9 +228,9 @@ export function HealthCheck({ id, project }: { id: string; project: Project | nu
   }
 
   return (
-    <Card className="p-4">
-      <h3 className="mb-1 text-sm font-medium">Health check</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <Card className="p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Health check</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         HTTP path probed on running containers (e.g. <code className="font-mono">/healthz</code>).
         Repeated failures mark the deployment <em>unhealthy</em> and notify the team — catches
         "container up, app dead". Applies to deployments created after saving.
@@ -301,9 +285,9 @@ export function DeployRules({ id, project }: { id: string; project: Project | nu
   const set = (patch: Partial<DeployRulesCfg>) => setRules((r) => ({ ...r, ...patch }));
 
   return (
-    <Card className="p-4">
-      <h3 className="mb-1 text-sm font-medium">Deploy rules</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <Card className="p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Deploy rules</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Filter which pushes deploy. <code className="font-mono">paths</code> limits deploys to
         pushes touching matching files — glob list like{" "}
         <code className="font-mono">apps/web/**,packages/shared/**</code> (monorepo filtering).
@@ -319,7 +303,7 @@ export function DeployRules({ id, project }: { id: string; project: Project | nu
         </label>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Branches</label>
+            <label className="mb-1.5 block text-[12.5px] font-medium text-foreground/80">Branches</label>
             <Input
               placeholder="main,master or *"
               value={rules.deploy_branches ?? ""}
@@ -328,7 +312,7 @@ export function DeployRules({ id, project }: { id: string; project: Project | nu
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Ignored authors</label>
+            <label className="mb-1.5 block text-[12.5px] font-medium text-foreground/80">Ignored authors</label>
             <Input
               placeholder="bot,dependabot"
               value={rules.ignored_authors ?? ""}
@@ -338,7 +322,7 @@ export function DeployRules({ id, project }: { id: string; project: Project | nu
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-xs text-muted-foreground">Deploy only paths</label>
+          <label className="mb-1.5 block text-[12.5px] font-medium text-foreground/80">Deploy only paths</label>
           <Input
             placeholder="apps/web/** — empty deploys on any change"
             value={rules.paths ?? ""}
@@ -408,9 +392,9 @@ export function Retention({ id, project }: { id: string; project: Project | null
   }
 
   return (
-    <Card className="p-4">
-      <h3 className="mb-1 text-sm font-medium">Deployment retention</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <Card className="p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Deployment retention</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Keep the newest <em>N</em> completed deployments per environment — older
         rows, metrics, logs, and build artifacts are pruned after each deploy.
         Deployments an alias still points at (including rollback targets) are
@@ -461,12 +445,12 @@ export function StatusPageCard({ id, project }: { id: string; project: Project |
   const url = `${window.location.origin}/status/${slug || id}`;
 
   return (
-    <Card className="p-4">
+    <Card className="p-5">
       <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-sm font-medium">Public status page</h3>
+        <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Public status page</h3>
         {enabled && <Badge variant="success">live</Badge>}
       </div>
-      <p className="mb-3 text-xs text-muted-foreground">
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Publishes each environment's live status and 30-day uptime on an
         unauthenticated page — safe to share outside the team. Nothing beyond
         name, status, and uptime is exposed.
@@ -563,9 +547,9 @@ export function PreviewDomain({ id, project }: { id: string; project: Project | 
   }
 
   return (
-    <Card className="p-4">
-      <h3 className="mb-2 text-sm font-medium">Preview domain</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <Card className="p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Preview domain</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Staging base for branch previews: <code className="font-mono">&lt;project&gt;-branch-&lt;branch&gt;.{domain.trim() || "staging.example.com"}</code>.
         Environment and immutable URLs stay on the deploy domain.
       </p>
@@ -629,9 +613,9 @@ export function Firewall({ id, project }: { id: string; project: Project | null 
   }
 
   return (
-    <Card className="p-4">
-      <h3 className="mb-2 text-sm font-medium">Firewall</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <Card className="p-5">
+      <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Firewall</h3>
+      <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Applied at the edge (Traefik) — blocked traffic never reaches the app. One IP/CIDR per
         line; leave empty to allow everyone.
       </p>
@@ -792,7 +776,7 @@ function BypassSecret({ id }: { id: string }) {
           </Button>
         </div>
       </div>
-      <code className="block truncate rounded bg-black/40 px-2 py-1 font-mono text-xs text-muted-foreground">
+      <code className="block truncate rounded bg-sunken px-2 py-1 font-mono text-xs text-muted-foreground">
         {hidden ? "•".repeat(48) : secret}
       </code>
       <p className="text-xs text-muted-foreground">

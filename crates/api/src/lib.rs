@@ -9,9 +9,14 @@ pub mod routes;
 pub mod state;
 
 use axum::extract::DefaultBodyLimit;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::{HeaderValue, Request};
+use axum::middleware::Next;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
+use tower_http::compression::CompressionLayer;
 
 pub use state::AppState;
 
@@ -461,7 +466,10 @@ pub fn router(state: AppState) -> Router {
         .fallback_service(tower_http::services::ServeDir::new(&web_dir).fallback(
             tower_http::services::ServeFile::new(web_dir.join("index.html")),
         ))
-        .layer(axum::middleware::map_response(security_headers))
+        .layer(axum::middleware::from_fn(response_headers))
+        .layer(CompressionLayer::new().compress_when(
+            DefaultPredicate::new().and(NotForContentType::new("text/event-stream")),
+        ))
 }
 
 async fn api_not_found() -> impl axum::response::IntoResponse {
@@ -482,6 +490,51 @@ async fn node_install_script() -> impl axum::response::IntoResponse {
         [(axum::http::header::CONTENT_TYPE, "text/x-shellscript")],
         include_str!("../../../scripts/node-install.sh"),
     )
+}
+
+const STATIC_PUBLIC_PATHS: &[&str] = &[
+    "/favicon.svg",
+    "/theme-init.js",
+    "/runway-mark.svg",
+    "/runway-mark-white.svg",
+    "/runway-logo.svg",
+];
+
+fn cache_control_for(
+    path: &str,
+    content_type: Option<&str>,
+    is_success: bool,
+) -> Option<&'static str> {
+    if !is_success || path.starts_with("/api/") || path == "/health" {
+        return None;
+    }
+    if path.starts_with("/assets/") {
+        return Some("public, max-age=31536000, immutable");
+    }
+    if STATIC_PUBLIC_PATHS.contains(&path) {
+        return Some("public, max-age=86400");
+    }
+    if content_type.is_some_and(|ct| ct.starts_with("text/html")) {
+        return Some("no-cache");
+    }
+    None
+}
+
+async fn response_headers(req: Request<axum::body::Body>, next: Next) -> axum::response::Response {
+    let path = req.uri().path().to_owned();
+    let mut res = security_headers(next.run(req).await).await;
+    if !res.headers().contains_key(CACHE_CONTROL) {
+        let ct = res
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        if let Some(cc) = cache_control_for(&path, ct.as_deref(), res.status().is_success()) {
+            res.headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static(cc));
+        }
+    }
+    res
 }
 
 /// Baseline hardening headers on every response, API and SPA alike.
@@ -509,4 +562,109 @@ async fn security_headers(mut res: axum::response::Response) -> axum::response::
         "strict-origin-when-cross-origin".parse().unwrap(),
     );
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING};
+    use axum::http::StatusCode;
+    use axum::response::sse::{Event, KeepAlive, Sse};
+    use std::convert::Infallible;
+
+    #[test]
+    fn cache_control_matches_asset_policy() {
+        assert_eq!(
+            cache_control_for(
+                "/assets/index-1234.js",
+                Some("application/javascript"),
+                true
+            ),
+            Some("public, max-age=31536000, immutable")
+        );
+        assert_eq!(
+            cache_control_for("/theme-init.js", Some("application/javascript"), true),
+            Some("public, max-age=86400")
+        );
+        assert_eq!(
+            cache_control_for("/projects", Some("text/html; charset=utf-8"), true),
+            Some("no-cache")
+        );
+        assert_eq!(
+            cache_control_for("/api/v1/projects", Some("application/json"), true),
+            None
+        );
+        assert_eq!(
+            cache_control_for("/assets/missing.js", Some("text/html"), false),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn compression_compresses_json_and_skips_sse() {
+        let app = Router::new()
+            .route(
+                "/assets/app.js",
+                get(|| async {
+                    (
+                        [(CONTENT_TYPE, "application/javascript")],
+                        "console.log('runway-airfield-payload-repeating-bytes-for-compression');\n"
+                            .repeat(4),
+                    )
+                }),
+            )
+            .route(
+                "/api/v1/projects/p1/events",
+                get(|| async {
+                    let s = futures::stream::once(async {
+                        Ok::<_, Infallible>(
+                            Event::default().data("ping-payload-that-is-over-32-bytes-long"),
+                        )
+                    });
+                    Sse::new(s).keep_alive(KeepAlive::default())
+                }),
+            )
+            .layer(axum::middleware::from_fn(response_headers))
+            .layer(CompressionLayer::new().compress_when(
+                DefaultPredicate::new().and(NotForContentType::new("text/event-stream")),
+            ));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let res_js = client
+            .get(format!("http://{addr}/assets/app.js"))
+            .header(ACCEPT_ENCODING, "br, gzip")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res_js.status(), StatusCode::OK);
+        assert_eq!(
+            res_js
+                .headers()
+                .get(CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("public, max-age=31536000, immutable")
+        );
+        let enc = res_js
+            .headers()
+            .get(CONTENT_ENCODING)
+            .and_then(|v| v.to_str().ok());
+        assert!(matches!(enc, Some("br" | "gzip")), "got {enc:?}");
+
+        let res_sse = client
+            .get(format!("http://{addr}/api/v1/projects/p1/events"))
+            .header(ACCEPT_ENCODING, "br, gzip")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res_sse.status(), StatusCode::OK);
+        assert!(res_sse.headers().get(CONTENT_ENCODING).is_none());
+
+        srv.abort();
+    }
 }

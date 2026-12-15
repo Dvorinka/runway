@@ -8,9 +8,10 @@ import {
   type RemoteNode,
 } from "@/lib/api";
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel } from "@/lib/gitproviders";
-import { AvatarRow, Badge, Button, Card, ComboBox, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, Field, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { fmtBytes, timeAgo } from "@/lib/utils";
-import { AppWindow, BookOpen, CheckCircle2, GitBranch, HardDrive, KeyRound, ListOrdered, Server, ShieldCheck, Smartphone, User } from "lucide-react";
+import { AppWindow, BookOpen, CheckCircle2, GitBranch, HardDrive, KeyRound, ListChecks, ListOrdered, Server, ShieldCheck, Smartphone, Trash2, User } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 
 function GitProviders() {
@@ -206,7 +207,7 @@ function GithubApp() {
           <Button size="sm" className="w-fit" onClick={register} disabled={busy}>
             {busy ? "Redirecting…" : "Register with GitHub"}
           </Button>
-          {error && <p className="text-xs text-red-400">{error}</p>}
+          {error && <p className="text-xs text-stop">{error}</p>}
           <p className="text-xs text-muted-foreground">
             Creates a private GitHub App on your account with the permissions Runway needs —
             credentials are stored encrypted on this instance. The GITHUB_APP_* environment
@@ -267,8 +268,8 @@ function ApiKeys() {
         </Button>
       </form>
       {created && (
-        <div className="mb-4 rounded-md border border-border bg-black/40 p-3">
-          <p className="mb-2 text-xs text-amber-400">
+        <div className="mb-4 rounded-md border border-border bg-sunken p-3">
+          <p className="mb-2 text-xs text-hold">
             This token is shown only once — store it somewhere safe.
           </p>
           <div className="flex items-center gap-2">
@@ -421,19 +422,19 @@ function JobQueue() {
   const jobs = data?.jobs ?? [];
   const jobDot = (status: string) =>
     status === "failed"
-      ? "bg-red-500"
+      ? "bg-stop"
       : status === "running"
-        ? "bg-amber-400 animate-pulse"
+        ? "bg-hold animate-pulse"
         : status === "done" || status === "succeeded" || status === "completed"
-          ? "bg-emerald-500"
-          : "bg-zinc-500";
+          ? "bg-go"
+          : "bg-faint";
   return (
     <Card className="p-5">
       <SectionHead icon={ListOrdered} title="Job queue">
         <span className="inline-flex items-center gap-1.5">
           <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span className="absolute h-full w-full animate-ping rounded-full bg-go opacity-60" />
+            <span className="h-1.5 w-1.5 rounded-full bg-go" />
           </span>
           Live — background work: deploys, cleanups, tunnel syncs. Failed jobs can be retried.
         </span>
@@ -473,8 +474,8 @@ function JobQueue() {
       {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
       {jobs.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-8 text-center">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10">
-            <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-go/30 bg-go/10">
+            <CheckCircle2 className="h-5 w-5 text-go" />
           </div>
           <p className="text-xs text-muted-foreground">Queue is clear — nothing pending.</p>
         </div>
@@ -512,7 +513,7 @@ function JobQueue() {
                     {j.attempts > 0 &&
                       ` · ${j.attempts} attempt${j.attempts === 1 ? "" : "s"}`}
                     {j.last_error && (
-                      <span className="text-red-400/80" title={j.last_error}>
+                      <span className="text-stop/80" title={j.last_error}>
                         {" · "}
                         {j.last_error.length > 120
                           ? `${j.last_error.slice(0, 120)}…`
@@ -866,181 +867,178 @@ function System() {
   );
 }
 
-function Account({ me }: { me: Me }) {
+function msgOf(err: unknown, fallback = "failed") {
+  return err instanceof Error ? err.message : fallback;
+}
+
+function Profile({ me }: { me: Me }) {
   const [name, setName] = useState(me.name ?? "");
   const [username, setUsername] = useState(me.username);
   const [email, setEmail] = useState(me.email);
-  const [profileMsg, setProfileMsg] = useState("");
-  const [profileErr, setProfileErr] = useState("");
-  const [cur, setCur] = useState("");
-  const [next, setNext] = useState("");
-  const [pwMsg, setPwMsg] = useState("");
-  const [pwErr, setPwErr] = useState("");
-  const [delPw, setDelPw] = useState("");
-  const [delErr, setDelErr] = useState("");
-  const [confirming, setConfirming] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const dirty = name !== (me.name ?? "") || username !== me.username || email !== me.email;
 
-  async function saveProfile(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
-    setProfileMsg("");
-    setProfileErr("");
+    setMsg("");
+    setErr("");
     try {
       await api.updateMe({ name, username, email });
-      setProfileMsg("saved");
-    } catch (err) {
-      setProfileErr(err instanceof Error ? err.message : "failed");
-    }
-  }
-
-  async function savePassword(e: React.FormEvent) {
-    e.preventDefault();
-    setPwMsg("");
-    setPwErr("");
-    try {
-      await api.changePassword(cur, next);
-      setPwMsg("password changed");
-      setCur("");
-      setNext("");
-    } catch (err) {
-      setPwErr(err instanceof Error ? err.message : "failed");
-    }
-  }
-
-  async function deleteAccount(e: React.FormEvent) {
-    e.preventDefault();
-    setDelErr("");
-    try {
-      await api.deleteMe(delPw);
-      location.href = "/login";
-    } catch (err) {
-      setDelErr(err instanceof Error ? err.message : "failed");
+      setMsg("Saved.");
+    } catch (e) {
+      setErr(msgOf(e));
     }
   }
 
   return (
-    <>
-      <Card className="p-5">
-        <SectionHead icon={User} title="Account">
-          Profile and sign-in details.
-        </SectionHead>
-        <AvatarRow
-          kind="user"
-          id={me.id}
-          name={me.name ?? me.username}
-          hasAvatar={me.has_avatar}
-          onChanged={() => location.reload()}
-        />
-        <form onSubmit={saveProfile} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Input
-            placeholder="Display name"
-            autoComplete="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Input
-            placeholder="username"
-            autoComplete="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-          <div className="relative">
-            <Input
-              type="email"
-              placeholder="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="pr-16"
-            />
-            {me.email_verified === false && me.email === email && (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await api.emailResend();
-                    setProfileMsg("verification email sent");
-                  } catch (err) {
-                    setProfileErr(err instanceof Error ? err.message : "failed");
-                  }
-                }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              >
-                verify
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-3 sm:col-span-3">
-            <Button type="submit" size="sm">
-              Save
-            </Button>
-            {profileMsg && <span className="text-xs text-emerald-500">{profileMsg}</span>}
-            {profileErr && <span className="text-xs text-destructive">{profileErr}</span>}
-          </div>
-        </form>
-      </Card>
-      <Card className="p-5">
-        <SectionHead icon={KeyRound} title="Change password" />
-        <form onSubmit={savePassword} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <input type="hidden" autoComplete="username" value={me.email} readOnly />
+    <Card className="p-5" data-testid="profile">
+      <SectionHead icon={User} title="Profile">
+        How you appear to your teams, and the address Runway writes to.
+      </SectionHead>
+      <AvatarRow kind="user" id={me.id} name={me.name ?? me.username} hasAvatar={me.has_avatar} onChanged={() => location.reload()} />
+      <form onSubmit={save}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Display name">
+            <Input placeholder="Ada Lovelace" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Display name" />
+          </Field>
+          <Field label="Username">
+            <Input placeholder="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required aria-label="Username" />
+          </Field>
+          <Field
+            label="Email"
+            className="sm:col-span-2"
+            hint={me.email_verified === false && me.email === email ? "Not verified yet. Notifications wait until it is." : undefined}
+          >
+            <div className="flex gap-2">
+              <Input type="email" placeholder="you@example.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required aria-label="Email" />
+              {me.email_verified === false && me.email === email && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 shrink-0"
+                  onClick={async () => {
+                    try {
+                      await api.emailResend();
+                      setMsg("Verification email sent.");
+                    } catch (e) {
+                      setErr(msgOf(e));
+                    }
+                  }}
+                >
+                  Send verification
+                </Button>
+              )}
+            </div>
+          </Field>
+        </div>
+        <CardFooter>
+          {msg && <span className="text-[12.5px] text-go">{msg}</span>}
+          {err && <span className="text-[12.5px] text-stop">{err}</span>}
+          <Button type="submit" size="sm" disabled={!dirty}>
+            Save
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
+function Password({ me }: { me: Me }) {
+  const [cur, setCur] = useState("");
+  const [next, setNext] = useState("");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg("");
+    setErr("");
+    try {
+      await api.changePassword(cur, next);
+      setMsg("Password changed.");
+      setCur("");
+      setNext("");
+    } catch (e) {
+      setErr(msgOf(e));
+    }
+  }
+
+  return (
+    <Card className="p-5">
+      <SectionHead icon={KeyRound} title="Password">
+        Used with your email to sign in to the dashboard.
+      </SectionHead>
+      <form onSubmit={save}>
+        <input type="hidden" autoComplete="username" value={me.email} readOnly />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Current password">
+            <Input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required aria-label="Current password" />
+          </Field>
+          <Field label="New password">
+            <Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required aria-label="New password" />
+          </Field>
+        </div>
+        <CardFooter>
+          {msg && <span className="text-[12.5px] text-go">{msg}</span>}
+          {err && <span className="text-[12.5px] text-stop">{err}</span>}
+          <Button type="submit" size="sm" disabled={!cur || !next}>
+            Change password
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
+function DeleteAccount() {
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState("");
+  const [confirming, setConfirming] = useState(false);
+
+  async function destroy(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
+    try {
+      await api.deleteMe(pw);
+      location.href = "/login";
+    } catch (e) {
+      setErr(msgOf(e));
+    }
+  }
+
+  return (
+    <Card className="surface-danger p-5">
+      <SectionHead icon={Trash2} title="Delete account" danger>
+        Marks the account deleted and signs you out. Projects and teams stay with their teams.
+      </SectionHead>
+      {confirming ? (
+        <form onSubmit={destroy} className="flex flex-wrap items-center gap-2">
           <Input
             type="password"
             autoComplete="current-password"
-            placeholder="current password"
-            value={cur}
-            onChange={(e) => setCur(e.target.value)}
+            placeholder="Confirm with your password"
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
             required
+            className="max-w-xs"
+            autoFocus
           />
-          <Input
-            type="password"
-            autoComplete="new-password"
-            placeholder="new password"
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-            required
-          />
-          <div className="flex items-center gap-3">
-            <Button type="submit" size="sm">
-              Change
-            </Button>
-            {pwMsg && <span className="text-xs text-emerald-500">{pwMsg}</span>}
-            {pwErr && <span className="text-xs text-destructive">{pwErr}</span>}
-          </div>
-        </form>
-      </Card>
-      <TwoFactor enabled={!!me.totp_enabled} />
-      <Card className="border-destructive/40 p-5">
-        <h2 className="mb-1 text-sm font-medium text-destructive">Delete account</h2>
-        <p className="mb-4 text-xs text-muted-foreground">
-          Marks the account deleted and signs you out. Projects and teams are retained.
-        </p>
-        {confirming ? (
-          <form onSubmit={deleteAccount} className="flex items-center gap-2">
-            <Input
-              type="password"
-              autoComplete="current-password"
-              placeholder="confirm with your password"
-              value={delPw}
-              onChange={(e) => setDelPw(e.target.value)}
-              required
-              className="max-w-xs"
-            />
-            <Button type="submit" variant="destructive" size="sm">
-              Delete
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            {delErr && <span className="text-xs text-destructive">{delErr}</span>}
-          </form>
-        ) : (
-          <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
-            Delete account…
+          <Button type="submit" variant="destructive" size="sm">
+            Delete account
           </Button>
-        )}
-      </Card>
-    </>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+          {err && <span className="text-[12.5px] text-stop">{err}</span>}
+        </form>
+      ) : (
+        <Button variant="outline" size="sm" className="text-stop" onClick={() => setConfirming(true)}>
+          Delete account…
+        </Button>
+      )}
+    </Card>
   );
 }
 
@@ -1123,7 +1121,7 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
             )}
             <div className="text-xs text-muted-foreground">
               <p className="mb-2">Scan with your authenticator app, or enter manually:</p>
-              <code className="block break-all rounded-md border border-border bg-black/40 p-2 font-mono">
+              <code className="block break-all rounded-md border border-border bg-sunken p-2 font-mono">
                 {secret}
               </code>
             </div>
@@ -1148,11 +1146,11 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
 
       {phase === "codes" && (
         <div className="grid grid-cols-1 gap-3">
-          <p className="text-xs text-amber-400">
+          <p className="text-xs text-hold">
             Save these recovery codes — each works once in place of an
             authenticator code. They are shown only now.
           </p>
-          <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-black/40 p-3 font-mono text-xs sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-sunken p-3 font-mono text-xs sm:grid-cols-4">
             {codes.map((c) => (
               <span key={c}>{c}</span>
             ))}
@@ -1189,49 +1187,71 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
   );
 }
 
-export default function SettingsPage({ me }: { me: Me }) {
+/** Who is signed in, and how well the account is protected. */
+function ProfileHeader({ me }: { me: Me }) {
+  const name = me.name ?? me.username;
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
-      <h1 className="text-xl font-semibold">Settings</h1>
-      <p className="mb-4 mt-1 text-sm text-muted-foreground">
-        Your account, providers, access control, and instance infrastructure.
-      </p>
-      <nav className="mb-6 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        {(
-          [
-            ["account", "Account"],
-            ["keys", "API keys"],
-            ["git", "Git"],
-            ...(me.id === 1
-              ? ([
-                  ["github", "GitHub"],
-                  ["allowlist", "Allowlist"],
-                  ["jobs", "Jobs"],
-                  ["nodes", "Nodes"],
-                  ["system", "System"],
-                ] as [string, string][])
-              : []),
-          ] as [string, string][]
-        ).map(([id, label]) => (
-          <a key={id} href={`#${id}`} className="hover:text-foreground">
-            {label}
-          </a>
-        ))}
-      </nav>
-      <div className="grid grid-cols-1 gap-4">
-        <div id="account" className="scroll-mt-16"><Account me={me} /></div>
-        <div id="keys" className="scroll-mt-16"><ApiKeys /></div>
-        <div id="git" className="scroll-mt-16"><GitProviders /></div>
-        {me.id === 1 && (
-          <>
-            <div id="github" className="scroll-mt-16"><GithubApp /></div>
-            <div id="allowlist" className="scroll-mt-16"><Allowlist /></div>
-            <div id="jobs" className="scroll-mt-16"><JobQueue /></div>
-            <div id="nodes" className="scroll-mt-16"><Nodes /></div>
-            <div id="system" className="scroll-mt-16"><System /></div>
-          </>
-        )}
+    <div className="surface relative mb-10 overflow-hidden rounded-panel" data-testid="settings-header">
+      <div className="plate absolute inset-y-0 right-0 hidden w-[46%] opacity-70 [mask-image:linear-gradient(to_left,black,transparent)] sm:block" aria-hidden />
+      <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
+        <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-16 w-16 text-[22px] ring-4 ring-card" />
+        <div className="min-w-0 flex-1">
+          <h1 className="title-condensed truncate text-[28px] leading-[1.05]">{name}</h1>
+          <p className="mt-1 flex flex-wrap gap-x-3 text-[13.5px] text-muted-foreground">
+            <span className="font-mono text-[12.5px] leading-[1.6]">@{me.username}</span>
+            <span className="truncate">{me.email}</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => jump("account-security")} className="rounded-full transition-opacity hover:opacity-80">
+            <Chip tone={me.totp_enabled ? "go" : "hold"}>{me.totp_enabled ? "Two-factor on" : "Two-factor off"}</Chip>
+          </button>
+          {me.email_verified !== undefined && (
+            <button type="button" onClick={() => jump("account-profile")} className="rounded-full transition-opacity hover:opacity-80">
+              <Chip tone={me.email_verified ? "go" : "hold"}>{me.email_verified ? "Email verified" : "Email not verified"}</Chip>
+            </button>
+          )}
+          {me.id === 1 && <Chip tone="intent">Instance admin</Chip>}
+        </div>
       </div>
+    </div>
+  );
+}
+
+export default function SettingsPage({ me }: { me: Me }) {
+  const admin = me.id === 1;
+  const groups: SettingsGroup[] = [
+    { id: "profile", title: "Profile", icon: User, bare: true, body: <Profile me={me} /> },
+    {
+      id: "security",
+      title: "Security",
+      icon: ShieldCheck,
+      hint: "Sign-in protection for this account.",
+      body: (
+        <>
+          <Password me={me} />
+          <TwoFactor enabled={!!me.totp_enabled} />
+        </>
+      ),
+    },
+    { id: "keys", title: "API keys", icon: KeyRound, bare: true, body: <ApiKeys /> },
+    { id: "git", title: "Git providers", icon: GitBranch, bare: true, body: <GitProviders /> },
+  ];
+  if (admin)
+    groups.push(
+      { id: "github", title: "GitHub App", icon: AppWindow, section: "Instance", bare: true, body: <GithubApp /> },
+      { id: "allowlist", title: "Sign-up allowlist", icon: ListChecks, bare: true, body: <Allowlist /> },
+      { id: "jobs", title: "Job queue", icon: ListOrdered, bare: true, body: <JobQueue /> },
+      { id: "nodes", title: "Nodes", icon: Server, bare: true, body: <Nodes /> },
+      { id: "system", title: "System", icon: HardDrive, bare: true, body: <System /> },
+    );
+  groups.push({ id: "danger", title: "Delete account", icon: Trash2, danger: true, bare: true, body: <DeleteAccount /> });
+
+  return (
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
+      <ProfileHeader me={me} />
+      <SettingsShell groups={groups} prefix="account" />
     </div>
   );
 }

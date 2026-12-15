@@ -1,27 +1,65 @@
 import { api, deploymentLogsStream, type Deployment, type KeyDiff, type PromotionDiff } from "@/lib/api";
-import { Badge, Button, EmptyState, Menu, Skeleton, StatusDot, displayStatus, isRunning, type MenuItem } from "@/components/ui";
+import { setCache, useCached } from "@/lib/cache";
+import { useTowerData } from "@/lib/tower";
+import { toast } from "@/components/Toast";
+import {
+  Button,
+  CopyButton,
+  EmptyState,
+  EnvChip,
+  Menu,
+  Skeleton,
+  StatusLabel,
+  TimeAgo,
+  isFailed,
+  isRunning,
+  type MenuItem,
+} from "@/components/ui";
+import { FlightPath, type Stage } from "@/components/viz/FlightPath";
+import { livery } from "@/lib/livery";
+import { LivePreview } from "@/components/LivePreview";
 import { Ansi } from "@/lib/ansi";
-import { cn, duration, elapsed, firstLine, fmtBytes, timeAgo } from "@/lib/utils";
-import { ArrowUpToLine, Copy, FolderTree, Globe, History, ListPlus, RefreshCw, Repeat, Rocket } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { cn, duration, elapsed, firstLine, fmtBytes } from "@/lib/utils";
+import {
+  ArrowDown,
+  ArrowUpRight,
+  ArrowUpToLine,
+  ChevronRight,
+  Copy,
+  Download,
+  FolderTree,
+  GitBranch,
+  GitCommitHorizontal,
+  Globe,
+  History,
+  ListPlus,
+  RefreshCw,
+  Repeat,
+  Rocket,
+  Search,
+  X,
+} from "@/components/icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
-const STEPS = ["prepare", "deploy", "finalize", "live"];
-
-// Log lines arrive as "<rfc3339>\t<stream>\t<text>"; render the text.
+// Log lines arrive as "<rfc3339>\t<stream>\t<text>".
 const logText = (l: string) => {
   const i = l.indexOf("\t");
   const j = i < 0 ? -1 : l.indexOf("\t", i + 1);
   return j < 0 ? l : l.slice(j + 1);
 };
 
-// `step`-stream lines are phase markers (prepare/deploy/finalize — the
-// lifecycle statuses); they group the stream into collapsible sections
-// instead of rendering as text.
+// `step`-stream lines are phase markers (prepare/deploy/finalize/live);
+// they group the stream into collapsible sections instead of rendering as text.
 const logStream = (l: string) => {
   const i = l.indexOf("\t");
   const j = i < 0 ? -1 : l.indexOf("\t", i + 1);
   return j < 0 ? "" : l.slice(i + 1, j);
+};
+
+const logTime = (l: string) => {
+  const i = l.indexOf("\t");
+  return i < 0 ? "" : l.slice(0, i);
 };
 
 interface LogSection {
@@ -32,34 +70,53 @@ interface LogSection {
 function groupLogLines(lines: string[]): LogSection[] {
   const sections: LogSection[] = [{ step: null, lines: [] }];
   for (const l of lines) {
-    if (logStream(l) === "step") {
-      sections.push({ step: logText(l), lines: [] });
-    } else {
-      sections[sections.length - 1].lines.push(l);
-    }
+    if (logStream(l) === "step") sections.push({ step: logText(l), lines: [] });
+    else sections[sections.length - 1].lines.push(l);
   }
   return sections.filter((s) => s.step !== null || s.lines.length > 0);
 }
 
-const stepTitle = (step: string) => step.charAt(0).toUpperCase() + step.slice(1);
+const STEP_TITLE: Record<string, string> = {
+  prepare: "Build",
+  deploy: "Deploy",
+  finalize: "Finalize",
+  live: "Live",
+};
+const stepTitle = (step: string) => STEP_TITLE[step] ?? step.charAt(0).toUpperCase() + step.slice(1);
 
 function Sparkline({ values, max }: { values: number[]; max?: number }) {
   if (values.length < 2) return null;
   const peak = max ?? Math.max(...values, 1e-9);
-  const pts = values
-    .map((v, i) => `${(i / (values.length - 1)) * 100},${28 - (Math.min(v, peak) / peak) * 26}`)
-    .join(" ");
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${28 - (Math.min(v, peak) / peak) * 26}`).join(" ");
   return (
-    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-1 h-6 w-full">
-      <polyline
-        points={pts}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        className="text-emerald-500/70"
-        vectorEffect="non-scaling-stroke"
-      />
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-2 h-6 w-full" aria-hidden>
+      <polyline points={pts} fill="none" stroke="var(--rw-go)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     </svg>
+  );
+}
+
+function Figures({ cells, live }: { cells: [string, string, number[]?, number?][]; live?: boolean }) {
+  return (
+    <dl className="grid grid-cols-2 overflow-hidden surface rounded-panel sm:grid-cols-4">
+      {cells.map(([k, v, series, max], i) => (
+        <div
+          key={k}
+          className={cn(
+            "border-border px-4 py-3",
+            i % 2 === 1 && "border-l",
+            i >= 2 && "border-t sm:border-t-0",
+            i > 0 && "sm:border-l",
+          )}
+        >
+          <dt className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+            {k}
+            {live && i === 0 && <span className="lamp lamp-go beacon" style={{ width: 6, height: 6 }} aria-label="live" />}
+          </dt>
+          <dd className="designator mt-1 truncate text-[22px]">{v}</dd>
+          {series && <Sparkline values={series} max={max} />}
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -80,199 +137,28 @@ function LiveStats({ id }: { id: string }) {
   }, [id]);
   if (!s?.running) return null;
   const memPct = s.mem_limit ? Math.min(100, ((s.mem_used ?? 0) / s.mem_limit) * 100) : 0;
-  const cards: [string, string, number[]][] = [
-    ["cpu", `${s.cpu_pct?.toFixed(1)}%`, hist.map((m) => m.cpu_pct)],
-    [
-      "memory",
-      `${fmtBytes(s.mem_used ?? 0)}${s.mem_limit ? ` / ${fmtBytes(s.mem_limit)}` : ""} (${memPct.toFixed(0)}%)`,
-      hist.map((m) => m.mem_used),
-    ],
-    ["network", `↓${fmtBytes(s.net_rx ?? 0)} ↑${fmtBytes(s.net_tx ?? 0)}`, []],
-    ["pids", String(s.pids ?? 0), hist.map((m) => m.pids)],
-  ];
   return (
-    <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {cards.map(([k, v, series]) => (
-        <div key={k} className="rounded-md border border-border px-3 py-2">
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</div>
-          <div className="font-mono text-sm tabular-nums">{v}</div>
-          <Sparkline values={series} max={k === "memory" ? s.mem_limit : undefined} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function commitUrl(dep: Deployment) {
-  if (!dep.repo_base_url || !dep.repo_provider || dep.repo_provider === "upload")
-    return null;
-  const dir = dep.repo_provider === "bitbucket" ? "commits" : "commit";
-  return `${dep.repo_base_url}/${dir}/${dep.commit_sha}`;
-}
-
-function DeployInfo({ dep, active }: { dep: Deployment; active: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const envUrl = dep.urls?.environment;
-  const immUrl = dep.urls?.immutable;
-  const mainUrl = envUrl ?? immUrl ?? null;
-  const extraUrls = [immUrl && immUrl !== envUrl ? immUrl : null, dep.urls?.branch]
-    .filter(Boolean) as string[];
-  // urls.* are bare hostnames — inherit the scheme dep.url already carries
-  // (http under DISABLE_TLS, https in production).
-  const scheme = dep.url?.split("://")[0] || "https";
-  const toHref = (u: string) => (u.startsWith("http") ? u : `${scheme}://${u}`);
-
-  function copy(text: string) {
-    navigator.clipboard
-      .writeText(toHref(text))
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => {});
-  }
-
-  const rows: [string, React.ReactNode][] = [
-    [
-      "Status",
-      <span key="s" className="flex items-center gap-2">
-        <Badge variant={displayStatus(dep).variant}>{displayStatus(dep).label}</Badge>
-        <span className="text-xs text-muted-foreground">
-          {timeAgo(dep.created_at)}
-          {active
-            ? ` · running ${elapsed(dep.created_at)}`
-            : duration(dep.created_at, dep.concluded_at)
-              ? ` · took ${duration(dep.created_at, dep.concluded_at)}`
-              : ""}
-          {dep.trigger ? ` · via ${dep.trigger}` : ""}
-        </span>
-      </span>,
-    ],
-    [
-      "Source",
-      <span key="src" className="font-mono text-xs">
-        {dep.repo_provider && dep.repo_provider !== "upload" && dep.repo_full_name && (
-          <span className="text-muted-foreground">
-            {dep.repo_provider}:{dep.repo_full_name}{" "}
-          </span>
-        )}
-        {dep.branch}@
-        {commitUrl(dep) ? (
-          <a
-            href={commitUrl(dep)!}
-            target="_blank"
-            rel="noreferrer"
-            className="hover:text-foreground"
-          >
-            {dep.commit_sha.slice(0, 7)}
-          </a>
-        ) : (
-          dep.commit_sha.slice(0, 7)
-        )}
-        {dep.commit_meta?.author && (
-          <span className="text-muted-foreground"> · {dep.commit_meta.author}</span>
-        )}
-      </span>,
-    ],
-  ];
-
-  return (
-    <>
-    <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <div className="rounded-md border border-border p-3">
-        <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-          Production deployment
-        </div>
-        {mainUrl ? (
-          <div className="flex items-center gap-2">
-            <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <a
-              href={toHref(mainUrl)}
-              target="_blank"
-              rel="noreferrer"
-              className="truncate font-mono text-sm hover:text-foreground"
-            >
-              {mainUrl.replace(/^https?:\/\//, "")}
-            </a>
-            <button
-              onClick={() => copy(mainUrl)}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-              title="Copy URL"
-              aria-label="Copy URL"
-            >
-              {copied ? "✓" : "⧉"}
-            </button>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">No public URL yet — still building.</p>
-        )}
-      </div>
-      <div className="rounded-md border border-border p-3">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex items-baseline gap-3 py-0.5 text-xs">
-            <span className="w-14 shrink-0 uppercase tracking-wide text-muted-foreground text-[10px]">
-              {label}
-            </span>
-            <span className="min-w-0">{value}</span>
-          </div>
-        ))}
-        {extraUrls.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-            {extraUrls.map((u) => (
-              <a
-                key={u}
-                href={toHref(u)}
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono text-xs text-muted-foreground hover:text-foreground"
-              >
-                {u}
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-    {mainUrl && <Preview url={toHref(mainUrl)} />}
-    <DeployStats id={dep.id} />
-    </>
-  );
-}
-
-function Preview({ url }: { url: string }) {
-  const href = url.startsWith("http") ? url : `https://${url}`;
-  return (
-    <div className="mb-4 overflow-hidden rounded-lg border border-border">
-      <div className="flex items-center justify-between border-b border-border px-3 py-2">
-        <span className="text-xs text-muted-foreground">Preview — the live site, embedded</span>
-        <a
-          href={href}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs text-muted-foreground hover:text-foreground"
-        >
-          Open ↗
-        </a>
-      </div>
-      <iframe
-        src={href}
-        title="Deployment preview"
-        loading="lazy"
-        sandbox="allow-scripts allow-forms allow-popups allow-modals"
-        className="h-[420px] w-full bg-muted/20"
+    <section aria-labelledby="live-h">
+      <h2 id="live-h" className="mb-3 text-[15px] font-semibold">
+        Container
+      </h2>
+      <Figures
+        live
+        cells={[
+          ["CPU", `${s.cpu_pct?.toFixed(1)}%`, hist.map((m) => m.cpu_pct)],
+          ["Memory", `${fmtBytes(s.mem_used ?? 0)} (${memPct.toFixed(0)}%)`, hist.map((m) => m.mem_used), s.mem_limit],
+          ["Network in / out", `${fmtBytes(s.net_rx ?? 0)} / ${fmtBytes(s.net_tx ?? 0)}`],
+          ["Processes", String(s.pids ?? 0), hist.map((m) => m.pids)],
+        ]}
       />
-    </div>
+    </section>
   );
 }
 
 function DeployStats({ id }: { id: string }) {
-  const [samples, setSamples] =
-    useState<Awaited<ReturnType<typeof api.deploymentMetrics>>["samples"]>([]);
+  const [samples, setSamples] = useState<Awaited<ReturnType<typeof api.deploymentMetrics>>["samples"]>([]);
   useEffect(() => {
-    api
-      .deploymentMetrics(id)
-      .then((m) => setSamples(m.samples))
-      .catch(() => {});
+    api.deploymentMetrics(id).then((m) => setSamples(m.samples)).catch(() => {});
   }, [id]);
   if (samples.length < 2) return null;
   const first = samples[0];
@@ -281,36 +167,86 @@ function DeployStats({ id }: { id: string }) {
   const peakMem = Math.max(...samples.map((s) => s.mem_used ?? 0));
   const rx = Math.max(0, (last.net_rx ?? 0) - (first.net_rx ?? 0));
   const tx = Math.max(0, (last.net_tx ?? 0) - (first.net_tx ?? 0));
-  const spanH =
-    (new Date(last.ts).getTime() - new Date(first.ts).getTime()) / 3600000;
-  const stats: [string, string][] = [
-    ["Transfer", `↓${fmtBytes(rx)} ↑${fmtBytes(tx)}`],
-    ["Avg CPU", `${avgCpu.toFixed(1)}%`],
-    ["Peak memory", fmtBytes(peakMem)],
-    ["Sampled", spanH < 1 ? `${Math.round(spanH * 60)}m` : `${spanH.toFixed(1)}h`],
-  ];
+  const spanH = (new Date(last.ts).getTime() - new Date(first.ts).getTime()) / 3600000;
   return (
-    <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {stats.map(([label, value]) => (
-        <div key={label} className="rounded-md border border-border px-3 py-2">
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
-          <div className="font-mono text-sm tabular-nums">{value}</div>
-        </div>
-      ))}
+    <section aria-labelledby="usage-h">
+      <h2 id="usage-h" className="mb-3 text-[15px] font-semibold">
+        While it ran
+      </h2>
+      <Figures
+        cells={[
+          ["Transfer in / out", `${fmtBytes(rx)} / ${fmtBytes(tx)}`],
+          ["Average CPU", `${avgCpu.toFixed(1)}%`],
+          ["Peak memory", fmtBytes(peakMem)],
+          ["Sampled over", spanH < 1 ? `${Math.round(spanH * 60)}m` : `${spanH.toFixed(1)}h`],
+        ]}
+      />
+    </section>
+  );
+}
+
+function commitUrl(dep: Deployment) {
+  if (!dep.repo_base_url || !dep.repo_provider || dep.repo_provider === "upload") return null;
+  const dir = dep.repo_provider === "bitbucket" ? "commits" : "commit";
+  return `${dep.repo_base_url}/${dir}/${dep.commit_sha}`;
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[96px_1fr] items-baseline gap-3 py-2">
+      <dt className="text-[12.5px] text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-[13.5px]">{children}</dd>
     </div>
   );
 }
 
-// The standard tags a link preview consumes — mirrors Vercel's OG tab.
+/** Collapsible panel; content mounts on first open. */
+function Disclosure({
+  icon: Icon,
+  title,
+  hint,
+  onOpen,
+  children,
+}: {
+  icon: React.ElementType;
+  title: string;
+  hint: string;
+  onOpen?: () => void;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="overflow-hidden surface rounded-panel">
+      <button
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent"
+      >
+        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-medium">{title}</span>
+          <span className="block truncate text-[12.5px] text-muted-foreground">{hint}</span>
+        </span>
+        <ChevronRight className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
+      </button>
+      {open && <div className="border-t border-border">{children}</div>}
+    </section>
+  );
+}
+
+// The standard tags a link preview consumes.
 const OG_TAGS: [string, string, string][] = [
-  ["og:title", "Title shown in link previews — keep it under ~60 chars.", `<meta property="og:title" content="Page title">`],
+  ["og:title", "Title shown in link previews. Keep it under about 60 characters.", `<meta property="og:title" content="Page title">`],
   ["og:description", "Summary shown under the title.", `<meta property="og:description" content="Short summary">`],
-  ["og:image", "Preview image URL — ≤5MB, JPG/PNG/WEBP/GIF.", `<meta property="og:image" content="https://<host>/og.png">`],
+  ["og:image", "Preview image URL, 5 MB at most: JPG, PNG, WEBP or GIF.", `<meta property="og:image" content="https://<host>/og.png">`],
   ["og:url", "Canonical URL of the page.", `<meta property="og:url" content="https://<host>/">`],
-  ["og:type", "Object type — usually `website`.", `<meta property="og:type" content="website">`],
-  ["twitter:card", "`summary` or `summary_large_image`.", `<meta name="twitter:card" content="summary_large_image">`],
-  ["twitter:title", "Twitter title — og:title is the fallback.", `<meta name="twitter:title" content="Page title">`],
-  ["twitter:description", "Twitter description — og:description is the fallback.", `<meta name="twitter:description" content="Short summary">`],
+  ["og:type", "Object type, usually website.", `<meta property="og:type" content="website">`],
+  ["twitter:card", "summary or summary_large_image.", `<meta name="twitter:card" content="summary_large_image">`],
+  ["twitter:title", "Falls back to og:title.", `<meta name="twitter:title" content="Page title">`],
+  ["twitter:description", "Falls back to og:description.", `<meta name="twitter:description" content="Short summary">`],
 ];
 
 function ogValue(report: NonNullable<Awaited<ReturnType<typeof api.deploymentOg>>["report"]>, tag: string) {
@@ -320,11 +256,9 @@ function ogValue(report: NonNullable<Awaited<ReturnType<typeof api.deploymentOg>
 }
 
 function OgPanel({ id }: { id: string }) {
-  const [open, setOpen] = useState(false);
   const [path, setPath] = useState("/");
   const [data, setData] = useState<Awaited<ReturnType<typeof api.deploymentOg>> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copiedTag, setCopiedTag] = useState<string | null>(null);
 
   function fetchOg(p: string) {
     setBusy(true);
@@ -335,129 +269,86 @@ function OgPanel({ id }: { id: string }) {
       .finally(() => setBusy(false));
   }
 
-  function copySnippet(tag: string, snippet: string, value: string | null) {
-    const line = value
-      ? snippet.replace(/content="[^"]*"/, `content="${value.replace(/"/g, "&quot;")}"`)
-      : snippet;
-    navigator.clipboard
-      .writeText(line)
-      .then(() => {
-        setCopiedTag(tag);
-        setTimeout(() => setCopiedTag(null), 1500);
-      })
-      .catch(() => {});
-  }
+  const snippet = (s: string, value: string | null) =>
+    value ? s.replace(/content="[^"]*"/, `content="${value.replace(/"/g, "&quot;")}"`) : s;
+  const found = data?.ok && data.report ? OG_TAGS.filter(([t]) => ogValue(data.report!, t)).length : 0;
+  const image = data?.ok && data.report ? ogValue(data.report, "og:image") : null;
 
   return (
-    <div className="mb-4 overflow-hidden rounded-lg border border-border">
-      <button
-        onClick={() => {
-          const next = !open;
-          setOpen(next);
-          if (next && !data && !busy) fetchOg(path);
-        }}
-        className="flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors hover:bg-accent/50"
-      >
-        <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <Globe className="h-3.5 w-3.5" />
-          Open Graph — how this deployment previews when linked
-        </span>
-        <span className="text-xs text-muted-foreground">{open ? "−" : "+"}</span>
-      </button>
-      {open && (
-        <div className="border-t border-border">
-          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              pathname
-            </span>
-            <input
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && fetchOg(path)}
-              placeholder="/"
-              aria-label="Open Graph preview path"
-              className="w-40 bg-transparent font-mono text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
-            />
-            <button
-              onClick={() => fetchOg(path)}
-              className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {busy ? "fetching…" : "fetch"}
-            </button>
-            {data?.ok && (
-              <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground/70">
-                {data.url}
-              </span>
-            )}
-          </div>
-          {data && !data.ok && (
-            <p className="px-3 py-3 text-xs text-muted-foreground">
-              Couldn't fetch {data.url || "the deployment URL"}
-              {data.reason ? ` — ${data.reason}` : ""}.
-            </p>
-          )}
-          {data?.ok && data.report && (
-            <div className="divide-y divide-border">
-              {(data.report.title || data.report.description) && (
-                <div className="px-3 py-2 text-xs text-muted-foreground">
-                  {data.report.title && (
-                    <span className="mr-3">
-                      title <span className="text-foreground">{data.report.title}</span>
-                    </span>
-                  )}
-                  {data.report.description && (
-                    <span>
-                      description{" "}
-                      <span className="text-foreground">
-                        {data.report.description.slice(0, 80)}
-                      </span>
-                    </span>
-                  )}
-                </div>
-              )}
-              {OG_TAGS.map(([tag, hint, snippet]) => {
-                const value = ogValue(data.report!, tag);
-                return (
-                  <div key={tag} className="px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "h-1.5 w-1.5 rounded-full",
-                            value ? "bg-emerald-500" : "bg-muted-foreground/40",
-                          )}
-                        />
-                        <span className="font-mono text-xs">{tag}</span>
-                      </span>
-                      <span className="flex items-center gap-2">
-                        {value ? (
-                          <span className="max-w-64 truncate font-mono text-xs text-foreground">
-                            {value}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">not provided</span>
-                        )}
-                        <button
-                          title={value ? "Copy meta tag" : "Copy suggested tag"}
-                          aria-label={value ? "Copy meta tag" : "Copy suggested tag"}
-                          onClick={() => copySnippet(tag, snippet, value)}
-                          className="text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                          {copiedTag === tag ? "✓" : "⧉"}
-                        </button>
-                      </span>
-                    </div>
-                    {!value && (
-                      <p className="mt-1 pl-3.5 text-[11px] text-muted-foreground/70">{hint}</p>
-                    )}
-                  </div>
-                );
-              })}
+    <Disclosure
+      icon={Globe}
+      title="Link preview"
+      hint="How this deployment looks when someone shares it"
+      onOpen={() => !data && !busy && fetchOg(path)}
+    >
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+        <label htmlFor="og-path" className="text-[12.5px] text-muted-foreground">
+          Path
+        </label>
+        <input
+          id="og-path"
+          value={path}
+          onChange={(e) => setPath(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && fetchOg(path)}
+          placeholder="/"
+          className="h-7 w-40 rounded-chip border border-border bg-transparent px-2 font-mono text-[12.5px] focus:border-brand focus:outline-none"
+        />
+        <Button size="sm" variant="ghost" onClick={() => fetchOg(path)} disabled={busy}>
+          {busy ? "Checking…" : "Check"}
+        </Button>
+        {data?.ok && (
+          <span className="ml-auto hidden text-[12.5px] text-muted-foreground sm:inline">
+            {found} of {OG_TAGS.length} tags set
+          </span>
+        )}
+      </div>
+      {data && !data.ok && (
+        <p className="px-4 py-3 text-[13px] text-muted-foreground">
+          Could not fetch {data.url || "the deployment URL"}
+          {data.reason ? `: ${data.reason}` : ""}.
+        </p>
+      )}
+      {data?.ok && data.report && (
+        <div className="grid gap-0 md:grid-cols-[280px_1fr]">
+          <div className="border-b border-border p-4 md:border-b-0 md:border-r">
+            <div className="overflow-hidden rounded-card border border-border bg-raised">
+              <div className="flex aspect-[1.91/1] items-center justify-center bg-sunken text-[12px] text-faint">
+                {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : "No og:image"}
+              </div>
+              <div className="space-y-0.5 p-3">
+                <p className="truncate font-mono text-[11.5px] text-muted-foreground">{data.url.replace(/^https?:\/\//, "")}</p>
+                <p className="line-clamp-2 text-[13.5px] font-semibold">
+                  {ogValue(data.report, "og:title") ?? data.report.title ?? "Untitled"}
+                </p>
+                <p className="line-clamp-2 text-[12.5px] text-muted-foreground">
+                  {ogValue(data.report, "og:description") ?? data.report.description ?? ""}
+                </p>
+              </div>
             </div>
-          )}
+          </div>
+          <ul className="divide-y divide-border">
+            {OG_TAGS.map(([tag, hint, s]) => {
+              const value = ogValue(data.report!, tag);
+              return (
+                <li key={tag} className="flex items-center gap-3 px-4 py-2">
+                  <span className={cn("lamp shrink-0", value ? "lamp-go" : "lamp-off")} style={{ width: 7, height: 7 }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-mono text-[12.5px]">{tag}</span>
+                    {value ? (
+                      <span className="block truncate text-[12.5px] text-muted-foreground">{value}</span>
+                    ) : (
+                      <span className="block text-[12px] text-faint">{hint}</span>
+                    )}
+                  </span>
+                  <CopyButton value={snippet(s, value)} label={value ? `Copy ${tag} tag` : `Copy suggested ${tag} tag`} className="h-7 w-7" />
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
-    </div>
+      {!data && <Skeleton className="m-4 h-24" />}
+    </Disclosure>
   );
 }
 
@@ -475,167 +366,96 @@ const FILE_TYPES: [RegExp, string][] = [
   [/\.pdf$/i, "PDF"],
 ];
 
-function fileType(path: string): string {
-  return FILE_TYPES.find(([re]) => re.test(path))?.[1] ?? "File";
-}
+const fileType = (path: string) => FILE_TYPES.find(([re]) => re.test(path))?.[1] ?? "File";
 
-// Deployed-file inventory — Vercel's Resources tab. Lazy: the listing is
-// only fetched when the panel opens.
+/** Deployed-file inventory with a size-by-type bar. Fetched on first open. */
 function FilesPanel({ id }: { id: string }) {
-  const [open, setOpen] = useState(false);
   const [data, setData] = useState<Awaited<ReturnType<typeof api.deploymentFiles>> | null>(null);
   const [filter, setFilter] = useState("");
-  const files = (data?.files ?? []).filter(
-    (f) => !filter || f.path.toLowerCase().includes(filter.toLowerCase()),
-  );
-  const total = (data?.files ?? []).reduce((n, f) => n + f.size, 0);
+  const all = data?.files ?? [];
+  const files = all.filter((f) => !filter || f.path.toLowerCase().includes(filter.toLowerCase()));
+  const total = all.reduce((n, f) => n + f.size, 0);
+  const byType = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of all) m.set(fileType(f.path), (m.get(fileType(f.path)) ?? 0) + f.size);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  }, [all]);
+  const shades = ["var(--rw-ink)", "var(--rw-muted)", "var(--rw-faint)", "var(--rw-rule-strong)", "var(--rw-rule)"];
 
   return (
-    <div className="mb-4 overflow-hidden rounded-lg border border-border">
-      <button
-        onClick={() => {
-          const next = !open;
-          setOpen(next);
-          if (next && !data) api.deploymentFiles(id).then(setData).catch(() => {});
-        }}
-        className="flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors hover:bg-accent/50"
-      >
-        <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <FolderTree className="h-3.5 w-3.5" />
-          Files — the static output this deployment serves
-        </span>
-        <span className="text-xs text-muted-foreground">{open ? "−" : "+"}</span>
-      </button>
-      {open && (
-        <div className="border-t border-border">
-          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+    <Disclosure
+      icon={FolderTree}
+      title="Files"
+      hint="The static output this deployment serves"
+      onOpen={() => !data && api.deploymentFiles(id).then(setData).catch(() => {})}
+    >
+      {!data && <Skeleton className="m-4 h-10" />}
+      {data && !data.ok && (
+        <p className="px-4 py-3 text-[13px] text-muted-foreground">
+          {data.reason === "static_output_missing"
+            ? "Static output was expected, but the published artifact is missing from storage."
+            : "Server deployments keep their files inside the container image."}
+        </p>
+      )}
+      {data?.ok && (
+        <>
+          <div className="space-y-2 border-b border-border px-4 py-3">
+            <div className="flex h-2 overflow-hidden rounded-full bg-sunken" aria-hidden>
+              {byType.map(([t, n], i) => (
+                <span key={t} style={{ width: `${(n / Math.max(total, 1)) * 100}%`, background: shades[i] }} />
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
+              {byType.map(([t, n], i) => (
+                <span key={t} className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-[2px]" style={{ background: shades[i] }} />
+                  {t} <span className="font-mono">{fmtBytes(n)}</span>
+                </span>
+              ))}
+              <span className="ml-auto font-mono">
+                {all.length} files, {fmtBytes(total)}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+            <Search className="h-3.5 w-3.5 text-muted-foreground" />
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="filter paths…"
+              placeholder="Filter paths"
               aria-label="Filter file paths"
-              className="w-44 bg-transparent font-mono text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent font-mono text-[12.5px] placeholder:text-faint focus:outline-none"
             />
-            {data?.ok && (
-              <span className="ml-auto font-mono text-[10px] text-muted-foreground/70">
-                {data.files?.length ?? 0} file{(data.files?.length ?? 0) === 1 ? "" : "s"} ·{" "}
-                {fmtBytes(total)}
-              </span>
-            )}
           </div>
-          {data && !data.ok && (
-            <p className="px-3 py-3 text-xs text-muted-foreground">
-              {data.reason === "static_output_missing"
-                ? "Static output expected — the published artifact is missing from storage."
-                : "No file payload — server deployments keep their artifact inside the container image."}
-            </p>
-          )}
-          {!data && <Skeleton className="m-3 h-8" />}
-          {data?.ok && files.length === 0 && (
-            <p className="px-3 py-3 text-xs text-muted-foreground">no files match.</p>
-          )}
-          {data?.ok && files.length > 0 && (
-            <div className="divide-y divide-border">
+          {files.length === 0 ? (
+            <p className="px-4 py-3 text-[13px] text-muted-foreground">No files match.</p>
+          ) : (
+            <ul className="max-h-80 divide-y divide-border overflow-auto">
               {files.map((f) => (
-                <div key={f.path} className="flex items-center gap-3 px-3 py-1.5 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-mono text-foreground">
-                    {f.path}
-                  </span>
-                  <span className="w-20 shrink-0 text-muted-foreground">{fileType(f.path)}</span>
-                  <span className="w-16 shrink-0 text-right font-mono text-muted-foreground">
-                    {fmtBytes(f.size)}
-                  </span>
-                </div>
+                <li key={f.path} className="flex items-center gap-3 px-4 py-1.5 text-[12.5px]">
+                  <span className="min-w-0 flex-1 truncate font-mono">{f.path}</span>
+                  <span className="hidden w-24 shrink-0 text-muted-foreground sm:block">{fileType(f.path)}</span>
+                  <span className="w-16 shrink-0 text-right font-mono text-muted-foreground">{fmtBytes(f.size)}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </>
       )}
-    </div>
-  );
-}
-
-function Stepper({ dep }: { dep: Deployment }) {
-  const done = dep.conclusion === "succeeded";
-  const failed = (dep.conclusion != null && !done) || dep.status === "fail";
-  // error.status carries the failing stage when present; `completed`
-  // and legacy `fail` statuses would both collapse to step 0 otherwise.
-  const errStage =
-    (typeof dep.error === "object" ? dep.error?.status : null) ?? dep.status;
-  const idx = Math.max(0, STEPS.indexOf(errStage));
-  return (
-    <div className="mb-4 flex items-center gap-0">
-      {STEPS.map((s, i) => {
-        const state = done
-          ? "done"
-          : failed
-            ? i < idx
-              ? "done"
-              : i === idx
-                ? "failed"
-                : "pending"
-            : i < idx
-              ? "done"
-              : i === idx
-                ? "active"
-                : "pending";
-        return (
-          <div key={s} className="flex items-center">
-            {i > 0 && (
-              <div
-                className={cn(
-                  "h-px w-4 sm:w-10",
-                  state === "done" || state === "active" || state === "failed"
-                    ? "bg-zinc-500"
-                    : "bg-border",
-                )}
-              />
-            )}
-            <div className="flex items-center gap-2 px-2">
-              <span
-                className={cn(
-                  "flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-medium",
-                  state === "done" && "bg-emerald-500/15 text-emerald-400",
-                  state === "active" && "bg-brand/15 text-brand",
-                  state === "failed" && "bg-red-500/15 text-red-400",
-                  state === "pending" && "bg-muted text-muted-foreground",
-                )}
-              >
-                {state === "done" ? "✓" : state === "failed" ? "✕" : i + 1}
-              </span>
-              <span
-                className={cn(
-                  "text-xs capitalize",
-                  state === "pending" ? "text-muted-foreground/60" : "text-muted-foreground",
-                  state === "active" && "text-foreground",
-                )}
-              >
-                {s}
-              </span>
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    </Disclosure>
   );
 }
 
 function keyLine(diff: KeyDiff): string | null {
-  const parts = [
-    ...diff.added.map((key) => `+${key}`),
-    ...diff.removed.map((key) => `-${key}`),
-    ...diff.changed.map((key) => `~${key}`),
-  ];
+  const parts = [...diff.added.map((k) => `+${k}`), ...diff.removed.map((k) => `-${k}`), ...diff.changed.map((k) => `~${k}`)];
   return parts.length ? parts.join("  ") : null;
 }
 
 function PromotePreview({ diff }: { diff: PromotionDiff | null | undefined }) {
-  if (diff === undefined) {
-    return <p className="mt-2 text-[11px] text-muted-foreground">Checking env and config…</p>;
-  }
+  if (diff === undefined) return <p className="mt-2 text-[12.5px] text-muted-foreground">Checking env and config…</p>;
   if (diff === null) {
     return (
-      <p className="mt-2 text-[11px] text-muted-foreground">
+      <p className="mt-2 text-[12.5px] text-muted-foreground">
         Could not load the change list. Promoting still only moves the production alias.
       </p>
     );
@@ -644,31 +464,47 @@ function PromotePreview({ diff }: { diff: PromotionDiff | null | undefined }) {
   const config = keyLine(diff.config);
   const from = diff.from_deployment_id?.slice(0, 7);
   return (
-    <div className="mt-2 space-y-1 font-mono text-[11px] leading-5 text-foreground/90">
-      <p>
+    <dl className="mt-3 grid grid-cols-[64px_1fr] gap-x-3 gap-y-1 font-mono text-[12px]">
+      <dt className="font-sans text-muted-foreground">Alias</dt>
+      <dd className="truncate">
         {diff.alias}
-        {from ? ` · replaces ${from}` : " · first deployment on this alias"}
-      </p>
-      <p>{env ? `env  ${env}` : "env  no changes"}</p>
-      <p>{config ? `config  ${config}` : "config  no changes"}</p>
+        <span className="font-sans text-muted-foreground">{from ? `, replaces ${from}` : ", first deployment on it"}</span>
+      </dd>
+      <dt className="font-sans text-muted-foreground">Env</dt>
+      <dd>{env ?? <span className="font-sans text-muted-foreground">No changes</span>}</dd>
+      <dt className="font-sans text-muted-foreground">Config</dt>
+      <dd>{config ?? <span className="font-sans text-muted-foreground">No changes</span>}</dd>
       {diff.domains_unchanged.length > 0 && (
-        <p className="font-sans text-muted-foreground">
+        <dd className="col-span-2 font-sans text-muted-foreground">
           Custom domains stay on the current deployment: {diff.domains_unchanged.join(", ")}
-        </p>
+        </dd>
       )}
-    </div>
+    </dl>
   );
 }
 
 export default function DeploymentPage() {
   const { id = "" } = useParams();
-  const [dep, setDep] = useState<Deployment | null | undefined>(undefined);
+  const nav = useNavigate();
+  const tower = useTowerData();
+  const { data: cachedDep, error: depErr, refresh: refreshDep } = useCached(
+    id ? `/api/v1/deployments/${id}` : null,
+    () => api.deployment(id),
+    { ttl: 8_000 },
+  );
+  const dep = depErr ? null : cachedDep;
+  const setDep = (next: Deployment) => {
+    setCache(`/api/v1/deployments/${id}`, next);
+  };
   const [lines, setLines] = useState<string[]>([]);
+  const [logsLoaded, setLogsLoaded] = useState(false);
   const [filter, setFilter] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [wrap, setWrap] = useState(true);
   const [following, setFollowing] = useState(true);
   const [logTab, setLogTab] = useState<"build" | "runtime">("build");
   const [stepOpen, setStepOpen] = useState<Record<number, boolean>>({});
+  const logSectionRef = useRef<HTMLElement>(null);
+  const errLineRef = useRef<HTMLDivElement>(null);
   const [aliasAction, setAliasAction] = useState<{
     kind: "rollback" | "promote";
     phase: "confirm" | "busy" | "done" | "error";
@@ -686,12 +522,8 @@ export default function DeploymentPage() {
     setPromoteDiff(undefined);
     api
       .promotionDiff(id)
-      .then((diff) => {
-        if (!gone) setPromoteDiff(diff);
-      })
-      .catch(() => {
-        if (!gone) setPromoteDiff(null);
-      });
+      .then((diff) => !gone && setPromoteDiff(diff))
+      .catch(() => !gone && setPromoteDiff(null));
     return () => {
       gone = true;
     };
@@ -700,78 +532,60 @@ export default function DeploymentPage() {
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.deployment(id).then(setDep).catch(() => setDep(null));
+    setLines([]);
+    setLogsLoaded(false);
 
-    // Logs come from two sources that overlap: the REST tail and the
-    // SSE stream (which replays the tail as history before live lines,
-    // and replays it again on every reconnect). Dedupe against what's
-    // already rendered — the rfc3339 prefix makes each line unique, and
-    // using prev (not an effect-local set) survives StrictMode remounts.
+    // Logs come from two overlapping sources: the REST tail and the SSE
+    // stream (which replays the tail before live lines, and again on every
+    // reconnect). Dedupe against what's rendered; the rfc3339 prefix makes
+    // each line unique, and using prev survives StrictMode remounts.
     const add = (batch: string[]) =>
       setLines((prev) => {
         const existing = new Set(prev);
         const fresh = batch.filter((l) => !existing.has(l));
         return fresh.length ? [...prev, ...fresh].slice(-4000) : prev;
       });
-    api.deploymentLogs(id)
+    api
+      .deploymentLogs(id)
       .then((t) => add(t.split("\n").filter(Boolean)))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLogsLoaded(true));
 
     const es = deploymentLogsStream(id);
     es.onmessage = (ev) => add([ev.data as string]);
     return () => es.close();
   }, [id]);
 
-  // Re-fetch the deployment while it is running so status/conclusion settle live.
+  // Re-fetch while running so status/conclusion settle live.
   const active = dep ? isRunning(dep.status, dep.conclusion) : false;
-  const errMsg =
-    typeof dep?.error === "string" ? dep.error : (dep?.error?.message ?? null);
+  const errMsg = typeof dep?.error === "string" ? dep.error : (dep?.error?.message ?? null);
   useEffect(() => {
     if (!active) return;
-    const poll = setInterval(
-      () => api.deployment(id).then(setDep).catch(() => {}),
-      3000,
-    );
+    const poll = setInterval(() => refreshDep(true), 3000);
     const tick = setInterval(() => setTick((t) => t + 1), 1000);
     return () => {
       clearInterval(poll);
       clearInterval(tick);
     };
-  }, [id, active]);
+  }, [id, active, refreshDep]);
 
   useEffect(() => {
     if (following) logRef.current?.scrollTo(0, logRef.current.scrollHeight);
-  }, [lines, following]);
+  }, [lines, following, logTab]);
 
-  if (dep === null) {
-    return (
-      <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
-        <EmptyState
-          icon={Rocket}
-          title="Deployment not found"
-          hint="The deployment was pruned, or the link is wrong."
-        />
-      </div>
-    );
-  }
+  // Step-marker timestamps drive the flight path's per-stage timing.
+  const marks = useMemo(() => {
+    if (!logsLoaded) return null;
+    const m: Record<string, string> = {};
+    for (const l of lines) if (logStream(l) === "step") m[logText(l)] ??= logTime(l);
+    return m;
+  }, [lines, logsLoaded]);
 
-  function onLogScroll() {
-    const el = logRef.current;
-    if (!el) return;
-    setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
-  }
-
-  // Build vs runtime split (Vercel-style): the worker marks the
-  // deployment conclusion with a `step live` line; lines after it are
-  // post-deploy output (container stdout + lifecycle events). Older
-  // logs lack the marker — fall back to `runtime`-stream lines that
-  // appear after the `finalize` step marker.
+  // Build vs runtime split: the worker marks the conclusion with a
+  // `step live` line; later lines are post-deploy output. Older logs lack
+  // the marker, so fall back to `runtime` lines after `finalize`.
   const stepIndex = (name: string) =>
-    lines.reduce(
-      (acc, l, i) =>
-        logStream(l) === "step" && logText(l) === name ? i : acc,
-      -1,
-    );
+    lines.reduce((acc, l, i) => (logStream(l) === "step" && logText(l) === name ? i : acc), -1);
   const liveIdx = stepIndex("live");
   const finIdx = liveIdx >= 0 ? -1 : stepIndex("finalize");
   const buildLines =
@@ -788,20 +602,59 @@ export default function DeploymentPage() {
         : [];
   const viewLines = logTab === "runtime" ? runtimeLines : buildLines;
 
+  const isErrorLine = (l: string) => {
+    const stream = logStream(l);
+    if (stream === "stderr") return true;
+    const txt = logText(l);
+    return /\b(error|err!|fatal|panic|failed)\b/i.test(txt);
+  };
+  const firstErrorLine = useMemo(() => viewLines.findIndex(isErrorLine), [viewLines]);
+
+  if (dep === null) {
+    return (
+      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+        <EmptyState icon={Rocket} title="Deployment not found" hint="It was pruned, or the link is wrong." />
+      </div>
+    );
+  }
+
+  function onLogScroll() {
+    const el = logRef.current;
+    if (!el) return;
+    setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+  }
+
   const sections = groupLogLines(buildLines);
   const lastSection = sections.length - 1;
-  // Completed phases collapse (Vercel behavior); a click toggles and
-  // sticks, so an expanded section survives the next phase marker.
+  // Completed phases collapse; a click toggles and sticks.
   const sectionOpen = (i: number) => stepOpen[i] ?? i === lastSection;
+  const depFailed = !!dep && isFailed(dep);
 
-  function copyLogs() {
-    navigator.clipboard
-      .writeText(viewLines.join("\n"))
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => {});
+  function selectStage(stageKey: Stage["key"]) {
+    if (stageKey === "live") {
+      setLogTab("runtime");
+    } else {
+      setLogTab("build");
+      const idx = sections.findIndex((s) => s.step === stageKey);
+      if (idx >= 0) {
+        setStepOpen((o) => ({ ...o, [idx]: true }));
+      }
+    }
+    setFollowing(false);
+    logSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function jumpToError() {
+    setFollowing(false);
+    if (logTab === "build") {
+      const idx = sections.findIndex((s) => s.lines.some(isErrorLine));
+      if (idx >= 0) setStepOpen((o) => ({ ...o, [idx]: true }));
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        errLineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
   }
 
   function downloadLogs() {
@@ -813,21 +666,12 @@ export default function DeploymentPage() {
     URL.revokeObjectURL(a.href);
   }
 
-  function envLabel(d: Deployment) {
-    return d.environment_id === "prod" ? "Production" : `the ${d.environment_id} environment`;
-  }
+  const envLabel = (d: Deployment) => (d.environment_id === "prod" ? "Production" : `The ${d.environment_id} environment`);
 
   const isCurrent = !!dep && dep.env_state?.current_deployment_id === dep.id;
   const canRollback = !!dep && dep.env_state?.previous_deployment_id === dep.id;
-  const canPromote =
-    !!dep &&
-    dep.conclusion === "succeeded" &&
-    dep.prod_state?.current_deployment_id !== dep.id;
+  const canPromote = !!dep && dep.conclusion === "succeeded" && dep.prod_state?.current_deployment_id !== dep.id;
   const canSkip = !!dep && !dep.conclusion && ["pending", "queued"].includes(dep.status);
-
-  function copyText(text: string) {
-    navigator.clipboard.writeText(text).catch(() => {});
-  }
 
   function doAliasAction(kind: "rollback" | "promote") {
     if (!dep) return;
@@ -839,241 +683,335 @@ export default function DeploymentPage() {
     call
       .then(() => {
         setAliasAction({ kind, phase: "done" });
-        api.deployment(id).then(setDep).catch(() => {});
+        toast(kind === "rollback" ? "Rolled back" : "Promoted to production", "go");
+        tower.refresh();
+        refreshDep(true);
       })
-      .catch((e) =>
-        setAliasAction({ kind, phase: "error", error: e.message ?? "unknown error" }),
-      );
+      .catch((e) => setAliasAction({ kind, phase: "error", error: e.message ?? "unknown error" }));
   }
 
   function menuItems(d: Deployment): MenuItem[] {
+    const copy = (t: string) => navigator.clipboard.writeText(t).catch(() => {});
     const items: MenuItem[] = [];
-    if (canRollback) {
+    if (canRollback)
       items.push({
         label: "Instant rollback",
         icon: <History className="h-3.5 w-3.5" />,
         onSelect: () => setAliasAction({ kind: "rollback", phase: "confirm" }),
       });
-    }
-    if (canPromote) {
+    if (canPromote)
       items.push({
         label: "Promote to production",
         icon: <ArrowUpToLine className="h-3.5 w-3.5" />,
         onSelect: () => setAliasAction({ kind: "promote", phase: "confirm" }),
       });
-    }
     items.push(
-      {
-        label: "Copy deployment URL",
-        icon: <Copy className="h-3.5 w-3.5" />,
-        disabled: !d.url,
-        onSelect: () => d.url && copyText(d.url),
-      },
-      {
-        label: "Copy deployment ID",
-        icon: <Copy className="h-3.5 w-3.5" />,
-        onSelect: () => copyText(d.id),
-      },
+      { label: "Copy deployment URL", icon: <Copy className="h-3.5 w-3.5" />, disabled: !d.url, onSelect: () => d.url && copy(d.url) },
+      { label: "Copy deployment ID", icon: <Copy className="h-3.5 w-3.5" />, onSelect: () => copy(d.id) },
       {
         label: "Redeploy",
         icon: <Repeat className="h-3.5 w-3.5" />,
         onSelect: () =>
-          api.redeploy(d.id).then((n) => (location.href = `/deployments/${n.id}`)),
+          api
+            .redeploy(d.id)
+            .then((n) => {
+              toast("Redeployment started", "intent");
+              tower.refresh();
+              nav(`/deployments/${n.id}`);
+            })
+            .catch((e) => toast(e instanceof Error ? e.message : "Redeploy failed", "stop")),
       },
       {
         label: "Refresh status",
         icon: <RefreshCw className="h-3.5 w-3.5" />,
-        onSelect: () =>
-          api.reconcile(d.id).then(setDep).catch(() => api.deployment(d.id).then(setDep)),
+        onSelect: () => api.reconcile(d.id).then(setDep).catch(() => refreshDep(true)),
       },
     );
-    if (canSkip) {
+    if (canSkip)
       items.push({
         label: "Skip build",
         icon: <ListPlus className="h-3.5 w-3.5" />,
-        onSelect: () => api.skip(d.id).then(() => api.deployment(d.id).then(setDep)),
+        onSelect: () =>
+          api.skip(d.id).then(() => {
+            toast("Build skipped", "go");
+            refreshDep(true);
+          }),
       });
-    }
     return items;
   }
 
+  // urls.* are bare hostnames; inherit the scheme dep.url carries.
+  const scheme = dep?.url?.split("://")[0] || "https";
+  const toHref = (u: string) => (u.startsWith("http") ? u : `${scheme}://${u}`);
+  const urls: { label: string; host: string }[] = [];
+  for (const [label, host] of [
+    [dep?.environment_id === "prod" ? "Production" : "Environment", dep?.urls?.environment],
+    ["Branch", dep?.urls?.branch],
+    ["This deployment", dep?.urls?.immutable],
+  ] as const) {
+    if (host && !urls.some((u) => u.host === host)) urls.push({ label, host });
+  }
+  // Only a deployment that went live is worth visiting.
+  const live = dep?.conclusion === "succeeded";
+  const mainUrl = live && urls[0] ? toHref(urls[0].host) : null;
+  const title = firstLine(dep?.commit_meta?.message) || (dep ? `Deployment ${dep.commit_sha.slice(0, 7)}` : "");
+  const took = dep && !active ? duration(dep.created_at, dep.concluded_at) : null;
+  const cUrl = dep ? commitUrl(dep) : null;
+  const tone = aliasAction?.phase === "error" ? "stop" : aliasAction?.phase === "done" ? "go" : "hold";
+
   return (
-    <div className="page-enter mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-5xl flex-col px-4 py-6 sm:px-8">
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          {dep && <StatusDot status={dep.status} conclusion={dep.conclusion} computed={dep.computed_status} />}
-          <h1 className="font-mono text-lg">
-            {dep?.commit_sha.slice(0, 7) ?? id.slice(0, 7)}
-          </h1>
-          {dep && (
-            <Badge variant={displayStatus(dep).variant}>
-              {displayStatus(dep).label}
-            </Badge>
-          )}
-          {dep && (
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-              {dep.branch}
-              {dep.environment_id &&
-                ` · ${dep.environment_id === "prod" ? "production" : dep.environment_id}`}
+    <div className="page-enter mx-auto max-w-[1100px] space-y-6 px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+          {dep ? (
+            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <StatusLabel d={dep} />
+              <EnvChip env={dep.environment_id} />
               {isCurrent && (
-                <Badge variant="outline" className="ml-1.5 align-middle text-[10px]">
-                  current
-                </Badge>
-              )}{" "}
-              · {timeAgo(dep.created_at)}
-              {active && ` · running ${elapsed(dep.created_at)}`}
-              {!active && duration(dep.created_at, dep.concluded_at) &&
-                ` · took ${duration(dep.created_at, dep.concluded_at)}`}
-              {dep.commit_meta?.author && ` · ${dep.commit_meta.author}`}
-            </span>
+                <span className="rounded-chip border border-go/40 px-1.5 py-0.5 text-[11.5px] font-medium text-go">Current</span>
+              )}
+              <Link to={`/projects/${dep.project_id}`} className="text-[13px] text-muted-foreground hover:text-foreground">
+                {dep.project_name}
+              </Link>
+            </div>
+          ) : (
+            <Skeleton className="mb-3 h-5 w-48" />
           )}
+          <h1 className="title-condensed text-[26px] leading-tight sm:text-[30px]" data-testid="deployment-title">
+            {title || <Skeleton className="h-8 w-80" />}
+          </h1>
         </div>
-        <div className="flex gap-2">
-          {dep?.url && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => window.open(dep.url, "_blank")}
-            >
-              Visit
-            </Button>
+        <div className="flex items-center gap-2">
+          {mainUrl && (
+            <a href={mainUrl} target="_blank" rel="noreferrer">
+              <Button variant="outline">
+                Visit <ArrowUpRight />
+              </Button>
+            </a>
           )}
           {active && (
             <Button
               variant="outline"
-              size="sm"
-              onClick={() => api.cancel(id).then(() => location.reload())}
+              onClick={() =>
+                api
+                  .cancel(id)
+                  .then((next) => {
+                    setDep(next);
+                    tower.refresh();
+                    toast("Deployment canceled", "off");
+                  })
+                  .catch((e) => toast(e instanceof Error ? e.message : "Cancel failed", "stop"))
+              }
+              data-testid="cancel-deployment"
             >
-              Cancel
+              <X /> Cancel
             </Button>
           )}
           {dep && <Menu title="Deployment actions" items={menuItems(dep)} />}
         </div>
-      </div>
+      </header>
+
       {aliasAction && dep && (
-        <div className="mb-4 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+        <div
+          role="status"
+          className={cn(
+            "rounded-card border px-4 py-3",
+            tone === "stop" && "border-stop/40 bg-stop/10",
+            tone === "go" && "border-go/40 bg-go/10",
+            tone === "hold" && "border-hold/40 bg-hold/10",
+          )}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-amber-200/90">
+            <p className="text-[13.5px]">
               {aliasAction.phase === "confirm" &&
                 aliasAction.kind === "rollback" &&
-                `Instant rollback — ${envLabel(dep)} will serve ${dep.commit_sha.slice(0, 7)} again, replacing the current deployment.`}
+                `${envLabel(dep)} will serve ${dep.commit_sha.slice(0, 7)} again, replacing the current deployment.`}
               {aliasAction.phase === "confirm" &&
                 aliasAction.kind === "promote" &&
-                `Promote to production — production will serve ${dep.commit_sha.slice(0, 7)}, replacing the current deployment.`}
-              {aliasAction.phase === "busy" &&
-                (aliasAction.kind === "rollback"
-                  ? `Rolling back ${envLabel(dep)}…`
-                  : "Promoting to production…")}
+                `Production will serve ${dep.commit_sha.slice(0, 7)}, replacing the current deployment.`}
+              {aliasAction.phase === "busy" && (aliasAction.kind === "rollback" ? `Rolling back ${envLabel(dep).toLowerCase()}…` : "Promoting to production…")}
               {aliasAction.phase === "done" &&
-                (aliasAction.kind === "rollback"
-                  ? `${envLabel(dep)} now serves this deployment.`
-                  : "Production now serves this deployment.")}
-              {aliasAction.phase === "error" &&
-                `${aliasAction.kind === "rollback" ? "Rollback" : "Promote"} failed — ${aliasAction.error}`}
+                (aliasAction.kind === "rollback" ? `${envLabel(dep)} now serves this deployment.` : "Production now serves this deployment.")}
+              {aliasAction.phase === "error" && `${aliasAction.kind === "rollback" ? "Rollback" : "Promote"} failed: ${aliasAction.error}`}
             </p>
-            {aliasAction.phase === "confirm" && (
-              <span className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => doAliasAction(aliasAction.kind)}
-                >
+            <span className="flex gap-2">
+              {aliasAction.phase === "confirm" && (
+                <Button size="sm" onClick={() => doAliasAction(aliasAction.kind)} data-testid="confirm-alias-action">
                   {aliasAction.kind === "rollback" ? "Roll back" : "Promote"}
                 </Button>
+              )}
+              {aliasAction.phase !== "busy" && (
                 <Button size="sm" variant="ghost" onClick={() => setAliasAction(null)}>
-                  Dismiss
+                  {aliasAction.phase === "confirm" ? "Cancel" : "Dismiss"}
                 </Button>
-              </span>
-            )}
-            {(aliasAction.phase === "done" || aliasAction.phase === "error") && (
-              <Button size="sm" variant="ghost" onClick={() => setAliasAction(null)}>
-                Dismiss
-              </Button>
-            )}
+              )}
+            </span>
           </div>
           {promoteConfirm && <PromotePreview diff={promoteDiff} />}
         </div>
       )}
-      {dep && firstLine(dep.commit_meta?.message) && (
-        <p className="mb-3 truncate text-sm text-muted-foreground">
-          {firstLine(dep.commit_meta?.message)}
-        </p>
-      )}
-      {dep && <DeployInfo dep={dep} active={active} />}
-      {dep && <Stepper dep={dep} />}
-      {dep?.conclusion === "succeeded" && <OgPanel id={id} />}
-      {dep && <FilesPanel id={id} />}
-      {dep?.conclusion === "succeeded" && dep.container_status === "running" && (
-        <LiveStats id={id} />
-      )}
-      {errMsg && (
-        <div className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-xs text-red-400">
-          {errMsg}
+
+      {/* The flight strip: lifecycle route, then the facts and the live site. */}
+      <section className="surface overflow-hidden rounded-panel" aria-label="Deployment summary">
+        <div className="asphalt relative overflow-hidden px-5 pb-4 pt-6 sm:px-8">
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.06)_1px,transparent_1.2px)] [background-size:14px_14px]" />
+          {dep && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{ background: `radial-gradient(70% 90% at 100% 0%, color-mix(in oklab, ${livery(dep.project_id).from} 30%, transparent), transparent 70%)` }}
+            />
+          )}
+          {dep ? <FlightPath dep={dep} marks={marks} onStageSelect={selectStage} className="relative" /> : <Skeleton className="h-40 bg-white/5" />}
         </div>
-      )}
-      <div className="relative flex h-[45vh] min-h-64 flex-col overflow-hidden rounded-lg border border-border bg-black/40">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2">
-          <span className="flex items-center gap-3 text-xs">
-            {(["build", "runtime"] as const).map((t) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={logTab === t}
-                onClick={() => setLogTab(t)}
-                className={cn(
-                  "transition-colors",
-                  logTab === t
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {t}
-              </button>
-            ))}
-            {active && (
-              <span className="flex items-center gap-2 text-muted-foreground">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-                  <span className="relative h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        {errMsg && (
+          <div className="flex gap-3 border-b border-stop/30 bg-stop/10 px-5 py-3 sm:px-8">
+            <span className="lamp lamp-stop mt-1.5 shrink-0" style={{ width: 7, height: 7 }} />
+            <p className="min-w-0 whitespace-pre-wrap break-words font-mono text-[12.5px] text-stop">{errMsg}</p>
+          </div>
+        )}
+        {dep && (
+          <div className={cn("grid grid-cols-1 gap-6 p-5 sm:px-8", mainUrl && "md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]")}>
+            <dl className="min-w-0 divide-y divide-border">
+              <Fact label="Source">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12.5px]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                    {dep.branch}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <GitCommitHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+                    {cUrl ? (
+                      <a href={cUrl} target="_blank" rel="noreferrer" className="hover:underline">
+                        {dep.commit_sha.slice(0, 7)}
+                      </a>
+                    ) : (
+                      dep.commit_sha.slice(0, 7)
+                    )}
+                  </span>
                 </span>
-                live
+                {dep.repo_provider && dep.repo_provider !== "upload" && dep.repo_full_name && (
+                  <span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground">{dep.repo_full_name}</span>
+                )}
+              </Fact>
+              <Fact label="Created">
+                <TimeAgo at={dep.created_at} />
+                {dep.commit_meta?.author && <span className="text-muted-foreground"> by {dep.commit_meta.author}</span>}
+                {dep.trigger && <span className="text-muted-foreground"> via {dep.trigger}</span>}
+              </Fact>
+              <Fact label={active ? "Running for" : "Duration"}>
+                <span className="font-mono text-[12.5px]">{active ? elapsed(dep.created_at) : (took ?? "–")}</span>
+              </Fact>
+              <Fact label="Domains">
+                {dep.conclusion && !live ? (
+                  <span className="text-muted-foreground">Not served. This deployment never went live.</span>
+                ) : urls.length === 0 ? (
+                  <span className="text-muted-foreground">Assigned once the build finishes</span>
+                ) : (
+                  <ul className="space-y-0.5">
+                    {urls.map((u) => (
+                      <li key={u.host} className="flex min-w-0 items-center gap-1">
+                        <a
+                          href={toHref(u.host)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={u.label}
+                          className="truncate font-mono text-[12.5px] hover:underline"
+                        >
+                          {u.host}
+                        </a>
+                        <CopyButton value={toHref(u.host)} label={`Copy ${u.label.toLowerCase()} URL`} className="h-6 w-6 shrink-0" />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Fact>
+            </dl>
+            {mainUrl && <LivePreview url={mainUrl} />}
+          </div>
+        )}
+      </section>
+
+      {/* Logs are always read at night. */}
+      <section ref={logSectionRef} className="terminal relative flex h-[56vh] min-h-72 flex-col overflow-hidden rounded-panel" aria-label="Logs">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--t-rule)] px-3 py-2">
+          <div className="flex items-center gap-3">
+            <div role="tablist" className="flex rounded-[7px] bg-white/[0.06] p-0.5">
+              {(["build", "runtime"] as const).map((t) => (
+                <button
+                  key={t}
+                  role="tab"
+                  aria-selected={logTab === t}
+                  onClick={() => setLogTab(t)}
+                  className={cn(
+                    "rounded-[5px] px-2.5 py-1 text-[12.5px] font-medium transition-colors",
+                    logTab === t ? "bg-white/[0.12] text-white" : "text-[var(--t-muted)] hover:text-white",
+                  )}
+                >
+                  {t === "build" ? "Build" : "Runtime"}
+                  <span className="ml-1.5 font-mono text-[11px] opacity-60">{(t === "build" ? buildLines : runtimeLines).length}</span>
+                </button>
+              ))}
+            </div>
+            {active && (
+              <span className="flex items-center gap-1.5 text-[12px] text-[var(--t-muted)]">
+                <span className="lamp lamp-go beacon" style={{ width: 6, height: 6 }} />
+                Streaming
               </span>
             )}
-          </span>
-          <div className="flex items-center gap-3">
-            <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="filter…"
-              aria-label="Filter log lines"
-              className="w-16 bg-transparent text-xs text-muted-foreground placeholder:text-muted-foreground/50 focus:text-foreground focus:outline-none sm:w-32"
-            />
+          </div>
+          <div className="flex items-center gap-1">
+            {depFailed && firstErrorLine >= 0 && (
+              <button
+                type="button"
+                onClick={jumpToError}
+                className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-stop/15 px-2 text-[11.5px] font-medium text-stop transition-colors hover:bg-stop/25"
+              >
+                Jump to error
+              </button>
+            )}
             <button
-              className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-              onClick={copyLogs}
+              type="button"
+              onClick={() => setWrap((w) => !w)}
+              aria-pressed={wrap}
+              className={cn(
+                "inline-flex h-7 items-center rounded-[6px] px-2 text-[11.5px] transition-colors",
+                wrap ? "bg-white/[0.1] text-white" : "text-[var(--t-muted)] hover:bg-white/10 hover:text-white",
+              )}
             >
-              {copied ? "copied" : "copy"}
+              Wrap
             </button>
+            <label className="flex h-7 items-center gap-1.5 rounded-[6px] bg-white/[0.06] px-2">
+              <Search className="h-3.5 w-3.5 text-[var(--t-muted)]" />
+              <input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Filter"
+                aria-label="Filter log lines"
+                className="w-20 bg-transparent text-[12.5px] text-white placeholder:text-[var(--t-muted)] focus:outline-none sm:w-36"
+              />
+            </label>
+            <CopyButton value={viewLines.map(logText).join("\n")} label="Copy logs" className="h-7 w-7 text-[var(--t-muted)] hover:bg-white/10 hover:text-white" />
             <button
-              className="text-xs text-muted-foreground transition-colors hover:text-foreground"
               onClick={downloadLogs}
+              title="Download logs"
+              aria-label="Download logs"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--t-muted)] transition-colors hover:bg-white/10 hover:text-white"
             >
-              download
+              <Download className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
-        <div
-          ref={logRef}
-          onScroll={onLogScroll}
-          className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-zinc-300"
-        >
+        <div ref={logRef} onScroll={onLogScroll} className="flex-1 overflow-auto px-4 py-3 font-mono text-[12.5px] leading-[1.65]">
           {viewLines.length === 0 ? (
-            <span className="text-muted-foreground">
+            <span className="text-[var(--t-muted)]">
               {lines.length === 0
-                ? "waiting for logs…"
+                ? logsLoaded
+                  ? "Waiting for the worker to pick this up…"
+                  : "Loading logs…"
                 : logTab === "runtime"
-                  ? "no runtime output — post-deploy container output and lifecycle events appear here"
-                  : "no build output"}
+                  ? "No runtime output yet. Container output and lifecycle events appear here after go-live."
+                  : "No build output."}
             </span>
           ) : filter ? (
             viewLines.map((l, i) =>
@@ -1082,56 +1020,100 @@ export default function DeploymentPage() {
                 .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
                 .toLowerCase()
                 .includes(filter.toLowerCase()) ? null : (
-                <div key={i} className="whitespace-pre-wrap break-all">
-                  <Ansi text={logText(l)} />
+                <div key={i} className={cn("flex gap-3", wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre")}>
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#526074]">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <Ansi text={logText(l)} />
+                  </span>
                 </div>
               ),
             )
           ) : logTab === "runtime" ? (
-            runtimeLines.map((l, i) => (
-              <div key={i} className="whitespace-pre-wrap break-all">
-                <Ansi text={logText(l)} />
-              </div>
-            ))
+            runtimeLines.map((l, i) => {
+              const err = isErrorLine(l);
+              return (
+                <div
+                  key={i}
+                  ref={err && i === firstErrorLine ? errLineRef : undefined}
+                  className={cn(
+                    "flex gap-3",
+                    wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                    err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
+                  )}
+                >
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#526074]">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <Ansi text={logText(l)} />
+                  </span>
+                </div>
+              );
+            })
           ) : (
-            sections.map((s, si) => (
-              <div key={si}>
-                {s.step !== null && (
-                  <button
-                    onClick={() => setStepOpen((o) => ({ ...o, [si]: !sectionOpen(si) }))}
-                    aria-expanded={sectionOpen(si)}
-                    className="mt-1 flex w-full items-center gap-2 border-t border-border/60 py-1.5 text-left"
-                  >
-                    <span className="font-sans text-xs font-medium text-muted-foreground">
-                      {stepTitle(s.step)}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground/50">
-                      {s.lines.length} line{s.lines.length === 1 ? "" : "s"}
-                    </span>
-                    <span className="ml-auto font-sans text-xs text-muted-foreground">
-                      {sectionOpen(si) ? "−" : "+"}
-                    </span>
-                  </button>
-                )}
-                {(s.step === null || sectionOpen(si)) &&
-                  s.lines.map((l, i) => (
-                    <div key={i} className="whitespace-pre-wrap break-all">
-                      <Ansi text={logText(l)} />
-                    </div>
-                  ))}
-              </div>
-            ))
+            (() => {
+              let lineNo = 0;
+              let setFirstErr = false;
+              return sections.map((s, si) => (
+                <div key={si}>
+                  {s.step !== null && (
+                    <button
+                      onClick={() => setStepOpen((o) => ({ ...o, [si]: !sectionOpen(si) }))}
+                      aria-expanded={sectionOpen(si)}
+                      className="-mx-2 mt-1 flex w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 py-1.5 text-left font-sans transition-colors hover:bg-white/[0.05]"
+                    >
+                      <ChevronRight className={cn("h-3.5 w-3.5 text-[var(--t-muted)] transition-transform", sectionOpen(si) && "rotate-90")} />
+                      <span className="text-[12.5px] font-semibold text-white">{stepTitle(s.step)}</span>
+                      <span className="text-[11.5px] text-[var(--t-muted)]">
+                        {s.lines.length} line{s.lines.length === 1 ? "" : "s"}
+                      </span>
+                    </button>
+                  )}
+                  {s.lines.map((l, i) => {
+                    lineNo++;
+                    if (s.step !== null && !sectionOpen(si)) return null;
+                    const err = isErrorLine(l);
+                    const attachErrRef = err && !setFirstErr;
+                    if (attachErrRef) setFirstErr = true;
+                    return (
+                      <div
+                        key={i}
+                        ref={attachErrRef ? errLineRef : undefined}
+                        className={cn(
+                          "flex gap-3",
+                          wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                          s.step !== null && "pl-5",
+                          err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
+                        )}
+                      >
+                        <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#526074]">{lineNo}</span>
+                        <span className="min-w-0 flex-1">
+                          <Ansi text={logText(l)} />
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ));
+            })()
           )}
         </div>
         {!following && (
           <button
             onClick={() => setFollowing(true)}
-            className="absolute bottom-3 right-3 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground shadow-lg transition-colors hover:text-foreground"
+            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-[7px] bg-white/[0.12] px-2.5 py-1.5 text-[12px] font-medium text-white backdrop-blur transition-colors hover:bg-white/[0.18]"
           >
-            ↓ latest
+            <ArrowDown className="h-3.5 w-3.5" /> Latest
           </button>
         )}
-      </div>
+      </section>
+
+      {dep?.conclusion === "succeeded" && dep.container_status === "running" && <LiveStats id={id} />}
+      {dep && <DeployStats id={id} />}
+      {dep?.conclusion === "succeeded" && (
+        <div className="space-y-3">
+          <OgPanel id={id} />
+          <FilesPanel id={id} />
+        </div>
+      )}
     </div>
   );
 }

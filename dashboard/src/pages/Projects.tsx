@@ -1,15 +1,20 @@
+import { useTowerData } from "@/lib/tower";
+import { useCached } from "@/lib/cache";
+import { prefetchRoute } from "@/lib/prefetch";
 import {
   api,
   type CreateProjectInput,
   type GitConnection,
-  type Project,
   type Repo,
 } from "@/lib/api";
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel, type GitProvider } from "@/lib/gitproviders";
-import { Avatar, Button, Card, ComboBox, EmptyState, Input, SectionHead, Skeleton, StatusDot } from "@/components/ui";
-import { duration, firstLine, timeAgo } from "@/lib/utils";
-import { FolderPlus, LayoutGrid, List, Plus, BookOpen, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Avatar, Button, ComboBox, CopyButton, EmptyState, Input, PageHeader, Segmented, Skeleton, StatusLabel } from "@/components/ui";
+import { RunwayStrip } from "@/components/viz/RunwayStrip";
+import { ProjectCard } from "@/components/ProjectCard";
+import type { Deployment } from "@/lib/api";
+import { cn, firstLine, timeAgo } from "@/lib/utils";
+import { ArrowUpRight, BookOpen, FolderPlus, LayoutGrid, List, Plus, Search, X } from "@/components/icons";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 type Provider = GitProvider | "upload";
@@ -45,10 +50,10 @@ function ConnectGuide({
 }) {
   const guide = PROVIDER_GUIDES[provider];
   return (
-    <div className="grid grid-cols-1 gap-2 rounded-md border border-border p-3">
+    <div className="grid grid-cols-1 gap-2.5 rounded-card border border-border bg-raised/50 p-4">
       <div className="flex items-center gap-2">
         <BookOpen className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-xs font-medium">Connect {providerLabel(provider)}</p>
+        <p className="text-[13px] font-semibold">Connect {providerLabel(provider)}</p>
         <a
           className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           href={guide.docsUrl}
@@ -58,10 +63,10 @@ function ConnectGuide({
           {guide.docsLabel}
         </a>
       </div>
-      <ol className="grid grid-cols-1 gap-1 text-xs text-muted-foreground">
+      <ol className="grid grid-cols-1 gap-1 text-[13px] text-muted-foreground">
         {guide.steps.map((s, i) => (
           <li key={i} className="flex gap-2">
-            <span className="font-mono text-muted-foreground/70">{i + 1}.</span>
+            <span className="font-mono text-faint">{i + 1}.</span>
             <span>{s}</span>
           </li>
         ))}
@@ -212,203 +217,212 @@ function NewProject({ onDone }: { onDone: () => void }) {
     }
   }
 
+  const step = (n: number, title: string, children: React.ReactNode) => (
+    <li className="grid grid-cols-[28px_1fr] gap-x-3">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-border bg-raised font-mono text-[11px] text-muted-foreground">
+        {n}
+      </span>
+      <div className="min-w-0 pb-6">
+        <h3 className="mb-3 text-[14px] font-semibold leading-6">{title}</h3>
+        {children}
+      </div>
+    </li>
+  );
+
   return (
-    <Card className="mb-6 p-5">
-      <SectionHead icon={Plus} title="New project" />
-      <form onSubmit={create} className="grid grid-cols-1 gap-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="grid grid-cols-3 gap-1 rounded-lg border border-border p-1 sm:grid-cols-6">
-            {([...GIT_PROVIDERS, "upload"] as Provider[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setProvider(p)}
-                className={`rounded-md px-2 py-1 text-xs transition-colors ${
-                  provider === p
-                    ? "border border-foreground/25 bg-accent font-medium text-foreground"
-                    : "border border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {providerLabel(p)}
-              </button>
-            ))}
-          </div>
-          {provider === "upload" ? (
-            <p className="self-center text-xs text-muted-foreground">
-              No remote — drop files on the project page, or{" "}
-              <code className="rounded bg-accent px-1 py-0.5 font-mono text-[11px] text-foreground">
-                runway deploy
-              </code>{" "}
-              from a linked directory.
-            </p>
-          ) : provider === "github" ? (
-            <ComboBox
-              value={installationId == null ? "" : String(installationId)}
-              onChange={(v) => setInstallationId(v ? Number(v) : null)}
-              options={installations.map((i) => ({ value: String(i.id), label: i.account }))}
-              placeholder="Installation…"
-              searchPlaceholder="Search accounts…"
-              emptyText="No installations — install the app below"
-            />
-          ) : (
-            <ComboBox
-              value={connId == null ? "" : String(connId)}
-              onChange={(v) => setConnId(v ? Number(v) : null)}
-              options={connections.map((c) => ({
-                value: String(c.id),
-                label: c.username ?? c.base_url ?? `connection ${c.id}`,
-              }))}
-              placeholder="Connection…"
-              searchPlaceholder="Search connections…"
-            />
+    <section className="pop-in mb-8 surface rounded-panel p-5 sm:p-6" aria-label="New project">
+      <div className="mb-5 flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-[17px] font-semibold">New project</h2>
+          <p className="mt-0.5 text-[13.5px] text-muted-foreground">
+            Pick a source. Runway detects the framework and ships the first deployment.
+          </p>
+        </div>
+        <Button type="button" variant="ghost" size="icon" onClick={onDone} aria-label="Close">
+          <X />
+        </Button>
+      </div>
+      <form onSubmit={create}>
+        <ol>
+          {step(
+            1,
+            "Source",
+            <div className="flex flex-wrap gap-2">
+              {([...GIT_PROVIDERS, "upload"] as Provider[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={provider === p}
+                  onClick={() => setProvider(p)}
+                  className={cn(
+                    "h-9 rounded-control border px-3.5 text-[13px] font-medium transition-colors",
+                    provider === p
+                      ? "border-foreground bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:border-rule-strong hover:text-foreground",
+                  )}
+                >
+                  {p === "upload" ? "Upload" : providerLabel(p)}
+                </button>
+              ))}
+            </div>,
           )}
-        </div>
+          {step(
+            2,
+            provider === "upload" ? "Deploy without a remote" : "Repository",
+            <div className="grid grid-cols-1 gap-3">
+              {provider === "upload" ? (
+                <p className="text-[13.5px] text-muted-foreground">
+                  Drop files onto the project page, or run{" "}
+                  <code className="rounded-[4px] bg-raised px-1.5 py-0.5 text-[12px] text-foreground">runway deploy</code>{" "}
+                  from a linked directory.
+                </p>
+              ) : provider === "github" ? (
+                <ComboBox
+                  value={installationId == null ? "" : String(installationId)}
+                  onChange={(v) => setInstallationId(v ? Number(v) : null)}
+                  options={installations.map((i) => ({ value: String(i.id), label: i.account }))}
+                  placeholder="GitHub account…"
+                  searchPlaceholder="Search accounts…"
+                  emptyText="No installations — install the app below"
+                />
+              ) : (
+                connections.length > 0 && (
+                  <ComboBox
+                    value={connId == null ? "" : String(connId)}
+                    onChange={(v) => setConnId(v ? Number(v) : null)}
+                    options={connections.map((c) => ({
+                      value: String(c.id),
+                      label: c.username ?? c.base_url ?? `connection ${c.id}`,
+                    }))}
+                    placeholder="Connection…"
+                    searchPlaceholder="Search connections…"
+                  />
+                )
+              )}
 
-        {provider === "github" && !ghConfigured && (
-          <p className="rounded-md border border-border p-3 text-xs text-muted-foreground">
-            No GitHub App registered on this instance — ask an admin to register one under{" "}
-            <Link to="/settings" className="underline underline-offset-2">
-              Settings → GitHub App
-            </Link>
-            .
-          </p>
-        )}
-        {provider === "github" && ghConfigured && ghInstallUrl && (
-          <p className="text-xs text-muted-foreground">
-            Repository missing?{" "}
-            <a
-              className="underline underline-offset-2"
-              href={ghInstallUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Install the app on another GitHub account or repo →
-            </a>
-          </p>
-        )}
-        {provider !== "github" && provider !== "upload" && connections.length === 0 && (
-          <ConnectGuide
-            provider={provider}
-            baseUrl={baseUrl}
-            setBaseUrl={setBaseUrl}
-            workspace={workspace}
-            setWorkspace={setWorkspace}
-            token={token}
-            setToken={setToken}
-            onConnect={connect}
-          />
-        )}
-
-        {provider !== "upload" && (
-          <ComboBox
-            value={repo}
-            onChange={(v) => {
-              setRepo(v);
-              const r = repos.find((x) => x.full_name === v.split("|")[0]);
-              if (r) setBranch(r.default_branch || "main");
-            }}
-            options={repos.map((r) => ({
-              value: `${r.full_name}|${r.default_branch}`,
-              label: r.full_name,
-              hint: r.default_branch,
-            }))}
-            placeholder="Repository…"
-            searchPlaceholder="Search repositories…"
-            emptyText={installationId || connId ? "No repositories found" : "Pick an installation first"}
-          />
-        )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Input
-            placeholder={provider === "upload" ? "Name" : "Name (optional)"}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Input placeholder="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} />
-          <Input
-            placeholder="Preset (auto)"
-            value={preset}
-            onChange={(e) => setPreset(e.target.value)}
-          />
-        </div>
-        {error && <p className="text-xs text-destructive">{error}</p>}
-        <div className="flex gap-2">
+              {provider === "github" && !ghConfigured && (
+                <p className="rounded-card border border-hold/30 bg-hold/8 p-3 text-[13px] text-foreground">
+                  This instance has no GitHub App yet. An admin can register one under{" "}
+                  <Link to="/settings" className="font-medium underline underline-offset-2">
+                    Settings, GitHub App
+                  </Link>
+                  .
+                </p>
+              )}
+              {provider !== "github" && provider !== "upload" && connections.length === 0 && (
+                <ConnectGuide
+                  provider={provider}
+                  baseUrl={baseUrl}
+                  setBaseUrl={setBaseUrl}
+                  workspace={workspace}
+                  setWorkspace={setWorkspace}
+                  token={token}
+                  setToken={setToken}
+                  onConnect={connect}
+                />
+              )}
+              {provider !== "upload" && (
+                <ComboBox
+                  value={repo}
+                  onChange={(v) => {
+                    setRepo(v);
+                    const r = repos.find((x) => x.full_name === v.split("|")[0]);
+                    if (r) setBranch(r.default_branch || "main");
+                  }}
+                  options={repos.map((r) => ({
+                    value: `${r.full_name}|${r.default_branch}`,
+                    label: r.full_name,
+                    hint: r.default_branch,
+                  }))}
+                  placeholder="Repository…"
+                  searchPlaceholder="Search repositories…"
+                  emptyText={installationId || connId ? "No repositories found" : "Pick an account first"}
+                />
+              )}
+              {provider === "github" && ghConfigured && ghInstallUrl && (
+                <a
+                  className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
+                  href={ghInstallUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Repository missing? Install the app on another account
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>,
+          )}
+          {step(
+            3,
+            "Settings",
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="block">
+                <span className="mb-1.5 block text-[12.5px] text-muted-foreground">Name</span>
+                <Input
+                  placeholder={provider === "upload" ? "my-site" : "From the repository"}
+                  aria-label="Project name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[12.5px] text-muted-foreground">Production branch</span>
+                <Input placeholder="main" aria-label="Production branch" value={branch} onChange={(e) => setBranch(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[12.5px] text-muted-foreground">Preset</span>
+                <Input
+                  placeholder="Detect automatically"
+                  aria-label="Preset"
+                  value={preset}
+                  onChange={(e) => setPreset(e.target.value)}
+                />
+              </label>
+            </div>,
+          )}
+        </ol>
+        {error && <p className="mb-3 text-[13px] text-stop">{error}</p>}
+        <div className="flex items-center gap-2 border-t border-border pt-5">
           <Button
             type="submit"
-            size="sm"
+            variant="brand"
             disabled={busy || (provider === "upload" ? !name.trim() : !repo)}
+            data-testid="create-project"
           >
-            Create project
+            {busy ? "Creating…" : "Create project"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+          <Button type="button" variant="ghost" onClick={onDone}>
             Cancel
           </Button>
         </div>
       </form>
-    </Card>
+    </section>
   );
 }
 
-export function ProjectCard({ p }: { p: Project }) {
-  const dep = p.latest_deployment;
-  return (
-    <Link key={p.id} to={`/projects/${p.id}`} className="block">
-      <Card className="flex h-full flex-col gap-3 p-4 transition-colors hover:border-muted-foreground/40 hover:bg-accent/50">
-        <div className="flex items-center justify-between">
-          <div className="flex min-w-0 items-center gap-2">
-            <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} />
-            <span className="truncate font-medium">{p.name}</span>
-            {p.preset && (
-              <span className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
-                {p.preset}
-              </span>
-            )}
-          </div>
-          {dep && <StatusDot status={dep.status} conclusion={dep.conclusion} computed={dep.computed_status} />}
-        </div>
-        {p.url ? (
-          <div className="truncate font-mono text-xs text-muted-foreground">
-            {p.url.replace(/^https?:\/\//, "")}
-          </div>
-        ) : (
-          <div className="text-xs text-muted-foreground/50">No domain yet</div>
-        )}
-        <div className="mt-auto border-t border-border pt-3">
-          {dep ? (
-            <>
-              <div className="truncate text-xs">
-                {firstLine(dep.commit_meta?.message) ?? dep.commit_sha.slice(0, 7)}
-              </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                <span className="truncate font-mono">
-                  {p.repo_full_name} · {dep.branch}
-                </span>
-                <span className="ml-2 shrink-0">
-                  {timeAgo(dep.created_at)}
-                  {duration(dep.created_at, dep.concluded_at) &&
-                    ` · ${duration(dep.created_at, dep.concluded_at)}`}
-                </span>
-              </div>
-            </>
-          ) : (
-            <div className="text-xs text-muted-foreground/50">No deployments yet</div>
-          )}
-        </div>
-      </Card>
-    </Link>
-  );
+function hostOf(url: string) {
+  return url.replace(/^https?:\/\//, "");
 }
 
 export default function Projects() {
-  const [projects, setProjects] = useState<Project[] | null>(null);
-  const [error, setError] = useState("");
+  const { projects, deployments: towerDeps } = useTowerData();
+  const { data: monthDeps, error: depsErr } = useCached(
+    "/api/v1/deployments?limit=500&hours=720",
+    () => api.deploymentsIndex({ hours: 24 * 30, limit: 500 }),
+    { ttl: 20_000 },
+  );
+  const deployments = monthDeps?.deployments ?? towerDeps ?? [];
+  const error = depsErr ? depsErr.message : "";
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"grid" | "list">("grid");
+  const [view, setView] = useState<"grid" | "list">(() => {
+    try {
+      return localStorage.getItem("runway-projects-view") === "list" ? "list" : "grid";
+    } catch {
+      return "grid";
+    }
+  });
   const [searchParams, setSearchParams] = useSearchParams();
-
-  useEffect(() => {
-    api.projects().then((r) => setProjects(r.projects)).catch((e) => setError(e.message));
-  }, []);
 
   useEffect(() => {
     if (searchParams.get("new")) {
@@ -416,6 +430,12 @@ export default function Projects() {
       setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams]);
+
+  const byProject = useMemo(() => {
+    const m = new Map<string, Deployment[]>();
+    for (const d of deployments) m.set(d.project_id, [...(m.get(d.project_id) ?? []), d]);
+    return m;
+  }, [deployments]);
 
   const filtered = projects?.filter((p) => {
     const q = query.toLowerCase();
@@ -427,122 +447,131 @@ export default function Projects() {
     );
   });
 
+  const setViewPersist = (v: "grid" | "list") => {
+    setView(v);
+    try {
+      localStorage.setItem("runway-projects-view", v);
+    } catch {
+      // per-viewer convenience only
+    }
+  };
+
   return (
-    <div className="page-enter mx-auto max-w-6xl p-4 sm:p-8">
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Projects</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Deploy from git or uploads — each project gets preview URLs and rollbacks.
-          </p>
-        </div>
-        <Button size="sm" className="shrink-0" onClick={() => setCreating(true)} disabled={creating}>
-          New project
-        </Button>
-      </div>
+    <div className="page-enter mx-auto max-w-[1180px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <PageHeader
+        title="Projects"
+        description="Each project deploys from a repository or an upload, with its own previews and rollbacks."
+        actions={
+          <Button variant="brand" onClick={() => setCreating(true)} disabled={creating} data-testid="new-project">
+            <Plus /> New project
+          </Button>
+        }
+      />
+      {creating && <NewProject onDone={() => setCreating(false)} />}
       <div className="mb-5 flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search projects…"
+            placeholder="Search by name, repository, or domain"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="pl-9"
           />
         </div>
-        <div className="flex overflow-hidden rounded-md border border-border">
-          {(
-            [
-              ["grid", LayoutGrid],
-              ["list", List],
-            ] as const
-          ).map(([v, Icon]) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={`p-2 transition-colors ${
-                view === v ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
-              }`}
-              title={`${v} view`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Layout"
+          value={view}
+          onChange={setViewPersist}
+          options={[
+            { value: "grid", label: <LayoutGrid />, title: "Grid" },
+            { value: "list", label: <List />, title: "List" },
+          ]}
+          className="h-9"
+        />
       </div>
-      {creating && <NewProject onDone={() => setCreating(false)} />}
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && <p className="text-[13.5px] text-stop">{error}</p>}
       {projects === null && !error && (
-        <div className={view === "grid" ? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" : "grid grid-cols-1 gap-3"}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-[104px]" />
+            <Skeleton key={i} className="h-[258px] rounded-panel" />
           ))}
         </div>
       )}
-      {filtered !== undefined && filtered !== null && filtered.length === 0 && !error && !creating && (
+      {filtered !== undefined && filtered.length === 0 && !error && !creating && (
         <EmptyState
           icon={projects?.length === 0 ? FolderPlus : Search}
-          title={projects?.length === 0 ? "No projects yet" : "No matches"}
+          title={projects?.length === 0 ? "No projects yet" : "No matching projects"}
           hint={
             projects?.length === 0
-              ? "Connect a repository and ship your first deploy."
+              ? "Connect a repository or upload a build to put your first site live."
               : `Nothing matches "${query}".`
           }
         >
           {projects?.length === 0 && (
-            <Button size="sm" onClick={() => setCreating(true)}>
-              New project
+            <Button onClick={() => setCreating(true)}>
+              <Plus /> New project
             </Button>
           )}
         </EmptyState>
       )}
       {view === "grid" ? (
-        <div className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered?.map((p) => <ProjectCard key={p.id} p={p} />)}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered?.map((p) => <ProjectCard key={p.id} p={p} deps={byProject.get(p.id) ?? []} />)}
         </div>
       ) : (
-        <div className="stagger grid grid-cols-1 gap-2">
-          {filtered?.map((p) => {
-            const dep = p.latest_deployment;
-            return (
-              <Link key={p.id} to={`/projects/${p.id}`}>
-                <Card className="flex items-center justify-between gap-4 p-3 transition-colors hover:border-muted-foreground/40 hover:bg-accent/50">
-                  <div className="flex min-w-0 items-center gap-3">
-                    {dep ? (
-                      <StatusDot status={dep.status} conclusion={dep.conclusion} computed={dep.computed_status} />
-                    ) : (
-                      <StatusDot status="idle" />
-                    )}
-                    <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">{p.name}</span>
-                        {p.preset && (
-                          <span className="font-mono text-[10px] uppercase text-muted-foreground">
-                            {p.preset}
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate font-mono text-xs text-muted-foreground">
-                        {p.repo_full_name} · {p.repo_branch}
+        filtered &&
+        filtered.length > 0 && (
+          <div className="surface overflow-hidden rounded-panel">
+            <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_200px_96px] gap-4 border-b border-border bg-raised/50 px-4 py-2 text-[12px] font-medium text-muted-foreground md:grid">
+              <span>Project</span>
+              <span>Latest deployment</span>
+              <span>Recent</span>
+              <span className="text-right">Updated</span>
+            </div>
+            <ul className="divide-y divide-border">
+              {filtered.map((p) => {
+                const deps = byProject.get(p.id) ?? [];
+                const latest = deps[0] ?? p.latest_deployment ?? null;
+                return (
+                  <li key={p.id} className="relative grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 transition-colors hover:bg-raised/60 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_200px_96px]">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} />
+                      <div className="min-w-0">
+                        <Link
+                          to={`/projects/${p.id}`}
+                          onPointerEnter={() => prefetchRoute(`/projects/${p.id}`)}
+                          className="block truncate text-[14px] font-semibold after:absolute after:inset-0"
+                        >
+                          {p.name}
+                        </Link>
+                        <div className="flex items-center gap-1 truncate font-mono text-[11.5px] text-muted-foreground">
+                          {p.url ? hostOf(p.url) : p.repo_full_name}
+                          {p.url && <CopyButton value={p.url} label="Copy URL" className="relative z-10 h-5 w-5" />}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-4 text-xs text-muted-foreground">
-                    {dep && (
-                      <span className="hidden truncate sm:block">
-                        {firstLine(dep.commit_meta?.message)}
-                      </span>
-                    )}
-                    <span className="shrink-0">
-                      {dep ? timeAgo(dep.created_at) : timeAgo(p.created_at)}
+                    <div className="hidden min-w-0 md:block">
+                      {latest ? (
+                        <>
+                          <StatusLabel d={latest} className="text-[12.5px]" />
+                          <p className="truncate text-[12px] text-muted-foreground">
+                            {firstLine(latest.commit_meta?.message) || latest.commit_sha.slice(0, 7)}
+                          </p>
+                        </>
+                      ) : (
+                        <span className="text-[12.5px] text-faint">No deployments</span>
+                      )}
+                    </div>
+                    <RunwayStrip deployments={deps.length ? deps : latest ? [latest] : []} slots={10} className="hidden md:flex" />
+                    <span className="text-right text-[12px] text-muted-foreground">
+                      {timeAgo(latest?.created_at ?? p.created_at)}
                     </span>
-                  </div>
-                </Card>
-              </Link>
-            );
-          })}
-        </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )
       )}
     </div>
   );

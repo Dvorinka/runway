@@ -1,7 +1,7 @@
 import { api, type AuditEntry, type Team } from "@/lib/api";
 import { AuditFeed, AUDIT_ACTIONS, actionLabel } from "@/components/AuditFeed";
-import { Card, ComboBox, EmptyState, Skeleton } from "@/components/ui";
-import { ScrollText } from "lucide-react";
+import { Button, Card, ComboBox, EmptyState, PageHeader, Skeleton } from "@/components/ui";
+import { Download, ScrollText } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 
 const PAGE = 50;
@@ -128,35 +128,24 @@ export default function ActivityPage() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-5xl p-4 sm:p-8">
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Activity</h1>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            Who changed what. Team admins see their teams. Members see their own
-            actions. The instance admin sees every team.
-          </p>
-        </div>
-        {entries && entries.length > 0 && (
-          <div className="flex self-start gap-2">
-            <button
-              type="button"
-              onClick={() => downloadCsv(entries)}
-              className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Download CSV
-            </button>
-            <button
-              type="button"
-              onClick={exportAll}
-              disabled={exporting}
-              className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-            >
-              {exporting ? "Exporting…" : "Export all CSV"}
-            </button>
-          </div>
-        )}
-      </div>
+    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <PageHeader
+        title="Activity"
+        description="Who changed what. Team admins see their teams, members see their own actions, and the instance admin sees every team."
+        actions={
+          entries && entries.length > 0 ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => downloadCsv(entries)}>
+                <Download className="h-4 w-4" />
+                Download CSV
+              </Button>
+              <Button variant="outline" size="sm" onClick={exportAll} disabled={exporting}>
+                {exporting ? "Exporting…" : "Export all"}
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
       <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <ComboBox
           value={teamId}
@@ -194,18 +183,13 @@ export default function ActivityPage() {
         />
       ) : (
         entries && (
-          <Card className="px-4">
+          <Card className="px-5 pb-2">
             <AuditFeed entries={entries} />
             {hasMore && (
-              <div className="border-t border-border py-3">
-                <button
-                  type="button"
-                  onClick={earlier}
-                  disabled={loadingMore}
-                  className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                >
-                  {loadingMore ? "Loading…" : "Earlier"}
-                </button>
+              <div className="-mx-5 mt-2 flex justify-center border-t border-border pb-1 pt-3">
+                <Button variant="ghost" size="sm" onClick={earlier} disabled={loadingMore}>
+                  {loadingMore ? "Loading…" : "Show earlier"}
+                </Button>
               </div>
             )}
           </Card>
