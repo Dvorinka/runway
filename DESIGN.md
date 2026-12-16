@@ -48,3 +48,25 @@ atomically (temp + rename).
 Shared vocabulary (CONTEXT.md aligns terms where domains overlap),
 shared design rules, shared agent workflow (verify harness, landing
 docs). Divergence needs a reason written here.
+
+## Bet 8 — Managed services ride the deployment's own origin
+
+Managed primitives (blob storage, KV) are reached at `/_runway/*` on
+the deployment's own domain. Traefik routes the prefix to the API —
+the `/_runway-rum` mechanism exactly — and the API resolves the
+project from Host. Two credentials: a secret `rk_` token injected as
+`RUNWAY_SERVICE_TOKEN` for server-side callers (containers, `api/`
+functions), and a publishable `rkp_` token from `/_runway/config` for
+browsers, limited to the `public/` namespace. Primitives are Postgres
+tables + `data_dir` files behind `storage.type='blob'|'kv'` rows —
+non-container types on the existing storage/link model, not new
+provisioning.
+
+*Flags: the publishable token's write surface must stay minimal —
+`public/` prefix only, per-project quotas, per-IP rate limits. Private
+data requires `rk_`, which fork-PR deployments never receive (same
+class as project env vars). `/_runway/` is a reserved prefix; routers
+are emitted only for projects with an active primitive link. The
+capsule contract (declared schema, queries/mutations/actions, reactive
+subscriptions, built-in auth) stays a non-goal — ROADMAP
+"Deliberate non-goals". Spec: `docs/service-plane.md`.*
