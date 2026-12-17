@@ -286,6 +286,11 @@ enum Command {
         #[arg(long)]
         pattern: Option<String>,
     },
+    /// Manage managed app primitives: service [ls|enable|disable|rotate|objects|kv] [--json|--yes].
+    Service {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 /// Install error reporting when SENTRY_DSN is set; inert otherwise.
@@ -362,6 +367,9 @@ async fn main() -> anyhow::Result<()> {
                     std::collections::HashMap::new(),
                 )),
                 mcp_sessions: std::sync::Arc::new(std::sync::Mutex::new(
+                    std::collections::HashMap::new(),
+                )),
+                service_rates: std::sync::Arc::new(std::sync::Mutex::new(
                     std::collections::HashMap::new(),
                 )),
             };
@@ -469,6 +477,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Skip { deployment } => commands::skip(deployment).await?,
         Command::Open { deployment, print } => commands::open(deployment, print).await?,
         Command::Nodes { args } => commands::nodes(args).await?,
+        Command::Service { args } => commands::service(args).await?,
     }
 
     Ok(())

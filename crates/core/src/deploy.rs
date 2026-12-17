@@ -16,6 +16,7 @@ use crate::docker as dkr;
 use crate::error::{Error, Result};
 use crate::events::EventBus;
 use crate::models::{Alias, Deployment, Project};
+use crate::service::ServiceTokenMaterial;
 use crate::slugify::{branch_slug, token_hex};
 use crate::traefik;
 
@@ -423,6 +424,7 @@ pub fn runtime_env_vars(
     project: &Project,
     settings: &Settings,
     crypto: &Crypto,
+    service_tokens: Option<&ServiceTokenMaterial>,
 ) -> Result<Vec<(String, String)>> {
     // Fork-PR builds run untrusted code — withhold project env vars
     // (Vercel parity: forks get no project env). Only RUNWAY_* system
@@ -481,6 +483,12 @@ pub fn runtime_env_vars(
         ("PORT".into(), deployment.deployment_port().to_string()),
     ]);
 
+    if let Some(tokens) = service_tokens {
+        if !fork {
+            runtime.insert("RUNWAY_SERVICE_TOKEN".into(), tokens.secret.clone());
+        }
+        runtime.insert("RUNWAY_PUBLIC_TOKEN".into(), tokens.publishable.clone());
+    }
     if let Some(ip) = &settings.server_ip {
         runtime.insert("RUNWAY_IP".into(), ip.clone());
     }
@@ -975,7 +983,7 @@ mod tests {
             .unwrap();
         let p = project();
 
-        let normal: std::collections::HashMap<_, _> = runtime_env_vars(&d, &p, &s, &crypto)
+        let normal: std::collections::HashMap<_, _> = runtime_env_vars(&d, &p, &s, &crypto, None)
             .unwrap()
             .into_iter()
             .collect();
@@ -985,7 +993,7 @@ mod tests {
         );
 
         d.config = serde_json::json!({ "pr_number": 7, "pr_fork": true });
-        let forked: std::collections::HashMap<_, _> = runtime_env_vars(&d, &p, &s, &crypto)
+        let forked: std::collections::HashMap<_, _> = runtime_env_vars(&d, &p, &s, &crypto, None)
             .unwrap()
             .into_iter()
             .collect();

@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::auth::AuthUser;
 use crate::error::{ApiError, ApiResult};
+use crate::routes::services::live_token_kinds;
 use crate::state::AppState;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -237,13 +238,17 @@ fn tools() -> Value {
         ),
         tool(
             "create_cron_job",
-            "Schedule recurring deployments. schedule: 'every N minutes', 'every N hours', '*/N * * * *', or minutes",
+            "Schedule recurring deployments. schedule: 'every N minutes', 'every N hours', '*/N * * * *', or minutes. kind 'deploy' (default) or 'http' hits http_path with http_method.",
             json!({"type": "object", "required": ["project_id", "name", "schedule"],
                    "properties": {"project_id": {"type": "string"},
                                   "name": {"type": "string"},
                                   "schedule": {"type": "string"},
                                   "branch": {"type": "string"},
-                                  "environment_id": {"type": "string"}}}),
+                                  "environment_id": {"type": "string"},
+                                  "kind": {"type": "string", "enum": ["deploy","http"], "default": "deploy"},
+                                  "http_path": {"type": "string"},
+                                  "http_method": {"type": "string", "enum": ["GET","POST","PUT","PATCH","DELETE"]},
+                                  "secret": {"type": "string", "description": "encrypted secret sent to http targets (shown once)"}}}),
             MUTATE_CREATE
         ),
         tool(
@@ -340,6 +345,46 @@ fn tools() -> Value {
                                   "project_id": {"type": "string"},
                                   "environment_ids": {"type": "array", "items": {"type": "string"}}}}),
             MUTATE_IDEMPOTENT
+        ),
+        tool(
+            "list_services",
+            "Managed app primitives (blob + kv) on a project: status, usage, token kinds.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"}}}),
+            READ_ONLY
+        ),
+        tool(
+            "rotate_service_token",
+            "Rotate the rk_ / rkp_ token pair for a project's primitives. Secret returned once.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"}}}),
+            MUTATE_IDEMPOTENT
+        ),
+        tool(
+            "list_blob_objects",
+            "List blob objects on a project (moderation browser). Optional prefix + limit.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"},
+                                  "prefix": {"type": "string"},
+                                  "limit": {"type": "integer", "default": 100}}}),
+            READ_ONLY
+        ),
+        tool(
+            "delete_blob_object",
+            "Delete a blob object by id on a project.",
+            json!({"type": "object", "required": ["project_id", "object_id"],
+                   "properties": {"project_id": {"type": "string"},
+                                  "object_id": {"type": "string"}}}),
+            DESTRUCTIVE_IDEMPOTENT
+        ),
+        tool(
+            "kv_entries",
+            "List kv entries on a project (browser). Optional prefix + limit.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"},
+                                  "prefix": {"type": "string"},
+                                  "limit": {"type": "integer", "default": 100}}}),
+            READ_ONLY
         ),
     ])
 }
@@ -1273,6 +1318,152 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             .await?;
             Ok(json!({ "ok": true }))
         }
+        "list_services" => {
+            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let rows: Vec<runway_core::models::Storage> = sqlx::query_as(
+                "SELECT s.* FROM storage_project sp
+                 JOIN storage s ON s.id = sp.storage_id
+                 WHERE sp.project_id = $1 AND s.type IN ('blob', 'kv')
+                 ORDER BY s.created_at",
+            )
+            .bind(&p.id)
+            .fetch_all(&state.db)
+            .await?;
+            let mut services = Vec::new();
+            for storage in rows {
+                let kind = storage.r#type.as_str();
+                let (usage, token_kinds) = match kind {
+                    "kv" => {
+                        let (keys, bytes): (i64, i64) = sqlx::query_as(
+                            "SELECT count(*)::bigint, COALESCE(sum(octet_length(value)),0)::bigint
+                             FROM kv_entry WHERE project_id = $1",
+                        )
+                        .bind(&p.id)
+                        .fetch_one(&state.db)
+                        .await?;
+                        (
+                            json!({ "keys": keys, "bytes": bytes }),
+                            live_token_kinds(state, &p.id).await,
+                        )
+                    }
+                    "blob" => {
+                        let (objects, bytes): (i64, i64) = sqlx::query_as(
+                            "SELECT count(*)::bigint, COALESCE(sum(size),0)::bigint
+                             FROM blob_object WHERE project_id = $1",
+                        )
+                        .bind(&p.id)
+                        .fetch_one(&state.db)
+                        .await?;
+                        (
+                            json!({ "objects": objects, "bytes": bytes }),
+                            live_token_kinds(state, &p.id).await,
+                        )
+                    }
+                    _ => (json!({}), Vec::new()),
+                };
+                services.push(json!({
+                    "kind": kind,
+                    "status": storage.status,
+                    "managed": storage.config.get("managed").and_then(|v| v.as_bool()).unwrap_or(false),
+                    "usage": usage,
+                    "tokens": token_kinds,
+                }));
+            }
+            Ok(json!({ "services": services }))
+        }
+        "rotate_service_token" => {
+            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let material = runway_core::service::rotate_pair(
+                &state.db,
+                &state.crypto,
+                arg(args, "project_id")?,
+            )
+            .await
+            .map_err(ApiError::from)?;
+            Ok(json!({ "ok": true, "secret": material.secret }))
+        }
+        "list_blob_objects" => {
+            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let pid = arg(args, "project_id")?;
+            let prefix = args["prefix"].as_str().unwrap_or("");
+            let limit = args["limit"].as_i64().unwrap_or(100).clamp(1, 500);
+            let rows: Vec<runway_core::models::BlobObject> = if !prefix.is_empty() {
+                sqlx::query_as(
+                    "SELECT * FROM blob_object WHERE project_id = $1 AND key LIKE $2
+                     ORDER BY created_at DESC LIMIT $3",
+                )
+                .bind(pid)
+                .bind(format!("{prefix}%"))
+                .bind(limit)
+                .fetch_all(&state.db)
+                .await
+            } else {
+                sqlx::query_as(
+                    "SELECT * FROM blob_object WHERE project_id = $1
+                     ORDER BY created_at DESC LIMIT $2",
+                )
+                .bind(pid)
+                .bind(limit)
+                .fetch_all(&state.db)
+                .await
+            }?;
+            Ok(json!({
+                "objects": rows
+                    .iter()
+                    .map(|o| json!({
+                        "id": o.id, "key": o.key, "name": o.name, "content_type": o.content_type,
+                        "size": o.size, "created_at": o.created_at,
+                    }))
+                    .collect::<Vec<_>>(),
+                "count": rows.len(),
+            }))
+        }
+        "delete_blob_object" => {
+            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let object_id = arg(args, "object_id")?;
+            sqlx::query("DELETE FROM blob_object WHERE id = $1")
+                .bind(object_id)
+                .execute(&state.db)
+                .await?;
+            Ok(json!({ "ok": true }))
+        }
+        "kv_entries" => {
+            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let pid = arg(args, "project_id")?;
+            let prefix = args["prefix"].as_str().unwrap_or("");
+            let limit = args["limit"].as_i64().unwrap_or(100).clamp(1, 500);
+            let rows: Vec<(String, i64, String, chrono::DateTime<chrono::Utc>)> =
+                if !prefix.is_empty() {
+                    sqlx::query_as(
+                    "SELECT key, octet_length(value)::bigint, content_type, updated_at FROM kv_entry
+                     WHERE project_id = $1 AND key LIKE $2 ORDER BY key LIMIT $3",
+                )
+                .bind(pid)
+                .bind(format!("{prefix}%"))
+                .bind(limit)
+                .fetch_all(&state.db)
+                .await
+                } else {
+                    sqlx::query_as(
+                    "SELECT key, octet_length(value)::bigint, content_type, updated_at FROM kv_entry
+                     WHERE project_id = $1 ORDER BY key LIMIT $2",
+                )
+                .bind(pid)
+                .bind(limit)
+                .fetch_all(&state.db)
+                .await
+                }?;
+            let count = rows.len();
+            Ok(json!({
+                "entries": rows
+                    .into_iter()
+                    .map(|(key, size, content_type, updated_at)| {
+                        json!({ "key": key, "size": size, "contentType": content_type, "updatedAt": updated_at })
+                    })
+                    .collect::<Vec<_>>(),
+                "count": count,
+            }))
+        }
         _ => Err(ApiError::bad_request(format!("unknown tool '{name}'"))),
     }
 }
@@ -1463,7 +1654,7 @@ mod tests {
     fn all_tools_have_complete_annotations() {
         let list = tools();
         let arr = list.as_array().expect("tools array");
-        assert_eq!(arr.len(), 33);
+        assert_eq!(arr.len(), 38);
         let mut destructive = 0;
         let mut read_only = 0;
         for entry in arr {

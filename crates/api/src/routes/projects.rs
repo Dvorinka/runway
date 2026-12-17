@@ -203,7 +203,11 @@ img{{width:19px;height:19px}}
 }
 
 /// Load a project the user can access (membership on its team).
-async fn accessible_project(state: &AppState, user_id: i64, id: &str) -> ApiResult<Project> {
+pub(crate) async fn accessible_project(
+    state: &AppState,
+    user_id: i64,
+    id: &str,
+) -> ApiResult<Project> {
     let project: Option<Project> = sqlx::query_as(
         "SELECT p.* FROM project p
          JOIN team_member tm ON tm.team_id = p.team_id
@@ -1497,14 +1501,19 @@ pub async fn delete_webhook(
 // ---------------------------------------------------------------------------
 
 pub(crate) type CronRow = (
-    String,
-    String,
-    String,
-    String,
-    Option<String>,
-    bool,
-    Option<chrono::DateTime<chrono::Utc>>,
-    Option<chrono::DateTime<chrono::Utc>>,
+    String,                                // 0 id
+    String,                                // 1 name
+    String,                                // 2 schedule
+    String,                                // 3 branch
+    Option<String>,                        // 4 environment_id
+    bool,                                  // 5 enabled
+    Option<chrono::DateTime<chrono::Utc>>, // 6 last_run_at
+    Option<chrono::DateTime<chrono::Utc>>, // 7 next_run_at
+    String,                                // 8 kind ('deploy'|'http')
+    Option<String>,                        // 9 http_path
+    String,                                // 10 http_method
+    Option<String>,                        // 11 last_status
+    Option<String>,                        // 12 last_error
 );
 
 pub(crate) fn cron_json(r: &CronRow) -> Value {
@@ -1517,6 +1526,11 @@ pub(crate) fn cron_json(r: &CronRow) -> Value {
         "enabled": r.5,
         "last_run_at": r.6.map(|t| t.to_rfc3339()),
         "next_run_at": r.7.map(|t| t.to_rfc3339()),
+        "kind": r.8,
+        "http_path": r.9,
+        "http_method": r.10,
+        "last_status": r.11,
+        "last_error": r.12,
     })
 }
 
@@ -1529,7 +1543,8 @@ pub async fn list_cron(
     let project = accessible_project(&state, user.user.id, &id).await?;
     let rows: Vec<CronRow> = sqlx::query_as(
         "SELECT id, name, schedule, branch, environment_id, enabled,
-                last_run_at, next_run_at
+                last_run_at, next_run_at, kind, http_path, http_method,
+                last_status, last_error
          FROM cron_job WHERE project_id = $1 ORDER BY created_at DESC",
     )
     .bind(&project.id)
@@ -1546,6 +1561,12 @@ pub struct CreateCronJob {
     pub schedule: String,
     pub branch: Option<String>,
     pub environment_id: Option<String>,
+    /// 'deploy' (default) or 'http'.
+    pub kind: Option<String>,
+    pub http_path: Option<String>,
+    pub http_method: Option<String>,
+    /// Encrypted secret for HTTP cron jobs (stored, never returned).
+    pub secret: Option<String>,
 }
 
 /// `POST /projects/{id}/cron` — add a scheduled deployment.
@@ -1561,6 +1582,11 @@ pub async fn create_cron(
     if name.is_empty() || schedule.is_empty() {
         return Err(ApiError::bad_request("name and schedule are required"));
     }
+    let kind = body.kind.as_deref().unwrap_or("deploy");
+    if kind != "deploy" && kind != "http" {
+        return Err(ApiError::bad_request("kind must be deploy or http"));
+    }
+    let http_method = body.http_method.as_deref().unwrap_or("POST");
     let interval = runway_core::cron::parse_schedule(schedule);
     if interval == 0 {
         return Err(ApiError::bad_request(
@@ -1572,10 +1598,12 @@ pub async fn create_cron(
     let jid = token_hex(16);
     let row: CronRow = sqlx::query_as(
         "INSERT INTO cron_job (id, project_id, name, schedule, branch,
-                               environment_id, next_run_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)
+                               environment_id, kind, http_path, http_method,
+                               secret_enc, next_run_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          RETURNING id, name, schedule, branch, environment_id, enabled,
-                   last_run_at, next_run_at",
+                   last_run_at, next_run_at, kind, http_path, http_method,
+                   last_status, last_error",
     )
     .bind(&jid)
     .bind(&project.id)
@@ -1583,6 +1611,10 @@ pub async fn create_cron(
     .bind(schedule)
     .bind(&branch)
     .bind(&body.environment_id)
+    .bind(kind)
+    .bind(&body.http_path)
+    .bind(http_method)
+    .bind(&body.secret)
     .bind(next_run)
     .fetch_one(&state.db)
     .await?;
@@ -1614,7 +1646,8 @@ pub async fn patch_cron(
             updated_at = now()
          WHERE id = $1 AND project_id = $2
          RETURNING id, name, schedule, branch, environment_id, enabled,
-                   last_run_at, next_run_at",
+                   last_run_at, next_run_at, kind, http_path, http_method,
+                   last_status, last_error",
     )
     .bind(&job_id)
     .bind(&project.id)

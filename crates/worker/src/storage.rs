@@ -100,6 +100,17 @@ fn merge_cfg(base: &mut Value, extra: Value) {
     }
 }
 
+/// Managed service-plane rows (blob/kv primitives) carry `config.managed` —
+/// they have no container, network, or data dir; Postgres + data_dir/blobs
+/// are the backing store.
+fn is_managed(storage: &Storage) -> bool {
+    storage
+        .config
+        .get("managed")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
 async fn get(db: &PgPool, id: &str) -> anyhow::Result<Option<Storage>> {
     Ok(sqlx::query_as("SELECT * FROM storage WHERE id = $1")
         .bind(id)
@@ -133,6 +144,10 @@ pub async fn provision(ctx: &Ctx, storage_id: &str) -> anyhow::Result<()> {
     let Some(storage) = get(&ctx.db, storage_id).await? else {
         anyhow::bail!("storage {storage_id} not found");
     };
+    if is_managed(&storage) {
+        // No-op provision: the row flips pending → active with no job work.
+        return set_status(&ctx.db, storage_id, "active", None, None).await;
+    }
     let res = match storage.r#type.as_str() {
         "database" => match storage.engine() {
             "sqlite" => ensure_db_path(ctx, &storage, true).await,
@@ -164,13 +179,16 @@ pub async fn deprovision(ctx: &Ctx, storage_id: &str) -> anyhow::Result<()> {
     let Some(storage) = get(&ctx.db, storage_id).await? else {
         anyhow::bail!("storage {storage_id} not found");
     };
-    if matches!(storage.r#type.as_str(), "database" | "kv") && !matches!(storage.engine(), "sqlite")
-    {
-        teardown_docker(ctx, &storage).await;
-    }
-    let dir = std::path::PathBuf::from(storage.data_dir(&ctx.settings.data_dir));
-    if dir.exists() {
-        remove_storage_dir(ctx, &dir, wipe_image(&storage)).await;
+    if !is_managed(&storage) {
+        if matches!(storage.r#type.as_str(), "database" | "kv")
+            && !matches!(storage.engine(), "sqlite")
+        {
+            teardown_docker(ctx, &storage).await;
+        }
+        let dir = std::path::PathBuf::from(storage.data_dir(&ctx.settings.data_dir));
+        if dir.exists() {
+            remove_storage_dir(ctx, &dir, wipe_image(&storage)).await;
+        }
     }
     sqlx::query("DELETE FROM storage_project WHERE storage_id = $1")
         .bind(storage_id)
@@ -188,6 +206,9 @@ pub async fn reset(ctx: &Ctx, storage_id: &str) -> anyhow::Result<()> {
     let Some(storage) = get(&ctx.db, storage_id).await? else {
         anyhow::bail!("storage {storage_id} not found");
     };
+    if is_managed(&storage) {
+        return set_status(&ctx.db, storage_id, "active", None, None).await;
+    }
     set_status(&ctx.db, storage_id, "resetting", None, None).await?;
     let res = async {
         match storage.r#type.as_str() {
@@ -496,6 +517,11 @@ pub async fn linked(
         let Some(storage) = get(&ctx.db, &sid).await.ok().flatten() else {
             continue;
         };
+        if is_managed(&storage) {
+            // Service-plane primitives are reached over HTTP, never
+            // attached as networks or mounts.
+            continue;
+        }
         let type_dir = match storage.r#type.as_str() {
             "database" => "database",
             "kv" => "kv",

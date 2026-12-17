@@ -615,6 +615,10 @@ pub struct ApiKey {
     pub status: String,
     pub last_used_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// NULL = global key (today's behaviour); otherwise bound to a project.
+    pub project_id: Option<String>,
+    /// Allowed operation scopes, e.g. ["services.read","cron.write"].
+    pub scopes: Value,
 }
 
 impl ApiKey {
@@ -806,6 +810,39 @@ pub struct StorageProject {
     pub secrets: Value,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+// ---------------------------------------------------------------------------
+// Managed service plane
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct ServiceToken {
+    pub id: String,
+    pub project_id: String,
+    /// secret | publishable
+    pub kind: String,
+    /// AES-GCM ciphertext; decrypt only for env injection or rotation response.
+    #[serde(skip)]
+    pub token_enc: String,
+    /// sha256 lookup hash.
+    #[serde(skip)]
+    pub token_hash: String,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct BlobObject {
+    pub id: String,
+    pub project_id: String,
+    pub key: String,
+    pub name: Option<String>,
+    pub content_type: String,
+    pub size: i64,
+    pub path: String,
+    pub created_at: DateTime<Utc>,
 }
 
 // ---------------------------------------------------------------------------
