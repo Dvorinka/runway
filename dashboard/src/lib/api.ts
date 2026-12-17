@@ -100,6 +100,11 @@ export interface CronJob {
   enabled: boolean;
   last_run_at: string | null;
   next_run_at: string | null;
+  kind: string;
+  http_path: string | null;
+  http_method: string | null;
+  last_status: string | null;
+  last_error: string | null;
 }
 
 export interface RedirectRule {
@@ -237,6 +242,20 @@ export interface Storage {
   error: string | null;
   links: { project_id: string; project_name: string }[];
   created_at: string;
+}
+
+export interface ServiceUsage {
+  keys?: number;
+  bytes?: number;
+  objects?: number;
+}
+
+export interface Service {
+  kind: string;
+  status: string;
+  managed: boolean;
+  usage: ServiceUsage;
+  tokens: string[];
 }
 
 export interface AppNotification {
@@ -623,7 +642,7 @@ export const api = {
 
   cron: (projectId: string) =>
     req<{ cron_jobs: CronJob[] }>(`/api/v1/projects/${projectId}/cron`),
-  createCron: (projectId: string, body: { name: string; schedule: string; branch?: string }) =>
+  createCron: (projectId: string, body: { name: string; schedule: string; branch?: string; environment_id?: string; kind?: string; http_path?: string; http_method?: string; secret?: string }) =>
     req<CronJob>(`/api/v1/projects/${projectId}/cron`, {
       method: "POST",
       body: JSON.stringify(body),
@@ -863,6 +882,40 @@ export const api = {
     req<void>(`/api/v1/teams/${teamId}/storage/${storageId}/link/${projectId}`, {
       method: "DELETE",
     }),
+
+  services: (id: string) =>
+    req<{ services: Service[] }>(`/api/v1/projects/${id}/services`),
+  enableService: (id: string, kind: string) =>
+    req<{ ok: boolean; kind: string }>(`/api/v1/projects/${id}/services/${kind}`, {
+      method: "POST",
+    }),
+  disableService: (id: string, kind: string, purge = false) =>
+    req<void>(`/api/v1/projects/${id}/services/${kind}${purge ? "?purge=true" : ""}`, {
+      method: "DELETE",
+    }),
+  rotateService: (id: string, kind: string) =>
+    req<{ ok: boolean; secret: string }>(
+      `/api/v1/projects/${id}/services/${kind}/rotate`,
+      { method: "POST" },
+    ),
+  blobObjects: (id: string, prefix?: string, limit = 100) => {
+    const p = new URLSearchParams({ limit: String(limit) });
+    if (prefix) p.set("prefix", prefix);
+    return req<{ objects: { id: string; key: string; name: string | null; content_type: string; size: number; created_at: string }[]; count: number }>(
+      `/api/v1/projects/${id}/services/blob/objects?${p}`,
+    );
+  },
+  deleteBlobObject: (id: string, objectId: string) =>
+    req<void>(`/api/v1/projects/${id}/services/blob/objects/${objectId}`, {
+      method: "DELETE",
+    }),
+  kvEntries: (id: string, prefix?: string, limit = 100) => {
+    const p = new URLSearchParams({ limit: String(limit) });
+    if (prefix) p.set("prefix", prefix);
+    return req<{ entries: { key: string; size: number; contentType: string; updatedAt: string }[]; count: number }>(
+      `/api/v1/projects/${id}/services/kv/entries?${p}`,
+    );
+  },
 
   notifications: () =>
     req<{ notifications: AppNotification[]; unread: number }>("/api/v1/notifications"),

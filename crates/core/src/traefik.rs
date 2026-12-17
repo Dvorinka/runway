@@ -54,12 +54,14 @@ pub async fn update_project_config(
         Option<i32>,
         Option<String>,
         Option<String>,
+        bool,
     );
     let aliases: Vec<AliasRow> = if include_deployment_ids.is_empty() {
         sqlx::query_as(
             "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
-                    d.config->>'output_directory'
+                    d.config->>'output_directory',
+                    COALESCE((d.config->>'pr_fork')::boolean, false)
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1 AND d.conclusion = 'succeeded'",
@@ -71,7 +73,8 @@ pub async fn update_project_config(
         sqlx::query_as(
             "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
-                    d.config->>'output_directory'
+                    d.config->>'output_directory',
+                    COALESCE((d.config->>'pr_fork')::boolean, false)
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1
@@ -184,14 +187,33 @@ pub async fn update_project_config(
     // Hosts serving this project — `/_runway-rum` on any of them is
     // routed to the API (speed-insights beacon, same origin as the site).
     let mut rum_hosts: Vec<String> = Vec::new();
+    // `/_runway/` service-plane hosts — only when the project has an
+    // active primitive link, never for fork-PR preview deployments.
+    let service_plane: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+           SELECT 1 FROM storage_project sp
+           JOIN storage s ON s.id = sp.storage_id
+           WHERE sp.project_id = $1 AND s.type IN ('blob','kv') AND s.status = 'active'
+         )",
+    )
+    .bind(&project.id)
+    .fetch_one(db)
+    .await
+    .unwrap_or(false);
+    let mut service_hosts: Vec<String> = Vec::new();
     // Router keys exempt from deployment protection — the prod
     // environment alias and prod-bound custom domains stay public.
     let mut unprotected: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    for (subdomain, deployment_id, ty, value, alias_id, rnode, rport, rhost, outdir) in &aliases {
+    for (subdomain, deployment_id, ty, value, alias_id, rnode, rport, rhost, outdir, pr_fork) in
+        &aliases
+    {
         let svc = service_ref(deployment_id, rnode, *rport, rhost, &mut services);
         let host = format!("{subdomain}.{}", settings.deploy_domain);
         rum_hosts.push(host.clone());
+        if service_plane && !pr_fork {
+            service_hosts.push(host.clone());
+        }
         let mut router = json!({
             "rule": format!("Host(`{host}`)"),
             "service": svc,
@@ -229,16 +251,19 @@ pub async fn update_project_config(
             .as_deref()
             .filter(|e| !e.is_empty())
             .unwrap_or("prod");
-        let env_alias = aliases.iter().find(|(_, _, ty, value, _, _, _, _, _)| {
+        let env_alias = aliases.iter().find(|(_, _, ty, value, _, _, _, _, _, _)| {
             ty == "environment_id" && value.as_deref() == Some(wanted)
         });
-        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir)) = env_alias else {
+        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir, _)) = env_alias else {
             continue;
         };
 
         if domain.r#type == "route" {
             let svc = service_ref(deployment_id, rnode, *rport, rhost, &mut services);
             rum_hosts.push(domain.hostname.clone());
+            if service_plane {
+                service_hosts.push(domain.hostname.clone());
+            }
             let mut router = json!({
                 "rule": format!("Host(`{}`)", domain.hostname),
                 "service": svc,
@@ -472,6 +497,22 @@ pub async fn update_project_config(
             router["tls"] = json!({ "certResolver": "le" });
         }
         let key = format!("router-rum-{}", host.replace(['.', '_'], "-"));
+        routers.insert(key, router);
+    }
+
+    // `/_runway/` → API. The trailing slash keeps the prefix disjoint
+    // from `/_runway-rum`; the service token is the auth, so no
+    // middlewares (deployment protection must not gate the data plane).
+    for host in service_hosts {
+        let mut router = json!({
+            "rule": format!("Host(`{host}`) && PathPrefix(`/_runway/`)"),
+            "service": "runway@docker",
+            "entryPoints": entry_points,
+        });
+        if https {
+            router["tls"] = json!({ "certResolver": "le" });
+        }
+        let key = format!("router-svc-{}", host.replace(['.', '_'], "-"));
         routers.insert(key, router);
     }
 

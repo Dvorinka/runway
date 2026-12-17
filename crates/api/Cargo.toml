@@ -29,6 +29,7 @@ sqlx.workspace = true
 time.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
+tokio-util.workspace = true
 totp-rs = { version = "6", features = ["otpauth", "gen_secret"] }
 tower-http.workspace = true
 tracing.workspace = true

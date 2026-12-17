@@ -27,4 +27,8 @@ pub struct AppState {
     pub mcp_sessions: std::sync::Arc<
         std::sync::Mutex<std::collections::HashMap<String, (i64, std::time::Instant)>>,
     >,
+    /// Service-plane fixed-window counters: bucket → (count, window-epoch-hour).
+    /// In-memory like login_attempts — the binary is single-process.
+    pub service_rates:
+        std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (u32, u64)>>>,
 }

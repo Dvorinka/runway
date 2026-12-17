@@ -134,11 +134,18 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     };
 
     // -- Env vars ------------------------------------------------------
-    let mut env: Vec<String> =
-        deploy::runtime_env_vars(deployment, project, &ctx.settings, &ctx.crypto)?
-            .into_iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect();
+    let service_tokens =
+        runway_core::service::runtime_pair(&ctx.db, &ctx.crypto, &project.id).await?;
+    let mut env: Vec<String> = deploy::runtime_env_vars(
+        deployment,
+        project,
+        &ctx.settings,
+        &ctx.crypto,
+        service_tokens.as_ref(),
+    )?
+    .into_iter()
+    .map(|(k, v)| format!("{k}={v}"))
+    .collect();
 
     // -- Dependency cache volume ---------------------------------------
     let mut binds: Vec<String> = vec![];

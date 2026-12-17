@@ -19,6 +19,7 @@ const Environment = lazy(() => import("@/pages/project/environment").then((m) =>
 const Redirects = lazy(() => import("@/pages/project/redirects").then((m) => ({ default: m.Redirects })));
 const Cron = lazy(() => import("@/pages/project/cron").then((m) => ({ default: m.Cron })));
 const Webhooks = lazy(() => import("@/pages/project/webhooks").then((m) => ({ default: m.Webhooks })));
+const Services = lazy(() => import("@/pages/project/services").then((m) => ({ default: m.Services })));
 const Settings = lazy(() => import("@/pages/project/settings").then((m) => ({ default: m.Settings })));
 
 const TABS = [
@@ -31,6 +32,7 @@ const TABS = [
   "environment",
   "redirects",
   "cron",
+  "services",
   "webhooks",
   "settings",
 ] as const;
@@ -46,6 +48,7 @@ const TAB_HEAD: Record<string, [string, string]> = {
   environment: ["Environment variables", "Stored encrypted. New values take effect on the next deployment."],
   redirects: ["Redirects", "Send old paths to their new home."],
   cron: ["Cron", "Redeploy a branch on a schedule."],
+  services: ["Services", "Managed blob + KV primitives reachable at /_runway/* from this project's deployments."],
   webhooks: ["Webhooks", "Signed POST requests to your endpoints for every deployment event."],
   settings: ["Settings", "Build, edge and data configuration for this project."],
 };
@@ -186,6 +189,7 @@ export default function ProjectPage() {
           {tab === "analytics" && <Analytics id={id} project={project} />}
           {tab === "speed" && <Speed id={id} project={project} />}
           {tab === "cron" && <Cron id={id} />}
+          {tab === "services" && <Services id={id} />}
           {tab === "redirects" && <Redirects id={id} />}
           {tab === "domains" && <Domains id={id} deps={deps} project={project} />}
           {tab === "webhooks" && <Webhooks id={id} />}

@@ -370,6 +370,126 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       reset; superadmin-gated. Settings gains a live-refreshing Job
       queue card with status filter chips and per-row retry
 
+## Phase 9 — Agent-native ops layer
+
+*Lakebed review (`docs.lakebed.dev`, 2026-12-16): their deployment-ops
+shell — inspection routes, quota errors, deploy lifecycle, scoped
+tokens — is the reference for our agent surface. Their capsule runtime
+is a different product and stays rejected (see Phase 10 note). These
+items improve the primary offering: cheaper agent loops, honest
+limits, Vercel-parity edge metadata, scheduled invocations.*
+
+- [ ] **Edge metadata headers** *(Bet 6)* — Traefik `headers`
+      middleware (`customRequestHeaders`) on every deployment router
+      injects `X-Runway-Deployment-Id`, `X-Runway-Project-Id`,
+      `X-Runway-Environment`, `X-Runway-Commit-Sha`,
+      `X-Runway-Deployment-Url`, `X-Runway-Instance`. Vercel
+      `x-vercel-*` parity; apps read them for analytics/debugging,
+      RUM can correlate. Edge must overwrite client-supplied values,
+      never pass them through. `core::traefik` + dynamic config
+- [ ] **Scheduled invocations (Vercel Cron parity)** *(Bets 1, 5)* —
+      `cron_job` gains `kind: 'deploy'|'http'` (default 'deploy') +
+      `http_path` + `http_method` + `secret_enc` (migration 0028);
+      the existing tick loop POSTs the project's prod alias + path on
+      schedule with `X-Runway-Cron-Signature` = HMAC-SHA256(secret,
+      timestamp.body) — same scheme family as outbound webhooks,
+      secret shown once at creation so apps can verify. Covers
+      Lakebed's documented "no scheduler" gap and Vercel Cron.
+      `next_run_at` advances regardless; `last_status`/`last_error`
+      recorded on the job row
+- [ ] **Per-deployment inspection + usage** *(Bet 4)* — `GET
+      /api/v1/deployments/{id}/manifest` returns metadata only
+      (deployment id, commit, preset, runtime, aliases, env *key*
+      names — never values); `runway inspect --usage` adds per-deploy
+      counters (build seconds, artifact/image bytes, log volume;
+      request counts when edge accounting lands). Opt-in
+      `public_inspect` flag on the deployment exposes the manifest
+      unauthenticated for status pages/demos (Lakebed
+      `--public-inspect` analog)
+- [ ] **Project-scoped tokens** *(Bet 5)* — `ak_` keys gain optional
+      `project_id` + `capabilities` scope (e.g. `deploy`, `logs`,
+      `inspect`; unset = full access as today). Lakebed's
+      deploy-scoped `lkb_` + origin-bound `LAKEBED_TOKEN_API` analog:
+      document that `~/.config/runway` binds one API origin and a
+      scoped key can't be replayed against another instance
+- [ ] **Destructive-change confirmation** *(Bet 4)* — cascading deletes that
+      currently succeed silently return `409` with
+      `{code: "requires_confirmation", affected: [...]}` (project with
+      active deployments, domain with live alias, storage with linked
+      projects); resubmit with confirmations (Lakebed
+      `--delete-table T=N` analog — per-item counts where meaningful).
+      CLI prints the affected list before `--yes`
+- [ ] **Opt-in instance quotas** *(Bets 4, 5)* — `INSTANCE_*` settings: deploys/day
+      per team, max concurrent builds, bandwidth cap. 429 bodies adopt
+      Lakebed's shape `{code, bucket, current, limit, resetAt,
+      retryAfterSeconds, suggestion}` on top of the `code` field
+      already shipped. Self-hosted = admin policy, not product limits
+- [ ] **Agent-docs parity** *(Bet 5)* — generate `docs.json` (page index +
+      heading anchors) and `llms-full.txt` alongside `llms.txt`;
+      `docs/limits.md` stating current caps (upload size, retention,
+      preview TTL defaults, rate limits); `runway link` writes or
+      appends `.runway/AGENTS.md` with the project's
+      deploy/inspect/log/rollback commands (Lakebed `init` pattern);
+      migration-prompt docs for `vercel.json` edge cases
+- [ ] **Source pull for upload deploys** *(Bet 5)* — `GET
+      /api/v1/deployments/{id}/source` + `runway source pull`;
+      tarball already retained for redeploy, expose download gated on
+      project read RBAC, audit-logged (Lakebed `clone`/`--save-source`
+      analog)
+- [ ] **WebMCP recipe (docs only)** *(Bet 5)* — `docs/` recipe for exposing
+      `api/` handlers as WebMCP browser-agent tools. Experimental
+      standard, app-author concern — no platform code
+
+## Phase 10 — Managed app services (the Lakebed-shaped offering)
+
+*The "another thing we offer": backend primitives a deployed app calls
+with zero ops — the middle ground between "bring your own Postgres
+container" (Phase 5 storage provisioning) and "nothing". Every
+frontend deploy needs uploads and a datastore; today both mean
+provisioning a whole service container. **Argued: Bet 8
+(`DESIGN.md`); full implementation spec `docs/service-plane.md`.**
+Rejected with it: the capsule contract itself (schema + queries +
+mutations + reactive subscriptions + built-in auth) — that needs a
+runtime we don't ship; managed primitives are the scoped version.*
+
+- [ ] **Service plane (`/_runway/*`)** — per-host Traefik routers
+      `Host() && PathPrefix('/_runway/')` → `runway@docker` (the
+      `/_runway-rum` mechanism, spec §transport), emitted only for
+      projects with an active primitive link and never for fork-PR
+      deployments. `GET /_runway/config` returns the publishable
+      `rkp_` token; `rk_` secret injected as `RUNWAY_SERVICE_TOKEN`
+      (withheld from fork builds like project env vars). Reserved
+      prefix — documented in `docs/runway-json.md`
+- [ ] **Service tokens** — `service_token` table (kind
+      `secret`|`publishable`, `token_enc` AES-GCM + `token_hash`
+      sha256, one live pair per project via partial unique index).
+      Rotate endpoint returns the secret once; `rkp_` rotation is
+      immediate (per-request lookup), `rk_` takes effect next deploy
+      (env snapshot)
+- [ ] **KV store** — `storage.type='kv'` (CHECK already allows it —
+      no constraint change): `kv_entry` (project_id, key ≤1KiB,
+      value bytea ≤64KiB, content_type, updated_at). `/_runway/kv/*`
+      GET/PUT/DELETE + prefix list (keyset pagination, page 100);
+      publishable token restricted to `public/` keys; quotas
+      10k keys / 64 MiB per project, `config` overrides on the
+      storage row
+- [ ] **Blob storage** — `storage.type='blob'` (widen
+      `storage_type_check`): `blob_object` rows + bytes at
+      `data_dir/blobs/<project>/<id>`; server-assigned unguessable
+      `public/`|`private/` keys (public GET unauthenticated — the key
+      is the read credential). Lakebed hardening spec: block executable
+      content-types *and* magic bytes, `nosniff` + sandbox CSP on
+      download, `Content-Disposition: attachment` for HTML/JS;
+      ~1 GiB/project quota; dashboard object browser + owner delete
+- [ ] **Management surface (Bet 5)** — REST
+      `/api/v1/projects/{id}/services*` (enable/disable/usage/
+      rotate/blob+kv browse), CLI `runway service`, MCP tools
+      (`list_services`, `service_usage`, `rotate_service_token`,
+      `list_blob_objects`, `delete_blob_object`, `kv_entries`);
+      dashboard Services panel on the Storage tab. `runway-kit` npm
+      SDK optional polish after the plane proves out — raw HTTP works
+      without it
+
 ## Vercel-parity audit (2026-11-18)
 
 Thirteen live Vercel projects were inventoried (CLI + REST API) and five
@@ -471,3 +591,8 @@ framework detection.
   see the gap list above; keeping the flag until a decision is made
 - Self-built CDN (Cloudflare proxy covers this)
 - Kubernetes orchestration
+- Capsule-style managed app runtime (Lakebed's model: declared schema
+  + queries/mutations/actions + reactive subscriptions + built-in
+  auth/guests). Needs a runtime contract we don't ship; Phase 10's
+  managed primitives are the scoped version. Revisit only if a
+  "managed app" product is argued as a DESIGN.md bet
