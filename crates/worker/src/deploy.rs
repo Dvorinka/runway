@@ -2986,7 +2986,16 @@ http.createServer(async (req, res) => {
 // jarvis: .dockerignore not honored — ceiling until a real ignore parser.
 async fn tar_context(dir: &std::path::Path) -> anyhow::Result<Vec<u8>> {
     let out = tokio::process::Command::new("tar")
-        .args(["--exclude=./.git", "-cf", "-", "-C"])
+        .args([
+            "--exclude=./.git",
+            "--exclude=./.env",
+            "--exclude=./.env.*",
+            "--exclude=*/.env",
+            "--exclude=*/.env.*",
+            "-cf",
+            "-",
+            "-C",
+        ])
         .arg(dir)
         .arg(".")
         .output()
