@@ -1563,13 +1563,15 @@ pub struct CreateCronJob {
     pub environment_id: Option<String>,
     /// 'deploy' (default) or 'http'.
     pub kind: Option<String>,
+    /// Path on the production deployment for kind=http, e.g. "/api/cron".
     pub http_path: Option<String>,
     pub http_method: Option<String>,
-    /// Encrypted secret for HTTP cron jobs (stored, never returned).
+    /// Signing secret for kind=http; generated when omitted.
     pub secret: Option<String>,
 }
 
-/// `POST /projects/{id}/cron` — add a scheduled deployment.
+/// `POST /projects/{id}/cron` — add a scheduled deployment or HTTP call.
+/// For kind=http the response carries `secret` once.
 pub async fn create_cron(
     user: AuthUser,
     State(state): State<AppState>,
@@ -1577,25 +1579,56 @@ pub async fn create_cron(
     Json(body): Json<CreateCronJob>,
 ) -> ApiResult<Response> {
     let project = accessible_project_writer(&state, user.user.id, &id).await?;
+    let job = insert_cron_job(&state, &project, body).await?;
+    Ok((StatusCode::CREATED, Json(job)).into_response())
+}
+
+/// Shared by REST and MCP.
+pub(crate) async fn insert_cron_job(
+    state: &AppState,
+    project: &Project,
+    body: CreateCronJob,
+) -> ApiResult<Value> {
     let name = body.name.trim();
     let schedule = body.schedule.trim();
     if name.is_empty() || schedule.is_empty() {
         return Err(ApiError::bad_request("name and schedule are required"));
     }
-    let kind = body.kind.as_deref().unwrap_or("deploy");
-    if kind != "deploy" && kind != "http" {
-        return Err(ApiError::bad_request("kind must be deploy or http"));
-    }
-    let http_method = body.http_method.as_deref().unwrap_or("POST");
     let interval = runway_core::cron::parse_schedule(schedule);
     if interval == 0 {
         return Err(ApiError::bad_request(
             "invalid schedule — use 'every N minutes', 'every N hours', '*/N * * * *', or minutes",
         ));
     }
-    let branch = body.branch.unwrap_or_else(|| "main".into());
+    let kind = body.kind.as_deref().unwrap_or("deploy");
+    let method = body.http_method.as_deref().unwrap_or("POST").to_uppercase();
+    let (path, secret) = match kind {
+        "deploy" => (None, None),
+        "http" => {
+            let path = body.http_path.as_deref().unwrap_or("").trim();
+            if !runway_core::cron::valid_http_path(path) {
+                return Err(ApiError::bad_request(
+                    "http_path must be a path on this project, starting with '/'",
+                ));
+            }
+            if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&method.as_str()) {
+                return Err(ApiError::bad_request(
+                    "http_method must be GET, POST, PUT, PATCH or DELETE",
+                ));
+            }
+            let secret = body
+                .secret
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| token_hex(24));
+            (Some(path.to_string()), Some(secret))
+        }
+        _ => return Err(ApiError::bad_request("kind must be deploy or http")),
+    };
+    let secret_enc = secret
+        .as_deref()
+        .map(|s| state.crypto.encrypt(s))
+        .transpose()?;
     let next_run = chrono::Utc::now() + chrono::Duration::minutes(interval as i64);
-    let jid = token_hex(16);
     let row: CronRow = sqlx::query_as(
         "INSERT INTO cron_job (id, project_id, name, schedule, branch,
                                environment_id, kind, http_path, http_method,
@@ -1605,20 +1638,24 @@ pub async fn create_cron(
                    last_run_at, next_run_at, kind, http_path, http_method,
                    last_status, last_error",
     )
-    .bind(&jid)
+    .bind(token_hex(16))
     .bind(&project.id)
     .bind(name)
     .bind(schedule)
-    .bind(&branch)
+    .bind(body.branch.as_deref().unwrap_or("main"))
     .bind(&body.environment_id)
     .bind(kind)
-    .bind(&body.http_path)
-    .bind(http_method)
-    .bind(&body.secret)
+    .bind(&path)
+    .bind(&method)
+    .bind(&secret_enc)
     .bind(next_run)
     .fetch_one(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, Json(cron_json(&row))).into_response())
+    let mut job = cron_json(&row);
+    if let Some(secret) = secret {
+        job["secret"] = json!(secret);
+    }
+    Ok(job)
 }
 
 #[derive(Deserialize)]

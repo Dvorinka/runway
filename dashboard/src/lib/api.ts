@@ -157,6 +157,10 @@ export interface ApiKey {
   status: string;
   last_used_at: string | null;
   created_at: string;
+  /** Set when the key only works on one project. */
+  project_id: string | null;
+  /** Empty = everything. */
+  scopes: string[];
 }
 
 export interface RemoteNode {
@@ -521,10 +525,10 @@ export const api = {
   deleteMe: (password: string) =>
     req<void>("/api/auth/me", { method: "DELETE", body: JSON.stringify({ password }) }),
   apiKeys: () => req<{ keys: ApiKey[] }>("/api/v1/keys"),
-  createApiKey: (name: string) =>
+  createApiKey: (name: string, project_id?: string, scopes: string[] = []) =>
     req<{ id: string; token: string }>("/api/v1/keys", {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, project_id, scopes }),
     }),
   revokeApiKey: (id: string) =>
     req<void>(`/api/v1/keys/${id}`, { method: "DELETE" }),
@@ -642,8 +646,8 @@ export const api = {
 
   cron: (projectId: string) =>
     req<{ cron_jobs: CronJob[] }>(`/api/v1/projects/${projectId}/cron`),
-  createCron: (projectId: string, body: { name: string; schedule: string; branch?: string; environment_id?: string; kind?: string; http_path?: string; http_method?: string; secret?: string }) =>
-    req<CronJob>(`/api/v1/projects/${projectId}/cron`, {
+  createCron: (projectId: string, body: { name: string; schedule: string; branch?: string; environment_id?: string; kind?: string; http_path?: string; http_method?: string }) =>
+    req<CronJob & { secret?: string }>(`/api/v1/projects/${projectId}/cron`, {
       method: "POST",
       body: JSON.stringify(body),
     }),

@@ -26,6 +26,9 @@ const KV_KEYS_DEFAULT: i64 = 10_000;
 const KV_BYTES_DEFAULT: i64 = 64 * 1024 * 1024;
 const BLOB_BYTES_DEFAULT: i64 = 1024 * 1024 * 1024;
 const KV_PAGE: i64 = 100;
+/// Public blob reads per client IP and project. An image gallery is a few
+/// dozen reads per page view, so this only stops scraping loops.
+const BLOB_GETS_PER_HOUR: u32 = 5_000;
 
 pub(crate) struct ServiceError {
     status: StatusCode,
@@ -254,6 +257,10 @@ fn check_rate(state: &AppState, bucket: &str, limit: u32) -> SResult<()> {
         .service_rates
         .lock()
         .map_err(|_| ServiceError::internal("rate limiter lock"))?;
+    // Buckets carry client IPs: drop finished windows or the map grows forever.
+    if rates.len() > 10_000 {
+        rates.retain(|_, (_, w)| *w == window);
+    }
     let entry = rates.entry(bucket.to_string()).or_insert((0, window));
     if entry.1 != window {
         *entry = (0, window);
@@ -265,9 +272,12 @@ fn check_rate(state: &AppState, bucket: &str, limit: u32) -> SResult<()> {
     Ok(())
 }
 
+/// Rate-limit key only, never an auth input. Behind a Cloudflare tunnel
+/// Traefik sees one peer for every visitor, so the edge header comes first.
 fn client_ip(headers: &HeaderMap) -> String {
     headers
-        .get("x-forwarded-for")
+        .get("cf-connecting-ip")
+        .or_else(|| headers.get("x-forwarded-for"))
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.split(',').next())
         .map(str::trim)
@@ -450,7 +460,19 @@ pub(crate) async fn kv_get(
     if let Ok(ct) = HeaderValue::from_str(&content_type) {
         res.headers_mut().insert(CONTENT_TYPE, ct);
     }
+    // Values are user-written and served from the app's own origin.
+    harden(&mut res);
     Ok(res)
+}
+
+/// Stored bytes must never run as a page on the app's origin.
+fn harden(res: &mut Response) {
+    res.headers_mut()
+        .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    res.headers_mut().insert(
+        CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; sandbox"),
+    );
 }
 
 /// `PUT /_runway/kv/{key}` — upsert opaque bytes (≤64 KiB).
@@ -468,7 +490,11 @@ pub(crate) async fn kv_put(
         if !public_write_enabled(&prim) {
             return Err(ServiceError::forbidden("public writes are disabled"));
         }
-        check_rate(&state, &format!("kv-put:{}", project.id), 600)?;
+        check_rate(
+            &state,
+            &format!("kv-put:{}:{}", project.id, client_ip(&headers)),
+            600,
+        )?;
     }
     if body.len() > KV_VALUE_MAX {
         return Err(ServiceError::new(
@@ -635,7 +661,11 @@ async fn blob_upload_inner(
         if !public_write_enabled(&prim) {
             return Err(ServiceError::forbidden("public writes are disabled"));
         }
-        check_rate(&state, &format!("blob-put:{}", project.id), 60)?;
+        check_rate(
+            &state,
+            &format!("blob-put:{}:{}", project.id, client_ip(&headers)),
+            60,
+        )?;
     }
 
     let content_type = sanitize_content_type(&headers);
@@ -783,7 +813,11 @@ pub(crate) async fn blob_get(
     let public = key.starts_with("public/");
     if public {
         let ip = client_ip(&headers);
-        check_rate(&state, &format!("blob-get:{}:{ip}", project.id), 300)?;
+        check_rate(
+            &state,
+            &format!("blob-get:{}:{ip}", project.id),
+            BLOB_GETS_PER_HOUR,
+        )?;
     } else {
         // Private existence must not leak: every authentication failure is 404.
         let Ok(token) = authenticate(&state, &headers, &project.id).await else {
@@ -811,12 +845,7 @@ pub(crate) async fn blob_get(
     if let Ok(v) = HeaderValue::from_str(ct) {
         res.headers_mut().insert(CONTENT_TYPE, v);
     }
-    res.headers_mut()
-        .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    res.headers_mut().insert(
-        CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'none'; sandbox"),
-    );
+    harden(&mut res);
     if downloadable {
         res.headers_mut()
             .insert(CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));

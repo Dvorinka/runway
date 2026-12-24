@@ -47,8 +47,8 @@ const TAB_HEAD: Record<string, [string, string]> = {
   domains: ["Domains", "Every address this project answers on, generated and your own."],
   environment: ["Environment variables", "Stored encrypted. New values take effect on the next deployment."],
   redirects: ["Redirects", "Send old paths to their new home."],
-  cron: ["Cron", "Redeploy a branch on a schedule."],
-  services: ["Services", "Managed blob + KV primitives reachable at /_runway/* from this project's deployments."],
+  cron: ["Cron", "Redeploy a branch or call one of your endpoints on a schedule."],
+  services: ["Services", "File uploads and a key-value store your app can call at /_runway, with nothing to host."],
   webhooks: ["Webhooks", "Signed POST requests to your endpoints for every deployment event."],
   settings: ["Settings", "Build, edge and data configuration for this project."],
 };

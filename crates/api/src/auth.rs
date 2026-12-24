@@ -95,6 +95,7 @@ impl FromRequestParts<AppState> for AuthUser {
                         .await
                         .map_err(ApiError::from)?;
                 if let Some(key) = key {
+                    authorize_key(state, &key, &parts.method, parts.uri.path()).await?;
                     sqlx::query("UPDATE api_key SET last_used_at = now() WHERE id = $1")
                         .bind(&key.id)
                         .execute(&state.db)
@@ -132,6 +133,93 @@ impl FromRequestParts<AppState> for AuthUser {
         }
         Ok(Self { user })
     }
+}
+
+/// What a restricted `ak_` key may be granted.
+pub const KEY_SCOPES: [&str; 4] = ["read", "deploy", "env", "manage"];
+
+/// Resource and capability a request needs from a restricted key.
+#[derive(Debug, PartialEq)]
+struct KeyAccess<'a> {
+    /// `("projects", id)` or `("deployments", id)`.
+    resource: (&'a str, &'a str),
+    scope: &'static str,
+}
+
+/// Map a request to the access it needs. `None` = off limits for every
+/// restricted key. New routes are off limits until they are listed here,
+/// so forgetting one fails closed.
+fn key_access<'a>(method: &axum::http::Method, path: &'a str) -> Option<KeyAccess<'a>> {
+    let mut seg = path.strip_prefix("/api/v1/")?.splitn(3, '/');
+    let (kind, id, rest) = (seg.next()?, seg.next()?, seg.next().unwrap_or(""));
+    if id.is_empty() {
+        return None;
+    }
+    let read = method == axum::http::Method::GET;
+    let scope = match (kind, rest) {
+        // Export carries decrypted env values, not just keys.
+        ("projects", "env" | "export") => "env",
+        ("projects", r) if r.starts_with("protection/") => "manage",
+        ("projects" | "deployments", _) if read => "read",
+        ("projects", "deployments" | "deployments/upload") => "deploy",
+        ("projects", r) if r.starts_with("environments/") && r.ends_with("/rollback") => "deploy",
+        ("deployments", _) => "deploy",
+        ("projects", _) => "manage",
+        _ => return None,
+    };
+    Some(KeyAccess {
+        resource: (kind, id),
+        scope,
+    })
+}
+
+/// Enforce `api_key.project_id` + `api_key.scopes`. Unrestricted keys pass.
+/// Runs in the extractor, so no route can forget it.
+async fn authorize_key(
+    state: &AppState,
+    key: &ApiKey,
+    method: &axum::http::Method,
+    path: &str,
+) -> Result<(), ApiError> {
+    let scopes: Vec<&str> = key
+        .scopes
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+    if key.project_id.is_none() && scopes.is_empty() {
+        return Ok(());
+    }
+    // `runway login` and `runway doctor` check who the key belongs to.
+    if method == axum::http::Method::GET && path == "/api/auth/me" {
+        return Ok(());
+    }
+    let access = key_access(method, path)
+        .ok_or_else(|| ApiError::forbidden("this API key is restricted and cannot do this"))?;
+    if !scopes.is_empty() && !scopes.contains(&access.scope) {
+        return Err(ApiError::forbidden(format!(
+            "this API key lacks the '{}' scope",
+            access.scope
+        )));
+    }
+    if let Some(allowed) = &key.project_id {
+        let (kind, id) = access.resource;
+        let same = if kind == "projects" {
+            allowed == id
+        } else {
+            sqlx::query_scalar::<_, String>("SELECT project_id FROM deployment WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await?
+                .as_ref()
+                == Some(allowed)
+        };
+        if !same {
+            return Err(ApiError::forbidden(
+                "this API key is restricted to another project",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn bearer_token(parts: &Parts) -> Option<String> {
@@ -191,5 +279,63 @@ mod tests {
         let pending = mint_pending(secret, 99).expect("mint_pending");
         assert_eq!(decode_pending(secret, &pending), Some(99));
         assert_eq!(session_user_id(secret, &pending), None);
+    }
+
+    fn scope(method: axum::http::Method, path: &str) -> Option<&'static str> {
+        super::key_access(&method, path).map(|a| a.scope)
+    }
+
+    #[test]
+    fn restricted_keys_fail_closed() {
+        use axum::http::Method;
+        // Account, team, admin and instance routes: never. Minting a key
+        // here would turn a restricted key into a full one.
+        for path in [
+            "/api/v1/keys",
+            "/api/v1/projects",
+            "/api/v1/deployments",
+            "/api/v1/teams/t1",
+            "/api/v1/admin/jobs",
+            "/api/auth/password",
+            "/api/mcp",
+            "/api/v1/projects/",
+        ] {
+            assert_eq!(scope(Method::GET, path), None, "{path}");
+            assert_eq!(scope(Method::POST, path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn key_scopes_by_route() {
+        use axum::http::Method;
+        let p = "/api/v1/projects/p1";
+        for (method, path, want) in [
+            (Method::GET, p.to_string(), "read"),
+            (Method::DELETE, p.to_string(), "manage"),
+            (Method::GET, format!("{p}/logs"), "read"),
+            (Method::GET, format!("{p}/env"), "env"),
+            (Method::PATCH, format!("{p}/env"), "env"),
+            (Method::GET, format!("{p}/export"), "env"),
+            (
+                Method::GET,
+                format!("{p}/protection/bypass-secret"),
+                "manage",
+            ),
+            (Method::POST, format!("{p}/deployments/upload"), "deploy"),
+            (
+                Method::POST,
+                format!("{p}/environments/prod/rollback"),
+                "deploy",
+            ),
+            (Method::POST, format!("{p}/domains"), "manage"),
+            (Method::GET, "/api/v1/deployments/d1/logs".into(), "read"),
+            (
+                Method::POST,
+                "/api/v1/deployments/d1/promote".into(),
+                "deploy",
+            ),
+        ] {
+            assert_eq!(scope(method, &path), Some(want), "{path}");
+        }
     }
 }

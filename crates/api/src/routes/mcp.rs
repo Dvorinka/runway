@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use crate::auth::AuthUser;
 use crate::error::{ApiError, ApiResult};
-use crate::routes::services::live_token_kinds;
+use crate::routes::services;
 use crate::state::AppState;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -238,7 +238,7 @@ fn tools() -> Value {
         ),
         tool(
             "create_cron_job",
-            "Schedule recurring deployments. schedule: 'every N minutes', 'every N hours', '*/N * * * *', or minutes. kind 'deploy' (default) or 'http' hits http_path with http_method.",
+            "Schedule recurring work. schedule: 'every N minutes', 'every N hours', '*/N * * * *', or minutes. kind 'deploy' (default) redeploys a branch; kind 'http' sends http_method to http_path on the project's production URL, signed with X-Runway-Cron-Signature. The signing secret is returned once.",
             json!({"type": "object", "required": ["project_id", "name", "schedule"],
                    "properties": {"project_id": {"type": "string"},
                                   "name": {"type": "string"},
@@ -246,9 +246,9 @@ fn tools() -> Value {
                                   "branch": {"type": "string"},
                                   "environment_id": {"type": "string"},
                                   "kind": {"type": "string", "enum": ["deploy","http"], "default": "deploy"},
-                                  "http_path": {"type": "string"},
+                                  "http_path": {"type": "string", "description": "path on the production deployment, starting with /"},
                                   "http_method": {"type": "string", "enum": ["GET","POST","PUT","PATCH","DELETE"]},
-                                  "secret": {"type": "string", "description": "encrypted secret sent to http targets (shown once)"}}}),
+                                  "secret": {"type": "string", "description": "signing secret for kind=http; generated when omitted"}}}),
             MUTATE_CREATE
         ),
         tool(
@@ -1044,7 +1044,8 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             let p = project_for(state, user_id, arg(args, "project_id")?).await?;
             let rows: Vec<crate::routes::projects::CronRow> = sqlx::query_as(
                 "SELECT id, name, schedule, branch, environment_id, enabled,
-                        last_run_at, next_run_at
+                        last_run_at, next_run_at, kind, http_path, http_method,
+                        last_status, last_error
                  FROM cron_job WHERE project_id = $1 ORDER BY created_at DESC",
             )
             .bind(&p.id)
@@ -1057,41 +1058,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "cron_jobs": jobs }))
         }
         "create_cron_job" => {
-            use crate::routes::projects::accessible_project_writer;
-            let project_id = arg(args, "project_id")?.to_string();
-            let project = accessible_project_writer(state, user_id, &project_id).await?;
-            let name = args["name"].as_str().unwrap_or("").trim();
-            let schedule = args["schedule"].as_str().unwrap_or("").trim();
-            if name.is_empty() || schedule.is_empty() {
-                return Err(ApiError::bad_request("name and schedule are required"));
-            }
-            let interval = runway_core::cron::parse_schedule(schedule);
-            if interval == 0 {
-                return Err(ApiError::bad_request(
-                    "invalid schedule — use 'every N minutes', 'every N hours', '*/N * * * *', or minutes",
-                ));
-            }
-            let branch = args["branch"].as_str().unwrap_or("main").to_string();
-            let environment_id = args["environment_id"].as_str().map(str::to_string);
-            let next_run = chrono::Utc::now() + chrono::Duration::minutes(interval as i64);
-            let jid = runway_core::slugify::token_hex(16);
-            let row: crate::routes::projects::CronRow = sqlx::query_as(
-                "INSERT INTO cron_job (id, project_id, name, schedule, branch,
-                                       environment_id, next_run_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7)
-                 RETURNING id, name, schedule, branch, environment_id, enabled,
-                           last_run_at, next_run_at",
-            )
-            .bind(&jid)
-            .bind(&project.id)
-            .bind(name)
-            .bind(schedule)
-            .bind(&branch)
-            .bind(&environment_id)
-            .bind(next_run)
-            .fetch_one(&state.db)
-            .await?;
-            Ok(crate::routes::projects::cron_json(&row))
+            use crate::routes::projects::{accessible_project_writer, insert_cron_job};
+            let project =
+                accessible_project_writer(state, user_id, arg(args, "project_id")?).await?;
+            let body = serde_json::from_value(args.clone())
+                .map_err(|e| ApiError::bad_request(e.to_string()))?;
+            insert_cron_job(state, &project, body).await
         }
         "set_cron_job" => {
             use crate::routes::projects::accessible_project_writer;
@@ -1108,7 +1080,8 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
                     updated_at = now()
                  WHERE id = $1 AND project_id = $2
                  RETURNING id, name, schedule, branch, environment_id, enabled,
-                           last_run_at, next_run_at",
+                           last_run_at, next_run_at, kind, http_path, http_method,
+                           last_status, last_error",
             )
             .bind(job_id)
             .bind(&project.id)
@@ -1320,151 +1293,35 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
         }
         "list_services" => {
             let p = project_for(state, user_id, arg(args, "project_id")?).await?;
-            let rows: Vec<runway_core::models::Storage> = sqlx::query_as(
-                "SELECT s.* FROM storage_project sp
-                 JOIN storage s ON s.id = sp.storage_id
-                 WHERE sp.project_id = $1 AND s.type IN ('blob', 'kv')
-                 ORDER BY s.created_at",
-            )
-            .bind(&p.id)
-            .fetch_all(&state.db)
-            .await?;
-            let mut services = Vec::new();
-            for storage in rows {
-                let kind = storage.r#type.as_str();
-                let (usage, token_kinds) = match kind {
-                    "kv" => {
-                        let (keys, bytes): (i64, i64) = sqlx::query_as(
-                            "SELECT count(*)::bigint, COALESCE(sum(octet_length(value)),0)::bigint
-                             FROM kv_entry WHERE project_id = $1",
-                        )
-                        .bind(&p.id)
-                        .fetch_one(&state.db)
-                        .await?;
-                        (
-                            json!({ "keys": keys, "bytes": bytes }),
-                            live_token_kinds(state, &p.id).await,
-                        )
-                    }
-                    "blob" => {
-                        let (objects, bytes): (i64, i64) = sqlx::query_as(
-                            "SELECT count(*)::bigint, COALESCE(sum(size),0)::bigint
-                             FROM blob_object WHERE project_id = $1",
-                        )
-                        .bind(&p.id)
-                        .fetch_one(&state.db)
-                        .await?;
-                        (
-                            json!({ "objects": objects, "bytes": bytes }),
-                            live_token_kinds(state, &p.id).await,
-                        )
-                    }
-                    _ => (json!({}), Vec::new()),
-                };
-                services.push(json!({
-                    "kind": kind,
-                    "status": storage.status,
-                    "managed": storage.config.get("managed").and_then(|v| v.as_bool()).unwrap_or(false),
-                    "usage": usage,
-                    "tokens": token_kinds,
-                }));
-            }
-            Ok(json!({ "services": services }))
+            services::services_value(state, &p.id).await
         }
-        "rotate_service_token" => {
-            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
-            let material = runway_core::service::rotate_pair(
-                &state.db,
-                &state.crypto,
-                arg(args, "project_id")?,
-            )
-            .await
-            .map_err(ApiError::from)?;
-            Ok(json!({ "ok": true, "secret": material.secret }))
-        }
+        "rotate_service_token" => services::rotate(state, user_id, arg(args, "project_id")?).await,
         "list_blob_objects" => {
-            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
-            let pid = arg(args, "project_id")?;
-            let prefix = args["prefix"].as_str().unwrap_or("");
-            let limit = args["limit"].as_i64().unwrap_or(100).clamp(1, 500);
-            let rows: Vec<runway_core::models::BlobObject> = if !prefix.is_empty() {
-                sqlx::query_as(
-                    "SELECT * FROM blob_object WHERE project_id = $1 AND key LIKE $2
-                     ORDER BY created_at DESC LIMIT $3",
-                )
-                .bind(pid)
-                .bind(format!("{prefix}%"))
-                .bind(limit)
-                .fetch_all(&state.db)
-                .await
-            } else {
-                sqlx::query_as(
-                    "SELECT * FROM blob_object WHERE project_id = $1
-                     ORDER BY created_at DESC LIMIT $2",
-                )
-                .bind(pid)
-                .bind(limit)
-                .fetch_all(&state.db)
-                .await
-            }?;
-            Ok(json!({
-                "objects": rows
-                    .iter()
-                    .map(|o| json!({
-                        "id": o.id, "key": o.key, "name": o.name, "content_type": o.content_type,
-                        "size": o.size, "created_at": o.created_at,
-                    }))
-                    .collect::<Vec<_>>(),
-                "count": rows.len(),
-            }))
+            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            services::blob_objects_value(state, &p.id, browse_query(args)).await
         }
         "delete_blob_object" => {
-            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
-            let object_id = arg(args, "object_id")?;
-            sqlx::query("DELETE FROM blob_object WHERE id = $1")
-                .bind(object_id)
-                .execute(&state.db)
-                .await?;
+            services::delete_object(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+                arg(args, "object_id")?,
+            )
+            .await?;
             Ok(json!({ "ok": true }))
         }
         "kv_entries" => {
-            let _p = project_for(state, user_id, arg(args, "project_id")?).await?;
-            let pid = arg(args, "project_id")?;
-            let prefix = args["prefix"].as_str().unwrap_or("");
-            let limit = args["limit"].as_i64().unwrap_or(100).clamp(1, 500);
-            let rows: Vec<(String, i64, String, chrono::DateTime<chrono::Utc>)> =
-                if !prefix.is_empty() {
-                    sqlx::query_as(
-                    "SELECT key, octet_length(value)::bigint, content_type, updated_at FROM kv_entry
-                     WHERE project_id = $1 AND key LIKE $2 ORDER BY key LIMIT $3",
-                )
-                .bind(pid)
-                .bind(format!("{prefix}%"))
-                .bind(limit)
-                .fetch_all(&state.db)
-                .await
-                } else {
-                    sqlx::query_as(
-                    "SELECT key, octet_length(value)::bigint, content_type, updated_at FROM kv_entry
-                     WHERE project_id = $1 ORDER BY key LIMIT $2",
-                )
-                .bind(pid)
-                .bind(limit)
-                .fetch_all(&state.db)
-                .await
-                }?;
-            let count = rows.len();
-            Ok(json!({
-                "entries": rows
-                    .into_iter()
-                    .map(|(key, size, content_type, updated_at)| {
-                        json!({ "key": key, "size": size, "contentType": content_type, "updatedAt": updated_at })
-                    })
-                    .collect::<Vec<_>>(),
-                "count": count,
-            }))
+            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            services::kv_entries_value(state, &p.id, browse_query(args)).await
         }
         _ => Err(ApiError::bad_request(format!("unknown tool '{name}'"))),
+    }
+}
+
+fn browse_query(args: &Value) -> services::BrowseQuery {
+    services::BrowseQuery {
+        prefix: args["prefix"].as_str().map(str::to_string),
+        limit: args["limit"].as_i64(),
     }
 }
 

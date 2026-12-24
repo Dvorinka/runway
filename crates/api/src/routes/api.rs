@@ -12,9 +12,10 @@ use runway_core::deploy;
 use runway_core::models::ApiKey;
 use runway_core::slugify::token_hex;
 
-use crate::auth::{verify_deploy_token, AuthUser};
+use crate::auth::{verify_deploy_token, AuthUser, KEY_SCOPES};
 use crate::error::{ApiError, ApiResult};
 use crate::routes::deployments::trigger_deployment;
+use crate::routes::projects::accessible_project;
 use crate::state::AppState;
 
 // ---------------------------------------------------------------------------
@@ -24,6 +25,11 @@ use crate::state::AppState;
 #[derive(Deserialize)]
 pub struct CreateKey {
     pub name: String,
+    /// Restrict the key to one project.
+    pub project_id: Option<String>,
+    /// Any of `read`, `deploy`, `env`, `manage`; empty = all of them.
+    #[serde(default)]
+    pub scopes: Vec<String>,
 }
 
 pub async fn create_key(
@@ -31,15 +37,33 @@ pub async fn create_key(
     State(state): State<AppState>,
     Json(body): Json<CreateKey>,
 ) -> ApiResult<Response> {
+    if let Some(bad) = body
+        .scopes
+        .iter()
+        .find(|s| !KEY_SCOPES.contains(&s.as_str()))
+    {
+        return Err(ApiError::bad_request(format!(
+            "unknown scope '{bad}' — use {}",
+            KEY_SCOPES.join(", ")
+        )));
+    }
+    if let Some(pid) = &body.project_id {
+        accessible_project(&state, user.user.id, pid).await?;
+    }
     let (raw, hash) = ApiKey::generate();
     let id = token_hex(16);
-    sqlx::query("INSERT INTO api_key (id, user_id, name, token) VALUES ($1,$2,$3,$4)")
-        .bind(&id)
-        .bind(user.user.id)
-        .bind(&body.name)
-        .bind(&hash)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO api_key (id, user_id, name, token, project_id, scopes)
+         VALUES ($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(&id)
+    .bind(user.user.id)
+    .bind(&body.name)
+    .bind(&hash)
+    .bind(&body.project_id)
+    .bind(json!(body.scopes))
+    .execute(&state.db)
+    .await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id, "token": raw }))).into_response())
 }
 
@@ -56,6 +80,8 @@ pub async fn list_keys(user: AuthUser, State(state): State<AppState>) -> ApiResu
                 "id": k.id,
                 "name": k.name,
                 "status": k.status,
+                "project_id": k.project_id,
+                "scopes": k.scopes,
                 "last_used_at": k.last_used_at,
                 "created_at": k.created_at,
             })
@@ -210,6 +236,23 @@ pub async fn openapi() -> Response {
         ("/api/deploy-hook/{token}", &[("post", "Unauthenticated deploy trigger — the hook token is the credential")]),
         ("/api/v1/projects/{id}/environments/{env_id}/rollback", &[("post", "Roll back an environment to its previous deployment")]),
         ("/api/v1/projects/{id}/events", &[("get", "SSE stream of project deployment events")]),
+        ("/api/v1/projects/{id}/cron", &[
+            ("get", "List cron jobs with last_status and last_error"),
+            ("post", "Create cron job {name, schedule, kind?: deploy|http, branch?, http_path?, http_method?, secret?}. kind=http returns the signing secret once"),
+        ]),
+        ("/api/v1/projects/{id}/cron/{job_id}", &[
+            ("patch", "Enable or pause a cron job {enabled}"),
+            ("delete", "Delete a cron job"),
+        ]),
+        ("/api/v1/projects/{id}/services", &[("get", "Managed primitives (blob, kv): status, usage, token kinds")]),
+        ("/api/v1/projects/{id}/services/{kind}", &[
+            ("post", "Enable blob or kv"),
+            ("delete", "Disable blob or kv, keeping data; ?purge=true deletes the data"),
+        ]),
+        ("/api/v1/projects/{id}/services/{kind}/rotate", &[("post", "Rotate the service token pair; secret returned once")]),
+        ("/api/v1/projects/{id}/services/blob/objects", &[("get", "List blob objects (?prefix&limit=1..500)")]),
+        ("/api/v1/projects/{id}/services/blob/objects/{object_id}", &[("delete", "Delete a blob object")]),
+        ("/api/v1/projects/{id}/services/kv/entries", &[("get", "List KV entries, metadata only (?prefix&limit=1..500)")]),
         ("/api/v1/deployments", &[("get", "Recent deployments across accessible projects, newest first (?limit=1..500, default 50; ?hours=N window)")]),
         ("/api/v1/deployments/{id}", &[("get", "Deployment details incl. status/conclusion/urls")]),
         ("/api/v1/deployments/{id}/cancel", &[("post", "Cancel a running deployment")]),
@@ -232,7 +275,7 @@ pub async fn openapi() -> Response {
         ("/api/v1/teams/{id}/webhooks/{webhook_id}", &[("delete", "Delete team webhook")]),
         ("/api/v1/keys", &[
             ("get", "List API keys"),
-            ("post", "Create API key {name} — raw ak_ returned once"),
+            ("post", "Create API key {name, project_id?, scopes?: read|deploy|env|manage} — raw ak_ returned once"),
         ]),
         ("/api/v1/keys/{id}", &[("delete", "Revoke an API key")]),
         ("/api/deploy", &[("post", "Trigger deploy with rw_ token {project, branch?}")]),

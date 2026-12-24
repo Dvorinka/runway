@@ -8,7 +8,7 @@ import {
   type RemoteNode,
 } from "@/lib/api";
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel } from "@/lib/gitproviders";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, Field, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, CopyButton, Field, Input, SectionHead, Skeleton } from "@/components/ui";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { fmtBytes, timeAgo } from "@/lib/utils";
 import { AppWindow, BookOpen, CheckCircle2, GitBranch, HardDrive, KeyRound, ListChecks, ListOrdered, Server, ShieldCheck, Smartphone, Trash2, User } from "@/components/icons";
@@ -219,25 +219,35 @@ function GithubApp() {
   );
 }
 
+const KEY_ACCESS = [
+  { value: "", label: "Full access" },
+  { value: "read,deploy", label: "Read and deploy" },
+  { value: "read", label: "Read only" },
+];
+
 function ApiKeys() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [name, setName] = useState("");
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [access, setAccess] = useState("");
   const [created, setCreated] = useState<{ id: string; token: string } | null>(null);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+
+  const projectName = (pid: string) => projects.find((p) => p.id === pid)?.name ?? "one project";
 
   const load = () =>
     api.apiKeys().then((r) => setKeys(r.keys)).catch((e) => setError(e.message));
   useEffect(() => {
     load();
+    api.projects().then((r) => setProjects(r.projects)).catch(() => setProjects([]));
   }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    setCopied(false);
     try {
-      const res = await api.createApiKey(name.trim());
+      const res = await api.createApiKey(name.trim(), projectId || undefined, access ? access.split(",") : []);
       setCreated(res);
       setName("");
       load();
@@ -246,23 +256,24 @@ function ApiKeys() {
     }
   }
 
-  function copyToken() {
-    if (!created) return;
-    navigator.clipboard.writeText(created.token).then(() => setCopied(true));
-  }
-
   return (
     <Card className="p-5">
       <SectionHead icon={KeyRound} title="API keys">
         Personal access tokens for the REST API and CLI (`runway login --key`).
       </SectionHead>
-      <form onSubmit={create} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+      <form onSubmit={create} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_170px_170px_auto]">
         <Input
-          placeholder="token name — e.g. laptop, ci"
+          placeholder="Name, e.g. laptop or ci"
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
         />
+        <ComboBox
+          value={projectId}
+          onChange={setProjectId}
+          options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+        />
+        <ComboBox value={access} onChange={setAccess} options={KEY_ACCESS} />
         <Button type="submit" size="sm">
           Create key
         </Button>
@@ -276,9 +287,7 @@ function ApiKeys() {
             <code className="min-w-0 flex-1 truncate font-mono text-xs">
               {created.token}
             </code>
-            <Button type="button" variant="outline" size="sm" onClick={copyToken}>
-              {copied ? "Copied" : "Copy"}
-            </Button>
+            <CopyButton value={created.token} label="Copy API key" />
           </div>
         </div>
       )}
@@ -300,9 +309,11 @@ function ApiKeys() {
               </div>
               <div className="text-xs text-muted-foreground">
                 created {timeAgo(k.created_at)}
-                {k.last_used_at
-                  ? ` · last used ${timeAgo(k.last_used_at)}`
-                  : " · never used"}
+                {k.last_used_at ? `, last used ${timeAgo(k.last_used_at)}` : ", never used"}
+                {(k.project_id || k.scopes.length > 0) &&
+                  `. Limited to ${k.project_id ? projectName(k.project_id) : "all projects"}: ${
+                    KEY_ACCESS.find((a) => a.value === k.scopes.join(","))?.label.toLowerCase() ?? k.scopes.join(", ")
+                  }`}
               </div>
             </div>
             {k.status !== "revoked" && (

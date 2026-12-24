@@ -1,307 +1,370 @@
 import { api, type Service } from "@/lib/api";
+import { Lamp } from "@/components/brand";
 import { toast } from "@/components/Toast";
-import { Button, EmptyState, Input } from "@/components/ui";
-import { cn } from "@/lib/utils";
-import { Err } from "./shared";
-import { useEffect, useState } from "react";
-import { Database, LayoutDashboard, RefreshCw, Trash2 } from "@/components/icons";
+import { Button, Card, CardFooter, CopyButton, EmptyState, Input, SectionHead, Skeleton, TimeAgo } from "@/components/ui";
+import { AlertTriangle, Database, HardDrive, KeyRound, RefreshCw } from "@/components/icons";
+import { fmtBytes } from "@/lib/utils";
+import { useCallback, useEffect, useState } from "react";
+import { DOCS, Err } from "./shared";
+
+type Kind = "blob" | "kv";
+
+interface Row {
+  id: string;
+  key: string;
+  size: number;
+  type: string;
+  at: string;
+}
+
+const KINDS: { kind: Kind; title: string; icon: typeof Database; pitch: string; noun: string }[] = [
+  {
+    kind: "blob",
+    title: "Blob storage",
+    icon: HardDrive,
+    pitch: "File uploads. Public files get an unguessable URL, private files need the secret token.",
+    noun: "file",
+  },
+  {
+    kind: "kv",
+    title: "KV store",
+    icon: Database,
+    pitch: "Small values by key, up to 64 KB each. Keys under public/ are open to the browser.",
+    noun: "key",
+  },
+];
+
+const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.");
 
 export function Services({ id }: { id: string }) {
-  const [services, setServices] = useState<Service[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [services, setServices] = useState<Service[] | null>(null);
   const [error, setError] = useState("");
-  const [secret, setSecret] = useState<{ kind: string; value: string } | null>(null);
-  const [activeKind, setActiveKind] = useState<"blob" | "kv" | null>(null);
-  const [objects, setObjects] = useState<{ id: string; key: string; size: number }[]>([]);
-  const [kvEntries, setKvEntries] = useState<{ key: string; size: number }[]>([]);
-  const [prefix, setPrefix] = useState("");
+  const [secret, setSecret] = useState("");
 
-  const load = () => {
-    setLoading(true);
-    api.services(id)
-      .then((r) => setServices(r.services))
-      .catch((e) => setError(e instanceof Error ? e.message : "failed to load services"))
-      .finally(() => setLoading(false));
-  };
-  useEffect(() => { load(); }, [id]);
+  const load = useCallback(
+    () =>
+      api
+        .services(id)
+        .then((r) => {
+          setServices(r.services);
+          setError("");
+        })
+        .catch((e) => setError(message(e))),
+    [id],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  async function enable(kind: "blob" | "kv") {
-    setError("");
+  async function rotate() {
     try {
-      await api.enableService(id, kind);
-      toast(`${kind} enabled`, "go");
-      load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `failed to enable ${kind}`);
+      setSecret((await api.rotateService(id, "kv")).secret);
+    } catch (e) {
+      toast(message(e), "stop");
     }
   }
 
-  async function disable(kind: "blob" | "kv", purge: boolean) {
-    setError("");
-    if (purge && !window.confirm(`Type "${kind}" to confirm purge (deletes all data):`)) {
-      // prompt-free guard: require exact match below via a second confirm
-      const confirm = window.prompt(`Confirm by typing ${kind}:`);
-      if (confirm !== kind) return;
-    }
-    try {
-      await api.disableService(id, kind, purge);
-      toast(`${kind} ${purge ? "purged" : "disabled"}`, "go");
-      load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `failed to disable ${kind}`);
-    }
+  if (!services) {
+    return error ? (
+      <Err msg={error} />
+    ) : (
+      <div className="max-w-3xl space-y-4">
+        <Skeleton className="h-44" />
+        <Skeleton className="h-44" />
+      </div>
+    );
   }
-
-  async function rotate(kind: "blob" | "kv") {
-    setError("");
-    try {
-      const res = await api.rotateService(id, kind);
-      setSecret({ kind, value: res.secret });
-      toast(`${kind} token rotated — secret shown once`, "go");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `failed to rotate ${kind}`);
-    }
-  }
-
-  async function loadObjects() {
-    try {
-      const r = await api.blobObjects(id, prefix);
-      setObjects(r.objects.map((o) => ({ id: o.id, key: o.key, size: o.size })));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "failed to load objects");
-    }
-  }
-
-  async function loadKv() {
-    try {
-      const r = await api.kvEntries(id, prefix);
-      setKvEntries(r.entries.map((e) => ({ key: e.key, size: e.size })));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "failed to load kv entries");
-    }
-  }
-
-  async function deleteObject(objectId: string) {
-    if (!window.confirm("Delete this blob object?")) return;
-    try {
-      await api.deleteBlobObject(id, objectId);
-      toast("Object deleted", "go");
-      loadObjects();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "failed to delete object");
-    }
-  }
-
-  const byKind = (kind: "blob" | "kv") => services.find((s) => s.kind === kind);
-  const blob = byKind("blob");
-  const kv = byKind("kv");
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-[20px] font-semibold tracking-[-0.015em]">Services</h2>
-          <p className="mt-1 text-[13.5px] text-muted-foreground">
-            Managed app primitives: blob storage and key/value. Reachable same-origin at
-            <code className="font-mono text-xs">/_runway/*</code> from deployments of this project.
-          </p>
-        </div>
-        {error && (
-          <div className="surface rounded-panel border border-destructive p-3 text-[12.5px] text-destructive">
-            {error}
-          </div>
-        )}
-      </div>
-
-      {loading ? (
-        <div className="h-[200px] flex items-center justify-center"><Err msg="Loading…" /></div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {["blob", "kv"].map((kind) => {
-            const s = services.find((x) => x.kind === kind);
-            const live = s ? s.tokens.join(",") : "";
-            const enabled = !!s;
-            return (
-              <section key={kind} className={cn("surface rounded-panel p-4", !enabled ? "opacity-70" : "")}>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    {kind === "blob" ? <Database className="h-5 w-5" /> : <LayoutDashboard className="h-5 w-5" />}
-                    <span className="font-semibold capitalize">{kind}</span>
-                  </div>
-                  <span className={cn("text-[11px] font-mono px-2 py-0.5 rounded border", enabled ? "bg-green/10 border-green text-green" : "bg-amber/10 border-amber text-amber")}>
-                    {enabled ? "active" : "inactive"}
-                  </span>
-                </div>
-                <div className="space-y-2 text-[12.5px]">
-                  {enabled ? (
-                    <>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Status</span>
-                        <span className="font-mono">{s.status}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Managed</span>
-                        <span className="font-mono">{s.managed ? "yes" : "no"}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Usage</span>
-                        <span className="font-mono">
-                          {s.usage.keys != null ? `${s.usage.keys} keys · ${fmtBytes(s.usage.bytes)}` : s.usage.objects != null ? `${s.usage.objects} objects · ${fmtBytes(s.usage.bytes)}` : "—"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Tokens</span>
-                        <span className="font-mono text-[11px] truncate max-w-[140px] title={live}">{live}</span>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button
-                          onClick={() => disable(kind, false)}
-                          variant="outline"
-                          size="sm"
-                        >
-                          Disable
-                        </Button>
-                        <Button onClick={() => rotate(kind)} size="sm">
-                          Rotate token
-                        </Button>
-                        <Button
-                          onClick={() => disable(kind, true)}
-                          variant="destructive"
-                          size="sm"
-                        >
-                          Purge data
-                        </Button>
-                      </div>
-                    </>
-                  ) : (
-                    <Button onClick={() => enable(kind as "blob" | "kv")} size="sm">
-                      Enable {kind}
-                    </Button>
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Primitive detail panels */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {blob && (
-          <section className="surface rounded-panel p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold">Blob objects</h3>
-              <Button onClick={loadObjects} size="sm" icon={<RefreshCw className="h-4 w-4" />}>
-                Refresh
+    <div className="max-w-3xl space-y-4">
+      <Err msg={error} />
+      {KINDS.map((k) => (
+        <Primitive key={k.kind} id={id} meta={k} service={services.find((s) => s.kind === k.kind)} reload={load} />
+      ))}
+      {services.length > 0 && (
+        <Card className="p-5">
+          <SectionHead
+            icon={KeyRound}
+            title="Access tokens"
+            action={
+              <Button variant="outline" size="sm" onClick={rotate}>
+                Rotate
               </Button>
-                Refresh
-              </Button>
+            }
+          >
+            Server code reads <code className="font-mono text-[12px]">RUNWAY_SERVICE_TOKEN</code> from its environment. Browsers
+            get a public token from <code className="font-mono text-[12px]">/_runway/config</code>.
+          </SectionHead>
+          {secret && (
+            <div className="rounded-control border border-hold/40 bg-hold/10 p-3">
+              <p className="text-[12.5px] text-foreground">
+                New secret, shown once. Redeploy so running deployments pick it up: they keep the old one, which no longer works.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{secret}</code>
+                <CopyButton value={secret} label="Copy secret" />
+              </div>
             </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="filter by prefix…"
-                value={prefix}
-                onChange={(e) => setPrefix(e.target.value)}
-                className="flex-1 text-[12px]"
-              />
-              <Button onClick={loadObjects} size="sm">Go</Button>
-            </div>
-            {objects.length === 0 && !loading && (
-              <EmptyState icon={<Database className="h-6 w-6" />} title="No blob objects" hint="Uploaded files land here." />
-            )}
-            <table className="w-full text-[12px]">
-              <thead>
-                <tr className="text-muted-foreground border-b">
-                  <th className="text-left pb-1">Key</th>
-                  <th className="text-right pb-1">Size</th>
-                  <th className="text-right pb-1 w-20">Delete</th>
-                </tr>
-              </thead>
-              <tbody>
-                {objects.map((o) => (
-                  <tr key={o.id} className="border-b">
-                    <td className="pb-1 font-mono truncate max-w-[200px]" title={o.key}>{o.key}</td>
-                    <td className="pb-1 text-right font-mono">{fmtBytes(o.size)}</td>
-                    <td className="pb-1 text-right">
-                      <Button onClick={() => deleteObject(o.id)} variant="destructive" size="sm" className="h-6 px-2">
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        )}
-        {kv && (
-          <section className="surface rounded-panel p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold">KV entries</h3>
-              <Button onClick={loadKv} size="sm" icon={<RefreshCw className="h-4 w-4" />}>
-                Refresh
-              </Button>
-                Refresh
-              </Button>
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="filter by prefix…"
-                value={prefix}
-                onChange={(e) => setPrefix(e.target.value)}
-                className="flex-1 text-[12px]"
-              />
-              <Button onClick={loadKv} size="sm">Go</Button>
-            </div>
-            {kvEntries.length === 0 && !loading && (
-              <EmptyState icon={<LayoutDashboard className="h-6 w-6" />} title="No KV entries" hint="Published keys land here." />
-            )}
-            <table className="w-full text-[12px]">
-              <thead>
-                <tr className="text-muted-foreground border-b">
-                  <th className="text-left pb-1">Key</th>
-                  <th className="text-right pb-1">Size</th>
-                </tr>
-              </thead>
-              <tbody>
-                {kvEntries.map((e) => (
-                  <tr key={e.key} className="border-b">
-                    <td className="pb-1 font-mono truncate max-w-[260px]" title={e.key}>{e.key}</td>
-                    <td className="pb-1 text-right font-mono">{fmtBytes(e.size)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        )}
-      </div>
-
-      {secret && (
-        <div className="surface rounded-panel border border-amber p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Save className="h-4 w-4 text-amber" />
-            <span className="font-semibold text-amber">{secret.kind} token rotated</span>
-          </div>
-          <div className="mb-2 text-[12px] text-muted-foreground">Secret (shown once — copy it):</div>
-          <div className="flex gap-2">
-            <input
-              readOnly
-              value={secret.value}
-              className="flex-1 font-mono text-[12px] bg-background border border-input rounded px-2 py-1.5 select-all"
-              onFocus={(e) => e.target.select()}
-            />
-            <Button size="sm" onClick={() => navigator.clipboard.writeText(secret.value).then(() => setSecret(null)).then(() => toast("Copied", "go"))}>Copy</Button>
-          </div>
-          <p className="mt-2 text-[11.5px] text-muted-foreground">The secret takes effect on the next deployment (env is a deploy-time snapshot).</p>
-        </div>
+          )}
+          <CardFooter doc={`${DOCS}/service-plane.md`} docLabel="How to call the services" />
+        </Card>
       )}
     </div>
   );
 }
 
-function fmtBytes(n: number | null | undefined): string {
-  const b = n ?? 0;
-  if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(1)} GB`;
-  if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(0)} MB`;
-  if (b >= 1024) return `${(b / 1024).toFixed(0)} KB`;
-  return `${b} B`;
+function Primitive({
+  id,
+  meta,
+  service,
+  reload,
+}: {
+  id: string;
+  meta: (typeof KINDS)[number];
+  service: Service | undefined;
+  reload: () => Promise<void>;
+}) {
+  const { kind, title, icon, pitch, noun } = meta;
+  const [busy, setBusy] = useState(false);
+  const [purging, setPurging] = useState(false);
+  const [typed, setTyped] = useState("");
+  const active = service?.status === "active";
+  const count = service?.usage.objects ?? service?.usage.keys ?? 0;
+
+  async function run(action: () => Promise<unknown>, done: string, tone: "go" | "off" = "go") {
+    setBusy(true);
+    try {
+      await action();
+      toast(done, tone);
+      setPurging(false);
+      setTyped("");
+      await reload();
+    } catch (e) {
+      toast(message(e), "stop");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="p-5">
+      <SectionHead
+        icon={icon}
+        title={title}
+        action={
+          active ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => run(() => api.disableService(id, kind), `${title} turned off, data kept`, "off")}
+            >
+              Turn off
+            </Button>
+          ) : (
+            <Button size="sm" disabled={busy} onClick={() => run(() => api.enableService(id, kind), `${title} is on`)}>
+              Turn on
+            </Button>
+          )
+        }
+      >
+        {pitch}
+      </SectionHead>
+
+      {service && (
+        <>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px]">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Lamp tone={active ? "go" : "off"} size={7} />
+              {active ? "On" : "Off, data kept"}
+            </span>
+            <span className="tabular text-muted-foreground">
+              {count.toLocaleString()} {noun}
+              {count === 1 ? "" : "s"}, {fmtBytes(service.usage.bytes ?? 0)}
+            </span>
+          </div>
+          <Browser id={id} kind={kind} noun={noun} icon={icon} onChange={reload} />
+          <CardFooter>
+            {purging ? (
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(() => api.disableService(id, kind, true), `${title} data deleted`, "off");
+                }}
+              >
+                <Input
+                  autoFocus
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  placeholder={`Type ${kind} to confirm`}
+                  className="h-8 w-44"
+                />
+                <Button type="submit" variant="destructive" size="sm" disabled={busy || typed !== kind}>
+                  Delete all data
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setPurging(false)}>
+                  Cancel
+                </Button>
+              </form>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={() => setPurging(true)}>
+                Delete all data
+              </Button>
+            )}
+          </CardFooter>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function Browser({
+  id,
+  kind,
+  noun,
+  icon,
+  onChange,
+}: {
+  id: string;
+  kind: Kind;
+  noun: string;
+  icon: typeof Database;
+  onChange: () => void;
+}) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [prefix, setPrefix] = useState("");
+  const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState("");
+
+  const load = useCallback(
+    async (p: string) => {
+      try {
+        setRows(
+          kind === "blob"
+            ? (await api.blobObjects(id, p)).objects.map((o) => ({
+                id: o.id,
+                key: o.name ? `${o.key} (${o.name})` : o.key,
+                size: o.size,
+                type: o.content_type,
+                at: o.created_at,
+              }))
+            : (await api.kvEntries(id, p)).entries.map((e) => ({
+                id: e.key,
+                key: e.key,
+                size: e.size,
+                type: e.contentType,
+                at: e.updatedAt,
+              })),
+        );
+        setError("");
+      } catch (e) {
+        setError(message(e));
+      }
+    },
+    [id, kind],
+  );
+  useEffect(() => {
+    load("");
+  }, [load]);
+
+  async function remove(objectId: string) {
+    setConfirming("");
+    try {
+      await api.deleteBlobObject(id, objectId);
+      toast("File deleted", "off");
+      load(prefix);
+      onChange();
+    } catch (e) {
+      toast(message(e), "stop");
+    }
+  }
+
+  if (error) {
+    return (
+      <p className="mt-4 flex items-center gap-2 text-[13px] text-stop">
+        <AlertTriangle className="h-4 w-4" />
+        {error}
+      </p>
+    );
+  }
+  if (!rows) return <Skeleton className="mt-4 h-24" />;
+  if (rows.length === 0 && !prefix) {
+    return (
+      <EmptyState
+        icon={icon}
+        className="mt-4 py-8"
+        title={kind === "blob" ? "No files yet" : "No keys yet"}
+        hint={
+          kind === "blob"
+            ? "Your app uploads with PUT /_runway/blob. Redeploy first if it was live before you turned this on."
+            : "Your app writes with PUT /_runway/kv/<key>. Redeploy first if it was live before you turned this on."
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="mt-4">
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          load(prefix);
+        }}
+      >
+        <Input
+          value={prefix}
+          onChange={(e) => {
+            setPrefix(e.target.value);
+            if (!e.target.value) load("");
+          }}
+          placeholder="Starts with, e.g. public/"
+          className="h-8 font-mono text-[12.5px]"
+        />
+        <Button type="submit" variant="outline" size="sm">
+          Filter
+        </Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Refresh" onClick={() => load(prefix)}>
+          <RefreshCw />
+        </Button>
+      </form>
+      {rows.length === 0 ? (
+        <p className="py-6 text-center text-[13px] text-muted-foreground">No {noun}s start with that.</p>
+      ) : (
+        <ul className="mt-2 max-h-80 divide-y divide-border overflow-y-auto">
+          {rows.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate font-mono text-[12.5px]" title={r.key}>
+                  {r.key}
+                </p>
+                <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                  {fmtBytes(r.size)}, {r.type}, <TimeAgo at={r.at} />
+                </p>
+              </div>
+              {kind === "blob" &&
+                (confirming === r.id ? (
+                  <span className="flex shrink-0 gap-1">
+                    <Button variant="destructive" size="sm" onClick={() => remove(r.id)}>
+                      Delete
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setConfirming("")}>
+                      Keep
+                    </Button>
+                  </span>
+                ) : (
+                  <Button variant="ghost" size="sm" onClick={() => setConfirming(r.id)}>
+                    Delete
+                  </Button>
+                ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length === 100 && (
+        <p className="mt-2 text-[12px] text-faint">Showing the first 100. Filter to narrow it down.</p>
+      )}
+    </div>
+  );
 }
