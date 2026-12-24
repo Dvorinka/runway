@@ -455,6 +455,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/deployments", get(routes::deployments::index))
         .route("/api/v1/deployments/{id}", get(routes::deployments::get))
         .route(
+            "/api/v1/deployments/{id}/preview",
+            get(routes::deployments::preview),
+        )
+        .route(
             "/api/v1/deployments/{id}/cancel",
             post(routes::deployments::cancel),
         )

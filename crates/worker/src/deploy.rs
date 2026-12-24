@@ -541,15 +541,21 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     let app_port = deployment.serve_port();
     let router = format!("deployment-{deployment_id}");
     let project_slug = project.slug.clone().unwrap_or_else(|| project.id.clone());
+    let imm_host = format!(
+        "{}.{}",
+        deployment.slug(&project_slug),
+        ctx.settings.deploy_domain
+    );
+    let preview_router = format!("{router}-preview");
+    let preview_mw = format!("{router}-preview");
+    let preview_tok =
+        runway_core::traefik::preview_token(&ctx.settings.secret_key, &project.id);
+    let dash_origin = runway_core::traefik::dashboard_origin(&ctx.settings);
     let mut labels = HashMap::from([
         ("traefik.enable".into(), "true".into()),
         (
             format!("traefik.http.routers.{router}.rule"),
-            format!(
-                "Host(`{}.{}`)",
-                deployment.slug(&project_slug),
-                ctx.settings.deploy_domain
-            ),
+            format!("Host(`{imm_host}`)"),
         ),
         (
             format!("traefik.http.routers.{router}.service"),
@@ -558,6 +564,30 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         (
             format!("traefik.http.routers.{router}.priority"),
             "10".into(),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.rule"),
+            format!("Host(`{imm_host}`) && Query(`_runway_preview`, `{preview_tok}`)"),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.service"),
+            format!("{router}@docker"),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.priority"),
+            "200".into(),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.middlewares"),
+            format!("{preview_mw}@docker"),
+        ),
+        (
+            format!("traefik.http.middlewares.{preview_mw}.headers.customresponseheaders.X-Frame-Options"),
+            String::new(),
+        ),
+        (
+            format!("traefik.http.middlewares.{preview_mw}.headers.customresponseheaders.Content-Security-Policy"),
+            format!("frame-ancestors {dash_origin}"),
         ),
         (
             format!("traefik.http.services.{router}.loadbalancer.server.port"),
@@ -576,20 +606,24 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ("runway.workspace_network".into(), workspace_network.clone()),
     ]);
     if ctx.settings.traefik_tls() {
-        labels.insert(
-            format!("traefik.http.routers.{router}.entrypoints"),
-            "websecure".into(),
-        );
-        labels.insert(format!("traefik.http.routers.{router}.tls"), "true".into());
-        labels.insert(
-            format!("traefik.http.routers.{router}.tls.certresolver"),
-            "le".into(),
-        );
+        for r in [&router, &preview_router] {
+            labels.insert(
+                format!("traefik.http.routers.{r}.entrypoints"),
+                "websecure".into(),
+            );
+            labels.insert(format!("traefik.http.routers.{r}.tls"), "true".into());
+            labels.insert(
+                format!("traefik.http.routers.{r}.tls.certresolver"),
+                "le".into(),
+            );
+        }
     } else {
-        labels.insert(
-            format!("traefik.http.routers.{router}.entrypoints"),
-            "web".into(),
-        );
+        for r in [&router, &preview_router] {
+            labels.insert(
+                format!("traefik.http.routers.{r}.entrypoints"),
+                "web".into(),
+            );
+        }
     }
 
     // -- Resource limits -----------------------------------------------

@@ -958,7 +958,7 @@ function DeploymentDetail({ id }: { id: string }) {
                 )}
               </Fact>
             </dl>
-            {mainUrl && <LivePreview url={mainUrl} />}
+            {mainUrl && <LivePreview url={mainUrl} deploymentId={dep.id} />}
           </div>
         )}
       </section>

@@ -41,6 +41,24 @@ export interface PromotionDiff {
   redirects: KeyDiff;
 }
 
+export interface DeploymentPreview {
+  embeddable: boolean;
+  probed: boolean;
+  iframe_url?: string;
+  display_url: string;
+  status?: number | null;
+  content_type?: string | null;
+  reason?: string | null;
+  via_fallback?: boolean;
+  og?: {
+    title?: string;
+    description?: string;
+    og?: Record<string, string>;
+    twitter?: Record<string, string>;
+    favicon?: string;
+  } | null;
+}
+
 export interface Deployment {
   id: string;
   project_id: string;
@@ -555,6 +573,10 @@ export const api = {
         favicon?: string;
       };
     }>(`/api/v1/deployments/${id}/og?path=${encodeURIComponent(path)}`),
+  deploymentPreview: (id: string, preferPrimary = false) =>
+    req<DeploymentPreview>(
+      `/api/v1/deployments/${id}/preview${preferPrimary ? "?prefer=primary" : ""}`,
+    ),
   deploymentFiles: (id: string) =>
     req<{ ok: boolean; files?: { path: string; size: number }[]; reason?: string }>(
       `/api/v1/deployments/${id}/files`,

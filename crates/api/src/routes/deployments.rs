@@ -363,6 +363,268 @@ pub(super) async fn deployment_details(
     Ok(body)
 }
 
+#[derive(Deserialize)]
+pub struct PreviewQuery {
+    pub prefer: Option<String>,
+}
+
+fn with_preview_token(url: &str, token: &str) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}_runway_preview={token}")
+}
+
+fn csp_allows_origin(csp: &str, target_origin: &str) -> Option<bool> {
+    let parsed_target = reqwest::Url::parse(target_origin).ok()?;
+    let target_scheme = parsed_target.scheme();
+    let target_host = parsed_target.host_str()?;
+    for directive in csp.split(';') {
+        let mut parts = directive.split_whitespace();
+        let Some(name) = parts.next() else {
+            continue;
+        };
+        if !name.eq_ignore_ascii_case("frame-ancestors") {
+            continue;
+        }
+        for tok in parts {
+            let t = tok.to_ascii_lowercase();
+            if t == "'none'" {
+                return Some(false);
+            }
+            if t == "*" {
+                return Some(true);
+            }
+            if t == "https:" && target_scheme == "https" {
+                return Some(true);
+            }
+            if t == "http:" && target_scheme == "http" {
+                return Some(true);
+            }
+            if t == target_origin.to_ascii_lowercase() {
+                return Some(true);
+            }
+            if let Some(rest) = t.strip_prefix("https://*.") {
+                if target_scheme == "https"
+                    && (target_host.ends_with(&format!(".{rest}")) || target_host == rest)
+                {
+                    return Some(true);
+                }
+            }
+            if let Some(rest) = t.strip_prefix("http://*.") {
+                if target_scheme == "http"
+                    && (target_host.ends_with(&format!(".{rest}")) || target_host == rest)
+                {
+                    return Some(true);
+                }
+            }
+            if let Some(rest) = t.strip_prefix("*.") {
+                if target_host.ends_with(&format!(".{rest}")) {
+                    return Some(true);
+                }
+            }
+        }
+        return Some(false);
+    }
+    None
+}
+
+/// Inspect response headers to tell whether `dashboard_origin` can embed
+/// the page in an iframe. CSP `frame-ancestors` supersedes `X-Frame-Options`.
+fn frame_block_reason(
+    headers: &reqwest::header::HeaderMap,
+    page_origin: &str,
+    dashboard_origin: &str,
+) -> Option<String> {
+    let mut csp_verdict: Option<bool> = None;
+    for val in headers.get_all(reqwest::header::CONTENT_SECURITY_POLICY) {
+        if let Ok(s) = val.to_str() {
+            if let Some(allowed) = csp_allows_origin(s, dashboard_origin) {
+                csp_verdict = Some(csp_verdict.unwrap_or(true) && allowed);
+            }
+        }
+    }
+    if let Some(allowed) = csp_verdict {
+        return if allowed {
+            None
+        } else {
+            Some("Blocked by Content-Security-Policy frame-ancestors".into())
+        };
+    }
+    for val in headers.get_all(reqwest::header::X_FRAME_OPTIONS) {
+        if let Ok(s) = val.to_str() {
+            let v = s.trim().to_ascii_lowercase();
+            if v == "deny" || (v == "sameorigin" && page_origin != dashboard_origin) {
+                return Some(format!("Blocked by X-Frame-Options: {}", s.trim()));
+            }
+        }
+    }
+    None
+}
+
+/// `GET /api/v1/deployments/{id}/preview` — probe candidate URLs for the
+/// dashboard `LivePreview` iframe, falling back to the Runway alias or
+/// `?_runway_preview=<token>` edge route when a custom domain or origin
+/// emits frame-blocking headers.
+pub async fn preview(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<PreviewQuery>,
+) -> ApiResult<Response> {
+    let (dep, project) = accessible_deployment(&state, user.user.id, &id).await?;
+    let details = deployment_details(&state, &dep, &project).await?;
+    let primary_domains =
+        crate::routes::projects::primary_domains(&state, &[project.id.as_str()]).await?;
+    let primary_url = crate::routes::projects::project_primary_url(
+        &state,
+        &project,
+        primary_domains.get(&project.id),
+    );
+    let project_url = project.url(&state.settings);
+    let dep_preview_url = details["preview_url"].as_str().map(str::to_string);
+    let prod_current = details["prod_state"]["current_deployment_id"].as_str();
+    let env_current = details["env_state"]["current_deployment_id"].as_str();
+    let token = runway_core::traefik::preview_token(&state.settings.secret_key, &project.id);
+    let dash_origin = runway_core::traefik::dashboard_origin(&state.settings);
+
+    let prefer_primary =
+        q.prefer.as_deref() == Some("primary") && prod_current == Some(dep.id.as_str());
+    let display_url = if prefer_primary {
+        primary_url.clone()
+    } else if let Some(u) = &dep_preview_url {
+        u.clone()
+    } else {
+        dep.url(project.slug.as_deref().unwrap_or(&project.id), &state.settings)
+    };
+
+    let mut candidates: Vec<(String, bool)> = Vec::new();
+    let mut push = |url: String, is_fallback: bool| {
+        if !candidates.iter().any(|(u, _)| u == &url) {
+            candidates.push((url, is_fallback));
+        }
+    };
+    if prefer_primary {
+        push(primary_url.clone(), false);
+        push(project_url.clone(), true);
+        push(with_preview_token(&project_url, &token), true);
+        push(with_preview_token(&primary_url, &token), true);
+    } else {
+        if let Some(u) = &dep_preview_url {
+            push(u.clone(), false);
+            push(with_preview_token(u, &token), true);
+        }
+        if prod_current == Some(dep.id.as_str()) {
+            push(project_url.clone(), true);
+            push(with_preview_token(&project_url, &token), true);
+        } else if env_current == Some(dep.id.as_str()) {
+            let domains = deploy::alias_domains(&dep, &project, &state.settings);
+            if let Some(eu) = domains.get("environment_url") {
+                push(eu.clone(), true);
+                push(with_preview_token(eu, &token), true);
+            }
+        }
+    }
+    if candidates.is_empty() {
+        return Ok(Json(json!({
+            "embeddable": false,
+            "probed": false,
+            "display_url": display_url,
+            "reason": "Deployment is not serving right now",
+        }))
+        .into_response());
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .build()
+        .map_err(ApiError::internal)?;
+
+    let mut saw_http_response = false;
+    let mut last_status: Option<u16> = None;
+    let mut last_ct: Option<String> = None;
+    let mut last_reason: Option<String> = None;
+    let mut last_og: Option<runway_core::opengraph::OgReport> = None;
+
+    for (cand, is_fallback) in &candidates {
+        let resp = match client.get(cand).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last_reason = Some(format!("Could not reach site: {e}"));
+                continue;
+            }
+        };
+        saw_http_response = true;
+        let code = resp.status().as_u16();
+        last_status = Some(code);
+        let ct = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        last_ct = (!ct.is_empty()).then(|| ct.clone());
+        let final_origin = resp.url().origin().ascii_serialization();
+        let blocked = frame_block_reason(resp.headers(), &final_origin, &dash_origin);
+
+        if resp.status().is_success() {
+            let ct_low = ct.to_ascii_lowercase();
+            let is_html = ct_low.contains("text/html") || ct_low.contains("application/xhtml+xml");
+            if !is_html {
+                last_reason = Some(if ct.is_empty() {
+                    "Site returned a non-HTML response".into()
+                } else {
+                    format!("Non-HTML response ({ct})")
+                });
+                break;
+            }
+            if let Some(reason) = blocked {
+                if let Ok(bytes) = resp.bytes().await {
+                    let html = String::from_utf8_lossy(&bytes[..bytes.len().min(64 * 1024)]);
+                    last_og = Some(runway_core::opengraph::parse(&html));
+                }
+                last_reason = Some(reason);
+                continue;
+            }
+            return Ok(Json(json!({
+                "embeddable": true,
+                "probed": true,
+                "iframe_url": cand,
+                "display_url": display_url,
+                "status": code,
+                "via_fallback": is_fallback,
+            }))
+            .into_response());
+        }
+
+        last_reason = Some(format!("Site returned HTTP {code}"));
+        if code != 401 {
+            break;
+        }
+    }
+
+    if !saw_http_response {
+        return Ok(Json(json!({
+            "embeddable": true,
+            "probed": false,
+            "iframe_url": display_url,
+            "display_url": display_url,
+            "via_fallback": false,
+        }))
+        .into_response());
+    }
+
+    Ok(Json(json!({
+        "embeddable": false,
+        "probed": true,
+        "display_url": display_url,
+        "status": last_status,
+        "content_type": last_ct,
+        "reason": last_reason,
+        "og": last_og,
+    }))
+    .into_response())
+}
+
 pub async fn cancel(
     user: AuthUser,
     State(state): State<AppState>,
@@ -1268,4 +1530,51 @@ async fn import_vercel_json(path: &std::path::Path) -> ApiResult<Option<Value>> 
         .await
         .map_err(ApiError::internal)?;
     Ok(Some(Value::Object(rj)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::header::{HeaderMap, HeaderValue, CONTENT_SECURITY_POLICY, X_FRAME_OPTIONS};
+
+    #[test]
+    fn frame_block_reason_handles_xfo_and_csp_precedence() {
+        let dash = "https://rw.tdvorak.dev";
+
+        let mut h = HeaderMap::new();
+        assert_eq!(frame_block_reason(&h, "https://app.test", dash), None);
+
+        h.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+        assert!(frame_block_reason(&h, "https://app.test", dash).is_some());
+
+        h.insert(X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+        assert!(frame_block_reason(&h, "https://app.test", dash).is_some());
+        assert_eq!(frame_block_reason(&h, dash, dash), None);
+
+        // CSP frame-ancestors overrides X-Frame-Options in modern browsers.
+        h.insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("frame-ancestors https://rw.tdvorak.dev"),
+        );
+        assert_eq!(frame_block_reason(&h, "https://app.test", dash), None);
+
+        h.insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("frame-ancestors https://*.tdvorak.dev"),
+        );
+        assert_eq!(frame_block_reason(&h, "https://app.test", dash), None);
+
+        h.insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("frame-ancestors 'self'"),
+        );
+        assert!(frame_block_reason(&h, "https://app.test", dash).is_some());
+
+        // Multiple CSP headers intersect.
+        h.append(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("frame-ancestors *"),
+        );
+        assert!(frame_block_reason(&h, "https://app.test", dash).is_some());
+    }
 }

@@ -19,6 +19,73 @@ pub fn config_path(data_dir: &str, project_id: &str) -> PathBuf {
         .join(format!("project_{project_id}.yml"))
 }
 
+/// Public origin of the dashboard/API (used by preview `frame-ancestors`).
+pub fn dashboard_origin(settings: &Settings) -> String {
+    format!("{}://{}", settings.url_scheme, settings.app_hostname)
+}
+
+/// Deterministic per-project query token authorizing the `preview-frame`
+/// sibling router that strips frame-blocking headers for the dashboard iframe.
+pub fn preview_token(secret_key: &str, project_id: &str) -> String {
+    crate::crypto::hmac_sha256_hex(
+        secret_key.as_bytes(),
+        format!("preview:{project_id}").as_bytes(),
+    )[..32]
+        .to_string()
+}
+
+/// Attach `preview-frame` sibling routers so the dashboard can embed sites
+/// whose origin or edge proxy emits `X-Frame-Options: DENY` or restrictive CSP,
+/// without weakening headers for public traffic.
+fn attach_preview_routers(
+    routers: &mut serde_json::Map<String, Value>,
+    middlewares: &mut serde_json::Map<String, Value>,
+    origin: &str,
+    token: &str,
+) {
+    let mut siblings: Vec<(String, Value)> = Vec::new();
+    for (key, router) in routers.iter() {
+        let is_entry = (key.starts_with("router-alias-") || key.starts_with("router-domain-"))
+            && !key.ends_with("-bypass")
+            && !key.ends_with("-preview");
+        if !is_entry {
+            continue;
+        }
+        let Some(rule) = router["rule"].as_str() else {
+            continue;
+        };
+        let mut preview = router.clone();
+        preview["rule"] = json!(format!("{rule} && Query(`_runway_preview`, `{token}`)"));
+        preview["priority"] = json!(200);
+        let mut mws: Vec<Value> = router["middlewares"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| m.as_str() != Some("protect"))
+            .collect();
+        mws.push(json!("preview-frame"));
+        preview["middlewares"] = json!(mws);
+        siblings.push((format!("{key}-preview"), preview));
+    }
+    if !siblings.is_empty() {
+        middlewares.insert(
+            "preview-frame".into(),
+            json!({
+                "headers": {
+                    "customResponseHeaders": {
+                        "X-Frame-Options": "",
+                        "Content-Security-Policy": format!("frame-ancestors {origin}"),
+                    }
+                }
+            }),
+        );
+        for (key, router) in siblings {
+            routers.insert(key, router);
+        }
+    }
+}
+
 /// Write a YAML config atomically (temp + rename).
 pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -485,12 +552,17 @@ pub async fn update_project_config(
         }
     }
 
+    let preview_tok = preview_token(&settings.secret_key, &project.id);
+    let dash_origin = dashboard_origin(settings);
+    attach_preview_routers(&mut routers, &mut middlewares, &dash_origin, &preview_tok);
+
     // `/_runway-rum` → API. The longer rule wins over plain `Host()`.
     // `runway@docker` is the compose-defined service for the app itself.
-    for host in rum_hosts {
+    for host in &rum_hosts {
         let mut router = json!({
             "rule": format!("Host(`{host}`) && PathPrefix(`/_runway-rum`)"),
             "service": "runway@docker",
+            "priority": 240,
             "entryPoints": entry_points,
         });
         if https {
@@ -507,6 +579,7 @@ pub async fn update_project_config(
         let mut router = json!({
             "rule": format!("Host(`{host}`) && PathPrefix(`/_runway/`)"),
             "service": "runway@docker",
+            "priority": 240,
             "entryPoints": entry_points,
         });
         if https {
@@ -633,5 +706,63 @@ mod tests {
         assert!(!tdir.join("project_bad.yml").exists());
         assert!(!tdir.join("project_nohttp.yml").exists());
         tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
+
+    #[test]
+    fn preview_routers_strip_xfo_and_bypass_protect() {
+        let mut routers = serde_json::Map::new();
+        let mut middlewares = serde_json::Map::new();
+        routers.insert(
+            "router-alias-1".into(),
+            json!({
+                "rule": "Host(`app.deploy.test`)",
+                "service": "deployment-1@docker",
+                "middlewares": ["fw-allowlist", "protect", "cdn-html"],
+                "entryPoints": ["web"],
+            }),
+        );
+        routers.insert(
+            "router-assets-1".into(),
+            json!({
+                "rule": "Host(`app.deploy.test`) && PathRegexp(`\\.js$`)",
+                "service": "deployment-1@docker",
+                "middlewares": ["cdn-assets"],
+                "entryPoints": ["web"],
+            }),
+        );
+        routers.insert(
+            "router-alias-1-bypass".into(),
+            json!({
+                "rule": "Host(`app.deploy.test`) && Headers(`x-runway-protection-bypass`, `s`)",
+                "service": "deployment-1@docker",
+                "entryPoints": ["web"],
+            }),
+        );
+
+        attach_preview_routers(
+            &mut routers,
+            &mut middlewares,
+            "https://rw.example.test",
+            "abc123",
+        );
+
+        let mw = &middlewares["preview-frame"]["headers"]["customResponseHeaders"];
+        assert_eq!(mw["X-Frame-Options"], "");
+        assert_eq!(
+            mw["Content-Security-Policy"],
+            "frame-ancestors https://rw.example.test"
+        );
+        let prev = &routers["router-alias-1-preview"];
+        assert_eq!(
+            prev["rule"],
+            "Host(`app.deploy.test`) && Query(`_runway_preview`, `abc123`)"
+        );
+        assert_eq!(prev["priority"], 200);
+        assert_eq!(
+            prev["middlewares"],
+            json!(["fw-allowlist", "cdn-html", "preview-frame"])
+        );
+        assert!(!routers.contains_key("router-assets-1-preview"));
+        assert!(!routers.contains_key("router-alias-1-bypass-preview"));
     }
 }

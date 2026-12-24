@@ -185,10 +185,14 @@ export function Overview({
         {prod ? (
           <div className="grid grid-cols-1 gap-6 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
             {live ? (
-              <LivePreview url={live} />
+              <LivePreview url={live} deploymentId={prod.id} preferPrimary />
             ) : (
-              <div className="flex aspect-[16/10] items-center justify-center rounded-card border border-dashed border-rule-strong text-[13px] text-muted-foreground">
-                No production preview available
+              <div className="flex aspect-[16/10] flex-col items-center justify-center gap-1.5 rounded-card border border-dashed border-rule-strong px-4 text-center text-[13px] text-muted-foreground">
+                <p>
+                  {prod.conclusion !== "succeeded"
+                    ? `Latest production deployment ${prod.conclusion ?? prod.status}`
+                    : `Production container is ${prod.computed_status ?? prod.container_status ?? "unavailable"} - check deployment logs`}
+                </p>
               </div>
             )}
             <div className="min-w-0">
