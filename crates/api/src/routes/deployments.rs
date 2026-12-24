@@ -435,26 +435,23 @@ pub(crate) async fn redeploy_dep(
             .and_then(|v| v.as_str())
             .map(String::from),
     };
-    let extra = dep
-        .config
-        .get("source_archive")
-        .cloned()
-        .map(|a| json!({ "source_archive": a }));
-    if let Some(archive) = dep.config.get("source_archive").and_then(|v| v.as_str()) {
-        let safe = archive
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-        let exists = safe
-            && std::path::Path::new(&state.settings.data_dir)
+    let extra = match dep.config.get("source_archive").and_then(|v| v.as_str()) {
+        Some(archive) => {
+            let safe = archive
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+            let path = std::path::Path::new(&state.settings.data_dir)
                 .join("uploads")
-                .join(archive)
-                .exists();
-        if !exists {
-            return Err(ApiError::bad_request(
-                "uploaded source no longer retained — deploy again via `runway deploy`",
-            ));
+                .join(archive);
+            if !safe || !path.exists() {
+                return Err(ApiError::bad_request(
+                    "uploaded source no longer retained — deploy again via `runway deploy`",
+                ));
+            }
+            Some(upload_config(project, archive, &path).await?)
         }
-    }
+        None => None,
+    };
     Ok(deploy::create(
         &state.db,
         &state.bus,
@@ -1007,23 +1004,7 @@ pub async fn upload(
     // runs before detection and both detection + dry-run see the result.
     let vercel_import = import_vercel_json(&path).await?;
 
-    // Git providers detect the framework at project creation; upload
-    // projects have no source then — detect from this archive instead and
-    // stamp the result onto the deployment's config snapshot. Explicit
-    // runner fields in project config always win.
-    let mut extra = json!({ "source_archive": format!("{dep_id}.tar.gz") });
-    let has_runner = ["runner", "image", "override_image", "dockerfile_path"]
-        .iter()
-        .any(|k| project.config.get(k).is_some());
-    if !has_runner {
-        if let Some(detected) = detect_upload_preset(&path).await? {
-            if let (Some(dst), Some(src)) = (extra.as_object_mut(), detected.as_object()) {
-                for (k, v) in src {
-                    dst.insert(k.clone(), v.clone());
-                }
-            }
-        }
-    }
+    let extra = upload_config(&project, &format!("{dep_id}.tar.gz"), &path).await?;
 
     // `?dry_run=1` — report the resolved plan without creating a
     // deployment. Agents use this to preflight what an upload would do.
@@ -1076,6 +1057,28 @@ pub async fn upload(
         Json(deployment_json(&state, &dep, &project)),
     )
         .into_response())
+}
+
+/// Config stamped onto a deployment that builds from an uploaded archive.
+/// Git providers detect the framework at project creation; upload projects
+/// have no source then, so every upload and redeploy detects it from the
+/// archive. Explicit runner fields in project config always win.
+async fn upload_config(
+    project: &Project,
+    archive: &str,
+    path: &std::path::Path,
+) -> ApiResult<Value> {
+    let mut config = json!({});
+    let has_runner = ["runner", "image", "override_image", "dockerfile_path"]
+        .iter()
+        .any(|k| project.config.get(k).is_some());
+    if !has_runner {
+        if let Some(detected) = detect_upload_preset(path).await? {
+            config = detected;
+        }
+    }
+    config["source_archive"] = archive.into();
+    Ok(config)
 }
 
 /// Inspect an uploaded tarball for a runnable framework. Returns the
