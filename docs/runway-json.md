@@ -24,6 +24,13 @@ Two config surfaces:
 `redirects`/`rewrites`/`headers` follow the `vercel.json` shape and
 translate into the static server's config on static deploys.
 
+Reserved URL prefixes routed by Traefik to the Runway API (do not
+claim these in app routes):
+
+- `/_runway/toolbar/*` - site toolbar assets, state, logs, and actions
+- `/_runway/*` - managed app services plane (KV and Blob)
+- `/_runway-rum` - speed insights and web analytics beacon
+
 ## Project `config` keys
 
 | Key | Type | Effect |
@@ -49,6 +56,7 @@ translate into the static server's config on static deploys.
 | `speed_insights.enabled` | bool | Core Web Vitals beacon |
 | `analytics` | object | third-party provider (`{provider, siteId, …}`) + `gsc_verification`. `analytics_snippet`/`analytics_meta` accept `<script>`/`<meta name content>` tags only (≤16 KiB / ≤4 KiB) |
 | `status_page` | bool \| string | public status page (`true` or custom slug) |
+| `site_toolbar.enabled` | bool | enable/disable same-origin site toolbar (default `true`) |
 | `webhook_url` | string | deploy event webhook target |
 
 ## Environments

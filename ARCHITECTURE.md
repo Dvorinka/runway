@@ -102,15 +102,30 @@ File-tailed, not Loki:
 Trade-off: no LokiQL. Acceptable at this product's scale; a Loki backend
 can be reintroduced behind a `LogStore` trait if ever needed.
 
-## Static deployments (the frontend wedge)
+## Static deployments and `api/` functions (the frontend wedge)
 
-Two deployment modes, same pipeline:
+Three deployment modes share one pipeline:
 
-- **Service** — long-lived container behind Traefik (today's model).
+- **Service** — long-lived container behind Traefik (SSR/backend).
 - **Static** — build in the runner, extract `output_directory` (e.g.
-  `dist/`), publish to `data/static/<deployment_id>`, serve via a shared
-  static file server (or Traefik `fileServer` middleware per alias).
-  Cheaper, faster, and the right primitive for most frontend work.
+  `dist/`), serve via `static-web-server`.
+- **Static + `api/` functions shim** — static projects shipping
+  `api/*.{js,ts,mjs,cjs}` bundle handlers via esbuild into a shared
+  `node:http` dispatcher supporting `(req, res)` and Web
+  `Request`/`Response` contracts alongside static output on one domain.
+
+## Same-origin platform routes (`/_runway*`)
+
+Traefik routes reserved prefixes on project hosts directly to `runway@docker`
+with priorities above `router-assets-*` `PathRegexp` rules:
+
+- `/_runway/toolbar/*` (priority 250) — Shadow DOM site toolbar,
+  cross-domain JWT cookie handoff, live stats, logs, redeploy/rollback/reconcile.
+- `/_runway/*` (priority 240) — managed service plane (KV + Blob,
+  `rk_`/`rkp_` tokens; see `docs/service-plane.md`).
+- `/_runway-rum` (priority 240) — speed insights and web analytics beacons.
+- `?_runway_preview=<token>` (priority 200) — strips `X-Frame-Options`
+  and sets `frame-ancestors` to the dashboard origin for live previews.
 
 ## API surface (Phase 4 spec)
 
@@ -121,17 +136,21 @@ Two deployment modes, same pipeline:
 - MCP: real protocol — JSON-RPC 2.0 `initialize`, `tools/list`,
   `tools/call` on streamable HTTP at `/api/mcp`, `ak_` auth.
 
-## Data model (ports from devpush ~1:1)
+## Data model (migrations `0001..0029`, next `0030`)
 
 user, user_identity, team, team_member, team_invite, project, deployment,
 alias, domain, redirect_rule, github_installation, gitea/gitlab/bitbucket
-_connection, cloudflare_connection, storage, storage_project, deploy_token,
-api_key, webhook (team/project), notification, audit_log, cron_job,
-project_permission, queue_worker, remote_node.
+_connection, cloudflare_connection, storage, storage_project, service_token,
+kv_entry, blob_object, deploy_token, api_key (optional `project_id` +
+`scopes`), webhook (team/project), deploy_hook, notification, audit_log,
+cron_job (`deploy` | `http`), email_token, rum_event, analytics_event,
+deployment_metric, project_permission, queue_worker, remote_node,
+node_enrollment_token.
 
 ## Explicit non-goals
 
-- Serverless function isolation, ISR, edge-runtime middleware — out of
-  scope by design; Next.js standalone output covers realistic SSR needs.
+- Per-function isolation, ISR, edge-runtime middleware — out of scope
+  by design; Next.js standalone output and the shared `api/` shim cover
+  realistic workloads (isolation ADR tracked in `docs/agents/playbook.md`).
 - Self-built CDN — Cloudflare proxied mode is the CDN.
 - Kubernetes — remote Docker nodes (with a real return path) cover scale-out.

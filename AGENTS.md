@@ -9,6 +9,9 @@ redesign from memory.
   in the PR body; crossing a flag is argued there first.
 - `CONTEXT.md` — canonical terms; use them, not synonyms.
 - `dashboard/DESIGN.md` — dashboard design system. UI changes follow it.
+- `docs/agents/playbook.md` — step-by-step agent continuation guide and
+  Task Cards (`T-01`..`T-10`) for every remaining roadmap item.
+- `docs/service-plane.md` — managed app services spec (`/_runway/*`, Bet 8).
 - `scripts/verify/up.sh` runs a seeded, sign-in-able dashboard for this
   checkout. Verify UI changes in a browser with the `verify-dashboard`
   skill. `RESTRUCTURE.md` — the Ployz-parity plan and its phases.
@@ -34,9 +37,9 @@ redesign from memory.
 - Rust 2021, `rustfmt` + `clippy` clean. `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` before pushing.
 - Errors: `thiserror` in libs (`runway-core::Error`), `anyhow` at the edges (CLI, handlers).
 - Async: tokio everywhere; no blocking calls in async paths (`tokio::fs`, `spawn_blocking` when needed).
-- DB: sqlx with migrations in `migrations/` — numbered, idempotent, never edit applied migrations.
+- DB: sqlx with migrations in `migrations/` — numbered, idempotent, never edit applied migrations (currently `0001..0029`; next is `0030`).
 - Secrets: encrypted at rest (see devpush `get_fernet` pattern — design the Rust equivalent), never logged, never committed.
-- Traefik configs: write atomically (temp + rename), as in `runway-core::traefik`.
+- Traefik configs: write atomically (temp + rename), as in `runway-core::traefik`. Keep explicit rule priorities above `router-assets-*` `PathRegexp` rules (`/_runway/toolbar` 250, `/_runway/` and `/_runway-rum` 240, `?_runway_preview=` 200).
 - Types: prefer typed fields over loosely-typed `serde_json::Value` config bags, but project/deployment `config` stays a JSON map (parity with devpush semantics).
 
 ## Repo layout

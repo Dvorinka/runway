@@ -33,3 +33,17 @@ is planned; update in the same PR as the behavior change.
   the header.
 - **Analytics** — first-party privacy-preserving web analytics (daily
   HMAC rotation, no IPs) plus optional RUM speed insights.
+- **Managed services (`/_runway/*`)** — zero-ops same-origin KV and
+  Blob storage per project (`runway service`, Services tab, MCP tools)
+  with `rk_` secret and `rkp_` publishable tokens.
+- **HTTP cron & scoped keys** — cron jobs run scheduled deploys or
+  HMAC-signed HTTP requests (`kind: "http"`); `ak_` API keys can be
+  scoped to one project and explicit capabilities (`read`, `deploy`,
+  `env`, `manage`).
+- **Live previews & site toolbar** — dashboard previews embed sites
+  that emit `X-Frame-Options: DENY` via a private `preview-frame`
+  route, and fall back to an Airfield diagnostic/OG card for non-HTML
+  or failed deployments. The same-origin Runway site toolbar
+  (`/_runway/toolbar/*`, `Alt+Shift+R`, or **Open site with toolbar**)
+  exposes live stats, logs, redeploy, rollback, and reconcile directly
+  on hosted pages.

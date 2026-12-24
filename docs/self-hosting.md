@@ -86,12 +86,22 @@ Runway uses the first active custom domain serving production as a project's
 primary URL. Select **Make primary** on the Domains tab to choose a different
 production domain. Generated Runway URLs remain available below the custom domains.
 
-The Domains tab also provides an opt-in **Runway site toolbar** script. Add it
-to your site's HTML with `defer`. The toolbar is shown on eligible domains for
-team members signed in to the dashboard. The site and dashboard must share
-the same scheme and registrable domain for the session cookie to reach the
-toolbar iframe. If the site sets a Content Security Policy, allow the
-dashboard origin in its `script-src` and `frame-src`.
+The Domains tab manages the **Runway site toolbar** (on by default,
+toggleable per project via `config.site_toolbar.enabled`). Static
+deploys auto-inject `<script defer src="/_runway/toolbar/loader.js"></script>`
+and Traefik routes `/_runway/toolbar/*` to the API at priority 250.
+For SSR or custom server apps, add that same-origin `<script>` tag to
+your HTML layout. Anonymous visitors receive `200 { authenticated: false }`
+with no overlay rendered. Team members get live container stats, page
+vitals, analytics, speed insights, logs, redeploy, rollback, and
+reconcile. On cross-domain custom sites, open via **Open site with
+toolbar** in the dashboard (or press `Alt+Shift+R` on the site) to
+complete the first-party `__runway_tb` cookie handoff.
+
+Live previews use a per-project `?_runway_preview=<token>` Traefik
+sibling router (priority 200) that clears `X-Frame-Options` and emits
+`Content-Security-Policy: frame-ancestors <dashboard-origin>` for the
+dashboard iframe only; public traffic keeps the site's original headers.
 
 > **Docker Desktop caveat.** `runway serve` run directly on the host
 > against a Docker Desktop socket (the `desktop` docker context on
