@@ -3080,7 +3080,7 @@ dependencies = [
 
 [[package]]
 name = "runway"
-version = "1.2.3"
+version = "1.2.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -3105,7 +3105,7 @@ dependencies = [
 
 [[package]]
 name = "runway-api"
-version = "1.2.3"
+version = "1.2.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -3137,7 +3137,7 @@ dependencies = [
 
 [[package]]
 name = "runway-core"
-version = "1.2.3"
+version = "1.2.4"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -3172,7 +3172,7 @@ dependencies = [
 
 [[package]]
 name = "runway-worker"
-version = "1.2.3"
+version = "1.2.4"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
