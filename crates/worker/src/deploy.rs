@@ -1687,7 +1687,13 @@ async fn fetch_avatar_icon(
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
-        .to_string();
+        .to_ascii_lowercase();
+    let head_mime = head_ct.split(';').next().unwrap_or("").trim();
+    if head_mime.starts_with("text/")
+        || matches!(head_mime, "application/json" | "application/xml")
+    {
+        anyhow::bail!("favicon returned non-image content-type: {head_mime}");
+    }
     let ct = if runway_core::avatars::ext_for(&head_ct).is_some() {
         head_ct
     } else {

@@ -731,6 +731,7 @@ function BypassSecret({ id }: { id: string }) {
   const [unavailable, setUnavailable] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [confirmRotate, setConfirmRotate] = useState(false);
 
   useEffect(() => {
     api
@@ -742,7 +743,7 @@ function BypassSecret({ id }: { id: string }) {
   if (unavailable || !secret) return null;
 
   async function rotate() {
-    if (!window.confirm("Rotate the bypass secret? Anything using the old value stops working immediately.")) return;
+    setConfirmRotate(false);
     setError("");
     try {
       const r = await api.rotateBypassSecret(id);
@@ -771,11 +772,24 @@ function BypassSecret({ id }: { id: string }) {
           <Button variant="outline" size="sm" onClick={copy}>
             {copied ? "Copied" : "Copy"}
           </Button>
-          <Button variant="outline" size="sm" onClick={rotate}>
+          <Button variant="outline" size="sm" onClick={() => setConfirmRotate(true)}>
             Rotate
           </Button>
         </div>
       </div>
+      {confirmRotate && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-hold/40 bg-hold/10 px-2.5 py-2 text-xs">
+          <span>Rotate now? The old secret stops working immediately.</span>
+          <div className="flex gap-1.5">
+            <Button variant="destructive" size="sm" onClick={rotate}>
+              Confirm rotate
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setConfirmRotate(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
       <code className="block truncate rounded bg-sunken px-2 py-1 font-mono text-xs text-muted-foreground">
         {hidden ? "•".repeat(48) : secret}
       </code>

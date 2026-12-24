@@ -201,6 +201,7 @@ export function DeployHooks({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [fresh, setFresh] = useState<{ name: string; url: string } | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const load = () => api.deployHooks(id).then((r) => setHooks(r.hooks)).catch((e) => setErr(e.message));
   useEffect(() => {
@@ -268,18 +269,33 @@ export function DeployHooks({ id }: { id: string }) {
                   </span>
                 </div>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Revoke ${h.name}`}
-                title="Revoke"
-                onClick={() => {
-                  if (!confirm(`Revoke the ${h.name} deploy hook? Anything still calling it will get a 404.`)) return;
-                  api.deleteDeployHook(id, h.id).then(load).catch((e) => setErr(e.message));
-                }}
-              >
-                <Trash2 />
-              </Button>
+              {confirmId === h.id ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      setConfirmId(null);
+                      api.deleteDeployHook(id, h.id).then(load).catch((e) => setErr(e.message));
+                    }}
+                  >
+                    Revoke
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmId(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Revoke ${h.name}`}
+                  title="Revoke"
+                  onClick={() => setConfirmId(h.id)}
+                >
+                  <Trash2 />
+                </Button>
+              )}
             </li>
           ))}
         </ul>

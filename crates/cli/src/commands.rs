@@ -520,13 +520,22 @@ pub async fn deploy(
     };
 
     let dep_id = dep["id"].as_str().context("no deployment id in response")?;
-    let url = dep["urls"]["immutable"].as_str().unwrap_or("");
+    let scheme = dep["url"]
+        .as_str()
+        .map(scheme_of)
+        .unwrap_or_else(|| scheme_of(client.base_url()));
+    let url = dep["urls"]["immutable"]
+        .as_str()
+        .filter(|u| !u.is_empty())
+        .map(|u| with_scheme(u, scheme))
+        .or_else(|| dep["url"].as_str().map(str::to_string))
+        .unwrap_or_default();
     let resumed = dep["resumed"].as_bool().unwrap_or(false);
     if !json_out {
         if resumed {
-            println!("Deployment {dep_id} already in progress — https://{url}");
+            println!("Deployment {dep_id} already in progress — {url}");
         } else {
-            println!("Deployment {dep_id} queued — https://{url}");
+            println!("Deployment {dep_id} queued — {url}");
         }
     }
 
@@ -1852,6 +1861,22 @@ async fn print_logs(
 /// Poll a deployment until terminal status, optionally streaming new log
 /// lines and printing status transitions. Tolerates transient edge/proxy
 /// timeouts (502/503/504/524) with backoff instead of aborting mid-build.
+fn scheme_of(url: &str) -> &str {
+    if url.starts_with("http://") {
+        "http"
+    } else {
+        "https"
+    }
+}
+
+fn with_scheme(url_or_host: &str, scheme: &str) -> String {
+    if url_or_host.starts_with("http://") || url_or_host.starts_with("https://") {
+        url_or_host.to_string()
+    } else {
+        format!("{scheme}://{url_or_host}")
+    }
+}
+
 async fn watch_deployment(
     client: &Client,
     dep_id: &str,
@@ -1904,12 +1929,20 @@ async fn watch_deployment(
                     if stream_logs {
                         let _ = print_logs(client, dep_id, printed, true).await;
                     }
+                    let scheme = dep["url"]
+                        .as_str()
+                        .map(scheme_of)
+                        .unwrap_or_else(|| scheme_of(client.base_url()));
                     let env = dep["urls"]["environment"].as_str().unwrap_or("");
                     let imm = dep["urls"]["immutable"].as_str().unwrap_or("");
                     if !env.is_empty() && env != imm {
-                        println!("Live at https://{env} (immutable: https://{imm})");
+                        println!(
+                            "Live at {} (immutable: {})",
+                            with_scheme(env, scheme),
+                            with_scheme(imm, scheme)
+                        );
                     } else {
-                        println!("Live at https://{imm}");
+                        println!("Live at {}", with_scheme(imm, scheme));
                     }
                 }
                 return Ok(dep);
