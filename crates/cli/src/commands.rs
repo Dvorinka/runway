@@ -2146,6 +2146,9 @@ pub async fn service(mut args: Vec<String>) -> anyhow::Result<()> {
             let res = client
                 .post(&format!("{base}/{kind}/rotate"), &serde_json::json!({}))
                 .await?;
+            if json_out {
+                return print_json(&res);
+            }
             let secret = res["secret"].as_str().unwrap_or("?");
             println!("Rotated {kind} token pair on project {pid}");
             println!("SECRET: {secret}  (shown once — store it safely)");
