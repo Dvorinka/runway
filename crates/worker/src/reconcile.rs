@@ -129,6 +129,12 @@ async fn tick(ctx: &Ctx) -> anyhow::Result<()> {
         let changed = dep.observed_status.as_deref() != Some(observed.as_str())
             || dep.observed_exit_code != exit_code.map(|c| c as i32)
             || dep.observed_missing_count != missing_count;
+        let fresh = dep
+            .observed_at
+            .is_some_and(|t| Utc::now() - t < chrono::Duration::seconds(60));
+        if !changed && fresh {
+            continue;
+        }
 
         sqlx::query(
             "UPDATE deployment SET observed_status = $1, observed_exit_code = $2,

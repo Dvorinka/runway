@@ -151,7 +151,10 @@ async fn tick(
 
         let state = info.state.clone().unwrap_or_default();
         let running = state.running.unwrap_or(false);
-        if !running {
+        // Without this a crash loop during startup burns the whole
+        // readiness timeout and is then misreported as "wrong port".
+        let looping = dkr::is_crash_looping(&state, info.restart_count.unwrap_or(0));
+        if !running || looping {
             let exit = state.exit_code.unwrap_or(-1);
             ctx.logs
                 .info(&dep.id, &format!("Container exited (code {exit})"))
@@ -336,7 +339,16 @@ async fn tick(
                 notify_crash(ctx, &dep, &observed, exit_code.map(|c| c as i32)).await;
             }
         }
-        if !claimed {
+        // The row is rewritten only on change or once a minute: with N
+        // containers and a 2s tick, unconditional writes saturate the disk
+        // of a small host.
+        let unchanged = dep.observed_status.as_deref() == Some(observed.as_str())
+            && dep.observed_exit_code.map(i64::from) == exit_code
+            && dep.observed_missing_count == missing_count
+            && dep
+                .observed_at
+                .is_some_and(|t| Utc::now() - t < chrono::Duration::seconds(60));
+        if !claimed && !unchanged {
             sqlx::query(
                 "UPDATE deployment SET observed_status = $1, observed_exit_code = $2,
                  observed_at = now(), observed_last_seen_at = now(),
