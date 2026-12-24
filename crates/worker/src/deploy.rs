@@ -473,6 +473,14 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                 speed_snippet = runway_core::rum::beacon_snippet();
                 snippets.push(speed_snippet);
             }
+            let toolbar_on = config
+                .get("site_toolbar")
+                .and_then(|v| v.get("enabled"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            if toolbar_on {
+                snippets.push(r#"<script defer src="/_runway/toolbar/loader.js"></script>"#);
+            }
             if !snippets.is_empty() {
                 env.push(format!("RUNWAY_SNIPPETS={}", snippets.join("\n<!-- -->\n")));
                 commands.push(
@@ -605,8 +613,32 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ("runway.edge_network".into(), edge_network.clone()),
         ("runway.workspace_network".into(), workspace_network.clone()),
     ]);
+    let toolbar_router = format!("{router}-toolbar");
+    let toolbar_on = config
+        .get("site_toolbar")
+        .and_then(|v| v.get("enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    if toolbar_on {
+        labels.insert(
+            format!("traefik.http.routers.{toolbar_router}.rule"),
+            format!("Host(`{imm_host}`) && PathPrefix(`/_runway/toolbar`)"),
+        );
+        labels.insert(
+            format!("traefik.http.routers.{toolbar_router}.service"),
+            "runway@docker".into(),
+        );
+        labels.insert(
+            format!("traefik.http.routers.{toolbar_router}.priority"),
+            "250".into(),
+        );
+    }
     if ctx.settings.traefik_tls() {
-        for r in [&router, &preview_router] {
+        let mut rs = vec![&router, &preview_router];
+        if toolbar_on {
+            rs.push(&toolbar_router);
+        }
+        for r in rs {
             labels.insert(
                 format!("traefik.http.routers.{r}.entrypoints"),
                 "websecure".into(),
@@ -618,7 +650,11 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
             );
         }
     } else {
-        for r in [&router, &preview_router] {
+        let mut rs = vec![&router, &preview_router];
+        if toolbar_on {
+            rs.push(&toolbar_router);
+        }
+        for r in rs {
             labels.insert(
                 format!("traefik.http.routers.{r}.entrypoints"),
                 "web".into(),

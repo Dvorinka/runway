@@ -89,6 +89,12 @@ export default function ProjectPage() {
 
   const projectUrl = project?.primary_url ?? project?.url;
   const url = projectUrl ? (projectUrl.startsWith("http") ? projectUrl : `https://${projectUrl}`) : null;
+  const toolbarOn =
+    ((project?.config?.site_toolbar as { enabled?: boolean } | undefined)?.enabled ?? true) !== false;
+  const visitUrl =
+    project && url && toolbarOn
+      ? `/api/v1/projects/${project.id}/site-toolbar/launch?url=${encodeURIComponent(url)}`
+      : url;
 
   return (
     <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
@@ -142,8 +148,8 @@ export default function ProjectPage() {
           </div>
           {project && (
             <div className="flex items-center gap-2">
-              {url && (
-                <a href={url} target="_blank" rel="noreferrer">
+              {visitUrl && (
+                <a href={visitUrl} target="_blank" rel="noreferrer">
                   <Button variant="outline">
                     Visit <ArrowUpRight />
                   </Button>

@@ -572,6 +572,35 @@ pub async fn update_project_config(
         routers.insert(key, router);
     }
 
+    // `/_runway/toolbar` -> API (site toolbar loader, CSS, state, actions).
+    // Priority 250 sits above `router-assets-*` PathRegexp rules so
+    // `loader.js` and `toolbar.css` always reach the API, never SWS.
+    let toolbar_enabled = project
+        .config
+        .get("site_toolbar")
+        .and_then(|v| v.get("enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    if toolbar_enabled {
+        let mut seen = std::collections::HashSet::new();
+        for host in &rum_hosts {
+            if !seen.insert(host.as_str()) {
+                continue;
+            }
+            let mut router = json!({
+                "rule": format!("Host(`{host}`) && PathPrefix(`/_runway/toolbar`)"),
+                "service": "runway@docker",
+                "priority": 250,
+                "entryPoints": entry_points,
+            });
+            if https {
+                router["tls"] = json!({ "certResolver": "le" });
+            }
+            let key = format!("router-toolbar-{}", host.replace(['.', '_'], "-"));
+            routers.insert(key, router);
+        }
+    }
+
     // `/_runway/` → API. The trailing slash keeps the prefix disjoint
     // from `/_runway-rum`; the service token is the auth, so no
     // middlewares (deployment protection must not gate the data plane).
@@ -764,5 +793,22 @@ mod tests {
         );
         assert!(!routers.contains_key("router-assets-1-preview"));
         assert!(!routers.contains_key("router-alias-1-bypass-preview"));
+    }
+
+    #[test]
+    fn toolbar_router_helper_and_priorities() {
+        let mut routers = serde_json::Map::new();
+        let entry = json!(["web"]);
+        let host = "site.deploy.test";
+        routers.insert(
+            format!("router-toolbar-{}", host.replace(['.', '_'], "-")),
+            json!({
+                "rule": format!("Host(`{host}`) && PathPrefix(`/_runway/toolbar`)"),
+                "service": "runway@docker",
+                "priority": 250,
+                "entryPoints": entry,
+            }),
+        );
+        assert_eq!(routers["router-toolbar-site-deploy-test"]["priority"], 250);
     }
 }

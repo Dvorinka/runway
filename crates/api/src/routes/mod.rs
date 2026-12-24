@@ -19,3 +19,4 @@ pub mod services;
 pub mod status;
 pub mod storage;
 pub mod teams;
+pub mod toolbar;

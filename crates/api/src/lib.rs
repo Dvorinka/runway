@@ -186,6 +186,22 @@ pub fn router(state: AppState) -> Router {
             get(routes::projects::site_toolbar),
         )
         .route(
+            "/api/v1/site-toolbar/handshake",
+            get(routes::toolbar::handshake),
+        )
+        .route(
+            "/api/v1/projects/{id}/site-toolbar/authorize",
+            get(routes::toolbar::authorize),
+        )
+        .route(
+            "/api/v1/projects/{id}/site-toolbar/launch",
+            get(routes::toolbar::launch),
+        )
+        .route(
+            "/runway-toolbar-handshake.js",
+            get(routes::toolbar::handshake_js),
+        )
+        .route(
             "/api/v1/projects/{id}/protection/bypass-secret",
             get(routes::projects::get_bypass_secret),
         )
@@ -268,6 +284,24 @@ pub fn router(state: AppState) -> Router {
         )
         // Speed insights — beacon (public, host-routed) + aggregates.
         .route("/_runway-rum", post(routes::rum::beacon))
+        // Runway site toolbar (same-origin on every project host).
+        .route("/_runway/toolbar/loader.js", get(routes::toolbar::loader_js))
+        .route(
+            "/_runway/toolbar/toolbar.css",
+            get(routes::toolbar::toolbar_css),
+        )
+        .route("/_runway/toolbar/state", get(routes::toolbar::state))
+        .route("/_runway/toolbar/logs", get(routes::toolbar::logs))
+        .route("/_runway/toolbar/exchange", post(routes::toolbar::exchange))
+        .route("/_runway/toolbar/login", get(routes::toolbar::login))
+        .route("/_runway/toolbar/callback", get(routes::toolbar::callback))
+        .route("/_runway/toolbar/redeploy", post(routes::toolbar::redeploy))
+        .route("/_runway/toolbar/rollback", post(routes::toolbar::rollback))
+        .route(
+            "/_runway/toolbar/reconcile",
+            post(routes::toolbar::reconcile),
+        )
+        .route("/_runway/toolbar/logout", post(routes::toolbar::logout))
         // Managed service plane — same-origin data plane. The blob upload
         // streams raw bytes, so it opts out of the default 2MB body limit.
         .route("/_runway/config", get(routes::service::config))

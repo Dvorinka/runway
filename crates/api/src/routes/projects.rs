@@ -148,20 +148,10 @@ pub async fn site_toolbar(
         return Err(ApiError::bad_request("invalid site origin"));
     }
 
-    if host != project.hostname(&state.settings) {
-        let allowed: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM domain
-             WHERE project_id = $1 AND hostname = $2 AND status = 'active' AND type = 'route')",
-        )
-        .bind(&project.id)
-        .bind(host)
-        .fetch_one(&state.db)
-        .await?;
-        if !allowed {
-            return Err(ApiError::forbidden(
-                "site origin is not an active project domain",
-            ));
-        }
+    if !crate::routes::host::host_allowed_for_project(&state, &project, host).await? {
+        return Err(ApiError::forbidden(
+            "site origin is not an active project domain",
+        ));
     }
 
     let project_path = format!("/projects/{}", project.id);
@@ -610,7 +600,7 @@ pub async fn patch(
     let mut edge_dirty = false;
     if let Some(patch) = body.config {
         if let (Some(obj), Some(patch)) = (project.config.as_object_mut(), patch.as_object()) {
-            edge_dirty = patch.contains_key("firewall");
+            edge_dirty = patch.contains_key("firewall") || patch.contains_key("site_toolbar");
             let mut patch = patch.clone();
             // `protection_password` is write-only — bcrypt'd into
             // `protection.users` (Traefik basicAuth on non-prod

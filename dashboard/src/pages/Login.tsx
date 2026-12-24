@@ -57,7 +57,12 @@ export default function Login() {
           return;
         }
       }
-      window.location.href = "/";
+      const next = new URLSearchParams(location.search).get("next");
+      const safeNext =
+        next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")
+          ? next
+          : "/";
+      window.location.href = safeNext;
     } catch (err) {
       setError(err instanceof Error ? err.message : "failed");
       setBusy(false);

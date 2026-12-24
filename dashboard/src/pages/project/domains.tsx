@@ -4,7 +4,7 @@ import { Lamp } from "@/components/brand";
 import { Chip } from "@/components/SettingsShell";
 import { toast } from "@/components/Toast";
 import { Badge, Button, CopyButton, EmptyState, Input, SectionHead } from "@/components/ui";
-import { Globe, Link2 } from "@/components/icons";
+import { ArrowUpRight, Globe, Link2 } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Err } from "./shared";
 
@@ -19,9 +19,13 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
   const [hostname, setHostname] = useState("");
   const [error, setError] = useState("");
   const [savingPrimary, setSavingPrimary] = useState(false);
+  const [savingToolbar, setSavingToolbar] = useState(false);
   const primaryHost = project.primary_url?.replace(/^https?:\/\//, "");
+  const primaryUrl = project.primary_url ?? project.url;
   const scheme = project.url?.split("://")[0] ?? "https";
-  const snippet = `<script defer src="${window.location.origin}/runway-toolbar.js" data-project="${id}"></script>`;
+  const toolbarCfg = (project.config?.site_toolbar ?? {}) as { enabled?: boolean };
+  const toolbarEnabled = toolbarCfg.enabled !== false;
+  const snippet = `<script defer src="/_runway/toolbar/loader.js"></script>`;
 
   const load = () => {
     api.domains(id).then((r) => setDomains(r.domains)).catch((e) => setError(e.message));
@@ -204,11 +208,50 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
       </section>
       <section>
         <SectionHead icon={Link2} title="Runway site toolbar">
-          Add this script to your site. Team members signed in to Runway can open deployments and speed insights when your site and dashboard share the same base domain.
+          Floating management overlay on your live site for signed-in team members: live stats, recent deployments, logs, redeploy, and rollback. Static deploys inject it automatically.
         </SectionHead>
-        <div className="surface flex min-w-0 items-center gap-2 rounded-panel p-3">
-          <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-[12px]">{snippet}</code>
-          <CopyButton value={snippet} label="Copy site toolbar script" className="shrink-0" />
+        <div className="surface space-y-3 rounded-panel p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2.5 text-[13.5px] font-medium">
+              <input
+                type="checkbox"
+                checked={toolbarEnabled}
+                disabled={savingToolbar}
+                onChange={async (e) => {
+                  const next = e.target.checked;
+                  setSavingToolbar(true);
+                  setError("");
+                  try {
+                    await api.patchProject(id, { config: { site_toolbar: { enabled: next } } });
+                    toast(next ? "Site toolbar enabled" : "Site toolbar disabled", next ? "go" : "off");
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Couldn't update site toolbar setting");
+                  } finally {
+                    setSavingToolbar(false);
+                  }
+                }}
+              />
+              Enable Runway site toolbar
+            </label>
+            {toolbarEnabled && primaryUrl && (
+              <a
+                href={`/api/v1/projects/${id}/site-toolbar/launch?url=${encodeURIComponent(primaryUrl)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button variant="outline" size="sm">
+                  Open site with toolbar <ArrowUpRight />
+                </Button>
+              </a>
+            )}
+          </div>
+          <p className="text-[12.5px] text-muted-foreground">
+            For SSR or custom server apps, add this same-origin script tag to your HTML layout. Press <code className="font-mono">Alt+Shift+R</code> on any hosted page to activate or toggle it, including on custom domains.
+          </p>
+          <div className="flex min-w-0 items-center gap-2 rounded-control border border-border bg-sunken px-3 py-2">
+            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[12px]">{snippet}</code>
+            <CopyButton value={snippet} label="Copy site toolbar script" className="shrink-0" />
+          </div>
         </div>
       </section>
     </div>

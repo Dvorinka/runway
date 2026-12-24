@@ -68,6 +68,89 @@ fn decode_session(secret: &str, token: &str) -> Option<SessionClaims> {
         .map(|d| d.claims)
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ToolbarCodeClaims {
+    pub sub: i64,
+    pub pid: String,
+    pub origin: String,
+    pub iss: String,
+    pub aud: String,
+    pub iat: u64,
+    pub exp: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ToolbarSessionClaims {
+    pub sub: i64,
+    pub pid: String,
+    pub host: String,
+    pub iss: String,
+    pub aud: String,
+    pub iat: u64,
+    pub exp: u64,
+}
+
+pub fn mint_toolbar_code(
+    secret: &str,
+    user_id: i64,
+    project_id: &str,
+    origin: &str,
+) -> anyhow::Result<String> {
+    let now = Utc::now().timestamp() as u64;
+    let claims = ToolbarCodeClaims {
+        sub: user_id,
+        pid: project_id.into(),
+        origin: origin.into(),
+        iss: "runway".into(),
+        aud: "runway:toolbar-code".into(),
+        iat: now,
+        exp: now + 30,
+    };
+    let key = EncodingKey::from_secret(secret.as_bytes())?;
+    Ok(jsonwebtoken::encode(&Header::default(), &claims, &key)?)
+}
+
+pub fn decode_toolbar_code(secret: &str, token: &str) -> Option<ToolbarCodeClaims> {
+    let mut validation = Validation::default();
+    validation.set_audience(&["runway:toolbar-code"]);
+    let key = DecodingKey::from_secret(secret.as_bytes()).ok()?;
+    jsonwebtoken::decode::<ToolbarCodeClaims>(token, &key, &validation)
+        .ok()
+        .map(|d| d.claims)
+        .filter(|c| c.exp > Utc::now().timestamp() as u64)
+}
+
+pub fn mint_toolbar_session(
+    secret: &str,
+    user_id: i64,
+    project_id: &str,
+    host: &str,
+    max_age: u64,
+) -> anyhow::Result<String> {
+    let now = Utc::now().timestamp() as u64;
+    let claims = ToolbarSessionClaims {
+        sub: user_id,
+        pid: project_id.into(),
+        host: host.into(),
+        iss: "runway".into(),
+        aud: "runway:toolbar".into(),
+        iat: now,
+        exp: now + max_age,
+    };
+    let key = EncodingKey::from_secret(secret.as_bytes())?;
+    Ok(jsonwebtoken::encode(&Header::default(), &claims, &key)?)
+}
+
+pub fn decode_toolbar_session(secret: &str, token: &str) -> Option<ToolbarSessionClaims> {
+    let mut validation = Validation::default();
+    validation.set_audience(&["runway:toolbar"]);
+    let key = DecodingKey::from_secret(secret.as_bytes()).ok()?;
+    jsonwebtoken::decode::<ToolbarSessionClaims>(token, &key, &validation)
+        .ok()
+        .map(|d| d.claims)
+        .filter(|c| c.exp > Utc::now().timestamp() as u64)
+}
+
 /// User id from a session JWT, if valid and unexpired.
 pub(crate) fn session_user_id(secret: &str, token: &str) -> Option<i64> {
     decode_session(secret, token)
@@ -287,6 +370,17 @@ mod tests {
         let pending = mint_pending(secret, 99).expect("mint_pending");
         assert_eq!(decode_pending(secret, &pending), Some(99));
         assert_eq!(session_user_id(secret, &pending), None);
+
+        let tb_code = mint_toolbar_code(secret, 7, "proj1", "https://site.test").expect("tb_code");
+        assert!(decode_toolbar_code(secret, &tb_code).is_some());
+        assert_eq!(session_user_id(secret, &tb_code), None);
+        assert!(decode_toolbar_session(secret, &tb_code).is_none());
+
+        let tb_sess =
+            mint_toolbar_session(secret, 7, "proj1", "site.test", 3600).expect("tb_session");
+        assert!(decode_toolbar_session(secret, &tb_sess).is_some());
+        assert_eq!(session_user_id(secret, &tb_sess), None);
+        assert!(decode_toolbar_code(secret, &tb_sess).is_none());
     }
 
     fn scope(method: axum::http::Method, path: &str) -> Option<&'static str> {
