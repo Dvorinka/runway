@@ -87,7 +87,15 @@ pub async fn usage(
     Path(id): Path<String>,
     axum::extract::Query(q): axum::extract::Query<crate::routes::projects::UsageQuery>,
 ) -> ApiResult<Response> {
-    Ok(Json(team_usage(&state, user.user.id, &id, q.days).await?).into_response())
+    let snapshot = team_usage(&state, user.user.id, &id, q.days).await?;
+    if state.settings.billing_webhook_url.is_some() {
+        let settings = state.settings.clone();
+        let payload = snapshot.clone();
+        tokio::spawn(async move {
+            runway_core::webhook::emit_usage_rollup(&settings, payload).await;
+        });
+    }
+    Ok(Json(snapshot).into_response())
 }
 
 /// Team usage aggregate shared by the REST route and the MCP tool.
@@ -143,6 +151,107 @@ pub(crate) async fn team_usage(
         "image_bytes": row.5,
         "bandwidth_bytes": bw.0,
     }))
+}
+
+// -- Team KERN executor credentials (T-09) -----------------------------------
+
+/// `GET /api/v1/teams/{id}/kern` — credential metadata, never the token.
+pub async fn get_kern(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let (team_id, _) = crate::routes::cloudflare::team_role(&state, user.user.id, &id).await?;
+    let cred: Option<runway_core::models::KernCredential> =
+        sqlx::query_as("SELECT * FROM kern_credential WHERE team_id = $1")
+            .bind(&team_id)
+            .fetch_optional(&state.db)
+            .await?;
+    Ok(Json(match cred {
+        Some(c) => json!({
+            "configured": true,
+            "url": c.url,
+            "project": c.project,
+            "has_token": true,
+            "updated_at": c.updated_at,
+        }),
+        None => json!({ "configured": false, "has_token": false }),
+    })
+    .into_response())
+}
+
+#[derive(Deserialize)]
+pub struct PutKern {
+    pub url: String,
+    pub token: String,
+    pub project: String,
+}
+
+/// `PUT /api/v1/teams/{id}/kern` — store encrypted team KERN credentials (admin+).
+pub async fn put_kern(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<PutKern>,
+) -> ApiResult<Response> {
+    let (team_id, role) = crate::routes::cloudflare::team_role(&state, user.user.id, &id).await?;
+    crate::routes::cloudflare::require_admin(&role)?;
+    let url = body.url.trim().trim_end_matches('/').to_string();
+    let project = body.project.trim().to_string();
+    if !(url.starts_with("http://") || url.starts_with("https://")) || url.len() > 2048 {
+        return Err(ApiError::bad_request("kern url must be http(s)"));
+    }
+    if body.token.trim().is_empty() {
+        return Err(ApiError::bad_request("kern token required"));
+    }
+    if project.is_empty() || project.len() > 255 {
+        return Err(ApiError::bad_request("kern project required"));
+    }
+    let token_enc = state
+        .crypto
+        .encrypt(body.token.trim())
+        .map_err(ApiError::internal)?;
+    sqlx::query(
+        "INSERT INTO kern_credential (team_id, url, token_enc, project, updated_by_user_id)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (team_id) DO UPDATE SET
+           url = EXCLUDED.url, token_enc = EXCLUDED.token_enc,
+           project = EXCLUDED.project, updated_by_user_id = EXCLUDED.updated_by_user_id,
+           updated_at = now()",
+    )
+    .bind(&team_id)
+    .bind(&url)
+    .bind(&token_enc)
+    .bind(&project)
+    .bind(user.user.id)
+    .execute(&state.db)
+    .await?;
+    let mut a = runway_core::audit::Audit::new("team.kern_credential");
+    a.user_id = Some(user.user.id);
+    a.team_id = Some(team_id);
+    runway_core::audit::log(&state.db, a).await;
+    Ok(Json(json!({
+        "configured": true,
+        "url": url,
+        "project": project,
+        "has_token": true,
+    }))
+    .into_response())
+}
+
+/// `DELETE /api/v1/teams/{id}/kern` — remove team credentials (fall back to instance).
+pub async fn delete_kern(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let (team_id, role) = crate::routes::cloudflare::team_role(&state, user.user.id, &id).await?;
+    crate::routes::cloudflare::require_admin(&role)?;
+    sqlx::query("DELETE FROM kern_credential WHERE team_id = $1")
+        .bind(&team_id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 // -- Team webhooks -----------------------------------------------------------

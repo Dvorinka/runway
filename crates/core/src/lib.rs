@@ -28,6 +28,7 @@ pub mod password;
 pub mod pathmatch;
 pub mod presets;
 pub mod promote_diff;
+pub mod quota;
 pub mod rum;
 pub mod service;
 pub mod slugify;

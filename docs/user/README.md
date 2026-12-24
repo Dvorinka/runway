@@ -47,3 +47,30 @@ is planned; update in the same PR as the behavior change.
   (`/_runway/toolbar/*`, `Alt+Shift+R`, or **Open site with toolbar**)
   exposes live stats, logs, redeploy, rollback, and reconcile directly
   on hosted pages.
+
+- **Edge metadata headers** — every deployment receives
+  `X-Runway-Deployment-Id`, `-Project-Id`, `-Environment`,
+  `-Commit-Sha`, `-Deployment-Url`, and `-Instance`; client-supplied
+  values are overwritten.
+- **Manifest, usage, and public inspect** — `runway inspect --usage`
+  (or `GET /deployments/{id}/manifest`) shows preset, runtime, aliases,
+  env key names (never values), and build/artifact/log counters. Opt-in
+  `public_inspect` exposes the manifest without auth.
+- **Source pull** — `runway source pull <id> [--out file]` downloads
+  the retained upload tarball; audit-logged as `deployment.source_pull`.
+- **Destructive confirmations** — deletes with live dependents answer
+  `409 requires_confirmation` with the affected list; CLI and dashboard
+  show it before a second confirmation (`?confirm=true`).
+- **Opt-in instance quotas** — admins can cap deploys/day per team,
+  concurrent builds, and monthly bandwidth; `429` responses carry the
+  bucket, current/limit, reset time, `Retry-After`, and a suggestion.
+- **Agent docs** — instance serves `/llms.txt`, `/llms-full.txt`, and
+  `/docs.json`; `runway link` writes `.runway/AGENTS.md` (refresh with
+  `--force`); see `docs/limits.md`, `docs/vercel-migration.md`, and
+  `docs/webmcp.md`.
+- **KERN executor Level 2** — teams store encrypted KERN credentials
+  at `/api/v1/teams/{id}/kern` (env fallback); static and server builds
+  can dispatch to KERN, with server workspaces returned as an artifact
+  and bound at `/app`. Dockerfile image builds stay local.
+- **Billing hooks** — optional `BILLING_WEBHOOK_URL` emits HMAC-signed
+  `usage.rollup` snapshots when team usage is read.

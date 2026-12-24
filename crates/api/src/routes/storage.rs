@@ -2,7 +2,7 @@
 //! Mutations enqueue provision/deprovision/reset jobs; reads are direct.
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
@@ -185,10 +185,35 @@ pub async fn delete(
     user: AuthUser,
     State(state): State<AppState>,
     Path((team_id, id)): Path<(String, String)>,
+    Query(q): Query<crate::routes::projects::ConfirmQuery>,
 ) -> ApiResult<Response> {
     let (tid, role) = crate::routes::cloudflare::team_role(&state, user.user.id, &team_id).await?;
     crate::routes::cloudflare::require_admin(&role)?;
     get_storage(&state, &tid, &id).await?;
+    if !crate::routes::projects::is_confirmed(&q) {
+        let linked: Vec<(String, String)> = sqlx::query_as(
+            "SELECT sp.project_id, p.name FROM storage_project sp
+             JOIN project p ON p.id = sp.project_id
+             WHERE sp.storage_id = $1 AND p.status = 'active'
+             ORDER BY p.name",
+        )
+        .bind(&id)
+        .fetch_all(&state.db)
+        .await?;
+        if !linked.is_empty() {
+            let affected = linked
+                .iter()
+                .map(|(pid, name)| json!({ "kind": "project", "id": pid, "label": name }))
+                .collect();
+            return Err(ApiError::requires_confirmation(
+                format!(
+                    "storage is linked to {} project(s); retry with ?confirm=true",
+                    linked.len()
+                ),
+                affected,
+            ));
+        }
+    }
     sqlx::query("UPDATE storage SET status = 'deleted', updated_at = now() WHERE id = $1")
         .bind(&id)
         .execute(&state.db)

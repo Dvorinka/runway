@@ -865,6 +865,7 @@ mod tests {
             error: None,
             container_id: None,
             container_status: None,
+            public_inspect: false,
             observed_status: None,
             observed_exit_code: None,
             observed_at: None,

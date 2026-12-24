@@ -86,6 +86,60 @@ fn attach_preview_routers(
     }
 }
 
+/// Attach `meta-<deployment_id>` request-header middlewares to every router
+/// serving a deployment. `customRequestHeaders` overwrites client-supplied
+/// values, so apps can trust `X-Runway-*` for analytics/debugging.
+fn attach_meta_middlewares(
+    routers: &mut serde_json::Map<String, Value>,
+    middlewares: &mut serde_json::Map<String, Value>,
+    deployments: &std::collections::HashMap<String, (String, String)>,
+    project: &Project,
+    settings: &Settings,
+) {
+    let slug = project.slug.as_deref().unwrap_or(&project.id);
+    for (deployment_id, (environment, commit_sha)) in deployments {
+        let short = deployment_id.get(..7).unwrap_or(deployment_id);
+        let url = format!(
+            "{}://{}-id-{}.{}",
+            settings.url_scheme, slug, short, settings.deploy_domain
+        );
+        let mw = format!("meta-{deployment_id}");
+        middlewares.insert(
+            mw.clone(),
+            json!({
+                "headers": {
+                    "customRequestHeaders": {
+                        "X-Runway-Deployment-Id": deployment_id,
+                        "X-Runway-Project-Id": project.id,
+                        "X-Runway-Environment": environment,
+                        "X-Runway-Commit-Sha": commit_sha,
+                        "X-Runway-Deployment-Url": url,
+                        "X-Runway-Instance": settings.app_hostname,
+                    }
+                }
+            }),
+        );
+        let svc_name = format!("deployment-{deployment_id}");
+        let svc_docker = format!("{svc_name}@docker");
+        for router in routers.values_mut() {
+            let Some(svc) = router["service"].as_str() else {
+                continue;
+            };
+            if svc != svc_name && svc != svc_docker {
+                continue;
+            }
+            let mut mws: Vec<Value> = router["middlewares"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if !mws.iter().any(|m| m.as_str() == Some(mw.as_str())) {
+                mws.push(json!(mw.clone()));
+            }
+            router["middlewares"] = json!(mws);
+        }
+    }
+}
+
 /// Write a YAML config atomically (temp + rename).
 pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -122,13 +176,16 @@ pub async fn update_project_config(
         Option<String>,
         Option<String>,
         bool,
+        String,
+        String,
     );
     let aliases: Vec<AliasRow> = if include_deployment_ids.is_empty() {
         sqlx::query_as(
             "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
                     d.config->>'output_directory',
-                    COALESCE((d.config->>'pr_fork')::boolean, false)
+                    COALESCE((d.config->>'pr_fork')::boolean, false),
+                    d.environment_id, d.commit_sha
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1 AND d.conclusion = 'succeeded'",
@@ -141,7 +198,8 @@ pub async fn update_project_config(
             "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
                     d.config->>'output_directory',
-                    COALESCE((d.config->>'pr_fork')::boolean, false)
+                    COALESCE((d.config->>'pr_fork')::boolean, false),
+                    d.environment_id, d.commit_sha
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1
@@ -272,8 +330,20 @@ pub async fn update_project_config(
     // environment alias and prod-bound custom domains stay public.
     let mut unprotected: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    for (subdomain, deployment_id, ty, value, alias_id, rnode, rport, rhost, outdir, pr_fork) in
-        &aliases
+    for (
+        subdomain,
+        deployment_id,
+        ty,
+        value,
+        alias_id,
+        rnode,
+        rport,
+        rhost,
+        outdir,
+        pr_fork,
+        _env,
+        _sha,
+    ) in &aliases
     {
         let svc = service_ref(deployment_id, rnode, *rport, rhost, &mut services);
         let host = format!("{subdomain}.{}", settings.deploy_domain);
@@ -318,10 +388,13 @@ pub async fn update_project_config(
             .as_deref()
             .filter(|e| !e.is_empty())
             .unwrap_or("prod");
-        let env_alias = aliases.iter().find(|(_, _, ty, value, _, _, _, _, _, _)| {
-            ty == "environment_id" && value.as_deref() == Some(wanted)
-        });
-        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir, _)) = env_alias else {
+        let env_alias = aliases
+            .iter()
+            .find(|(_, _, ty, value, _, _, _, _, _, _, _, _)| {
+                ty == "environment_id" && value.as_deref() == Some(wanted)
+            });
+        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir, _, _, _)) = env_alias
+        else {
             continue;
         };
 
@@ -551,6 +624,14 @@ pub async fn update_project_config(
             routers.insert(key, router);
         }
     }
+
+    let meta: std::collections::HashMap<String, (String, String)> = aliases
+        .iter()
+        .map(|(_, deployment_id, _, _, _, _, _, _, _, _, env, sha)| {
+            (deployment_id.clone(), (env.clone(), sha.clone()))
+        })
+        .collect();
+    attach_meta_middlewares(&mut routers, &mut middlewares, &meta, project, settings);
 
     let preview_tok = preview_token(&settings.secret_key, &project.id);
     let dash_origin = dashboard_origin(settings);
@@ -793,6 +874,111 @@ mod tests {
         );
         assert!(!routers.contains_key("router-assets-1-preview"));
         assert!(!routers.contains_key("router-alias-1-bypass-preview"));
+    }
+
+    #[test]
+    fn meta_headers_cover_deployments_not_service_routers() {
+        let settings = crate::config::test_settings();
+        let project = Project {
+            id: "proj1".into(),
+            team_id: "team1".into(),
+            name: "demo".into(),
+            slug: Some("demo".into()),
+            description: String::new(),
+            repo_provider: "upload".into(),
+            repo_id: None,
+            repo_full_name: String::new(),
+            repo_base_url: String::new(),
+            repo_branch: "main".into(),
+            repo_status: "ok".into(),
+            github_installation_id: None,
+            gitea_connection_id: None,
+            gitlab_connection_id: None,
+            bitbucket_connection_id: None,
+            remote_node_id: None,
+            has_avatar: false,
+            config: serde_json::json!({}),
+            environments: serde_json::json!([]),
+            env_vars: String::new(),
+            status: "active".into(),
+            created_by_user_id: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+        let mut routers = serde_json::Map::new();
+        let mut middlewares = serde_json::Map::new();
+        for (key, svc, mws) in [
+            (
+                "router-alias-1",
+                "deployment-abcdef123456@docker",
+                vec!["cdn-html"],
+            ),
+            (
+                "router-assets-1",
+                "deployment-abcdef123456@docker",
+                vec!["cdn-assets"],
+            ),
+            ("router-domain-1", "deployment-abcdef123456", vec![]),
+            ("router-rum-site-deploy-test", "runway@docker", vec![]),
+            ("router-svc-site-deploy-test", "runway@docker", vec![]),
+            ("router-toolbar-site-deploy-test", "runway@docker", vec![]),
+            ("router-redirect-1", "noop@internal", vec![]),
+        ] {
+            routers.insert(
+                key.into(),
+                serde_json::json!({
+                    "rule": "Host(`x`)",
+                    "service": svc,
+                    "middlewares": mws,
+                }),
+            );
+        }
+        let deployments = std::collections::HashMap::from([(
+            "abcdef123456".to_string(),
+            ("prod".to_string(), "deadbeef".to_string()),
+        )]);
+        attach_meta_middlewares(
+            &mut routers,
+            &mut middlewares,
+            &deployments,
+            &project,
+            &settings,
+        );
+
+        let headers = &middlewares["meta-abcdef123456"]["headers"]["customRequestHeaders"];
+        assert_eq!(headers["X-Runway-Deployment-Id"], "abcdef123456");
+        assert_eq!(headers["X-Runway-Project-Id"], "proj1");
+        assert_eq!(headers["X-Runway-Environment"], "prod");
+        assert_eq!(headers["X-Runway-Commit-Sha"], "deadbeef");
+        assert_eq!(
+            headers["X-Runway-Deployment-Url"],
+            "https://demo-id-abcdef1.deploy.test"
+        );
+        assert_eq!(headers["X-Runway-Instance"], "runway.test");
+
+        for key in ["router-alias-1", "router-assets-1", "router-domain-1"] {
+            let mws = routers[key]["middlewares"].as_array().unwrap();
+            assert!(
+                mws.iter().any(|m| m.as_str() == Some("meta-abcdef123456")),
+                "{key} missing meta middleware: {mws:?}"
+            );
+        }
+        for key in [
+            "router-rum-site-deploy-test",
+            "router-svc-site-deploy-test",
+            "router-toolbar-site-deploy-test",
+            "router-redirect-1",
+        ] {
+            assert!(
+                routers[key].get("middlewares").is_none()
+                    || !routers[key]["middlewares"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|m| m.as_str() == Some("meta-abcdef123456")),
+                "{key} must not carry meta headers"
+            );
+        }
     }
 
     #[test]

@@ -74,10 +74,9 @@ pub async fn login(
                 let wait = until
                     .saturating_duration_since(std::time::Instant::now())
                     .as_secs();
-                return Err(ApiError(
-                    axum::http::StatusCode::TOO_MANY_REQUESTS,
+                return Err(ApiError::rate_limited(
                     format!("too many attempts — try again in {}m", wait / 60 + 1),
-                    "rate_limited",
+                    wait,
                 ));
             }
         }
@@ -562,10 +561,9 @@ pub async fn totp_challenge(
                 let wait = until
                     .saturating_duration_since(std::time::Instant::now())
                     .as_secs();
-                return Err(ApiError(
-                    axum::http::StatusCode::TOO_MANY_REQUESTS,
+                return Err(ApiError::rate_limited(
                     format!("too many attempts — try again in {}m", wait / 60 + 1),
-                    "rate_limited",
+                    wait,
                 ));
             }
         }
@@ -781,7 +779,7 @@ pub async fn email_login(
             if fresh {
                 let raw = mint_email_token(&state, Some(user.id), &email, "login", 900.0).await?;
                 if let Err(e) = send_token_mail(&state, &email, "login", &raw).await {
-                    tracing::warn!(error = %e.1, "magic-link mail failed");
+                    tracing::warn!(error = %e.message, "magic-link mail failed");
                 }
             }
         }

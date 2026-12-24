@@ -34,6 +34,9 @@ RUN mkdir -p crates/cli/src crates/api/src crates/core/src crates/worker/src \
 
 COPY crates crates
 COPY migrations migrations
+# Embedded by include_str! in the API (agent docs: /llms.txt, /docs.json).
+COPY docs docs
+COPY llms.txt llms.txt
 # Embedded by include_str! in the API (node enrollment installer).
 COPY scripts/node-install.sh scripts/node-install.sh
 # COPY preserves checkout mtimes (often older than the stub build above),

@@ -163,6 +163,15 @@ impl Client {
         Self::decode(self.req(reqwest::Method::DELETE, path).send().await?).await
     }
 
+    /// DELETE that preserves the status + body (for `409 requires_confirmation`).
+    pub async fn delete_response(&self, path: &str) -> anyhow::Result<(u16, Value)> {
+        let resp = self.req(reqwest::Method::DELETE, path).send().await?;
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        let body = serde_json::from_str(&text).unwrap_or(Value::Null);
+        Ok((status, body))
+    }
+
     /// Raw gzip body upload (deployment tarball) with optional idempotency SHA.
     pub async fn upload_with_sha(
         &self,
@@ -177,6 +186,29 @@ impl Client {
             req = req.header("x-runway-upload-sha", sha);
         }
         Self::decode(req.body(bytes).send().await?).await
+    }
+
+    /// Stream a GET response straight to a file.
+    pub async fn download_to(&self, path: &str, out: &std::path::Path) -> anyhow::Result<u64> {
+        use tokio::io::AsyncWriteExt;
+        let mut resp = self.req(reqwest::Method::GET, path).send().await?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            let detail = serde_json::from_str::<Value>(&body)
+                .ok()
+                .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
+                .unwrap_or_else(|| body.chars().take(300).collect());
+            bail!("{} {}: {}", status.as_u16(), status.as_str(), detail);
+        }
+        let mut file = tokio::fs::File::create(out).await?;
+        let mut total = 0u64;
+        while let Some(chunk) = resp.chunk().await? {
+            file.write_all(&chunk).await?;
+            total += chunk.len() as u64;
+        }
+        file.flush().await?;
+        Ok(total)
     }
 
     /// Plain-text response (logs endpoint).

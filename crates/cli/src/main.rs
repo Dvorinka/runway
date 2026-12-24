@@ -142,6 +142,9 @@ enum Command {
     Link {
         /// Project ID (interactive list if omitted).
         project: Option<String>,
+        /// Overwrite an existing .runway/AGENTS.md.
+        #[arg(long)]
+        force: bool,
     },
     /// Create an upload-based project from the current directory and link it.
     Create {
@@ -224,9 +227,17 @@ enum Command {
     Inspect {
         /// Deployment ID (defaults to the latest of the linked project).
         deployment: Option<String>,
+        /// Print per-deployment usage counters from the manifest endpoint.
+        #[arg(long)]
+        usage: bool,
         /// Print the raw API response as JSON.
         #[arg(long)]
         json: bool,
+    },
+    /// Download the retained source tarball of an upload deployment.
+    Source {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
     /// Roll back an environment to its previous deployment.
     Rollback {
@@ -405,7 +416,7 @@ async fn main() -> anyhow::Result<()> {
             email,
             password,
         } => commands::login(server, key, email, password).await?,
-        Command::Link { project } => commands::link(project).await?,
+        Command::Link { project, force } => commands::link(project, force).await?,
         Command::Whoami { json } => commands::whoami(json).await?,
         Command::Logout => commands::logout().await?,
         Command::Unlink => commands::unlink().await?,
@@ -465,7 +476,12 @@ async fn main() -> anyhow::Result<()> {
             json,
         } => commands::audit(team, action, limit, before, at, export, json).await?,
         Command::Deployments { limit, json } => commands::deployments(limit, json).await?,
-        Command::Inspect { deployment, json } => commands::inspect(deployment, json).await?,
+        Command::Inspect {
+            deployment,
+            usage,
+            json,
+        } => commands::inspect(deployment, usage, json).await?,
+        Command::Source { args } => commands::source(args).await?,
         Command::Rollback { environment } => commands::rollback(environment).await?,
         Command::Promote {
             deployment,

@@ -222,6 +222,21 @@ impl FromRequestParts<AppState> for AuthUser {
     }
 }
 
+/// Optional authenticated user — for endpoints that are public on an
+/// opt-in basis (e.g. `public_inspect` deployment manifests).
+pub struct OptionalAuth(pub Option<AuthUser>);
+
+impl FromRequestParts<AppState> for OptionalAuth {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(Self(AuthUser::from_request_parts(parts, state).await.ok()))
+    }
+}
+
 /// What a restricted `ak_` key may be granted.
 pub const KEY_SCOPES: [&str; 4] = ["read", "deploy", "env", "manage"];
 
@@ -431,6 +446,13 @@ mod tests {
             ),
             (Method::POST, format!("{p}/domains"), "manage"),
             (Method::GET, "/api/v1/deployments/d1/logs".into(), "read"),
+            (Method::GET, "/api/v1/deployments/d1/source".into(), "read"),
+            (Method::GET, "/api/v1/projects/p1/manifest".into(), "read"),
+            (
+                Method::GET,
+                "/api/v1/deployments/d1/manifest".into(),
+                "read",
+            ),
             (
                 Method::POST,
                 "/api/v1/deployments/d1/promote".into(),

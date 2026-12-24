@@ -1,4 +1,4 @@
-import { api, type DeployHook, type Project, type RemoteNode } from "@/lib/api";
+import { api, ApiRequestError, type AffectedItem, type DeployHook, type Project, type RemoteNode } from "@/lib/api";
 import { AvatarRow, Button, Card, ComboBox, CopyButton, Input, SectionHead, Skeleton, TimeAgo } from "@/components/ui";
 import { SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { Database, Hammer, Link2, Shield, SlidersHorizontal, Trash2, TriangleAlert } from "@/components/icons";
@@ -320,14 +320,18 @@ export function DangerZone({ project }: { project: Project }) {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [affected, setAffected] = useState<AffectedItem[]>([]);
 
-  async function destroy() {
+  async function destroy(forced = false) {
     setBusy(true);
     setErr("");
     try {
-      await api.deleteProject(project.id, confirm);
+      await api.deleteProject(project.id, confirm, forced);
       nav("/projects");
     } catch (e) {
+      if (e instanceof ApiRequestError && e.code === "requires_confirmation") {
+        setAffected(e.affected ?? []);
+      }
       setErr(e instanceof Error ? e.message : "failed");
       setBusy(false);
     }
@@ -351,11 +355,32 @@ export function DangerZone({ project }: { project: Project }) {
           variant="destructive"
           size="sm"
           disabled={busy || confirm !== project.name}
-          onClick={destroy}
+          onClick={() => destroy()}
         >
           Delete
         </Button>
       </div>
+      {affected.length > 0 && (
+        <div className="mt-3 rounded-md border border-destructive/40 p-3 text-[13px]">
+          <p className="font-medium">Still active:</p>
+          <ul className="mt-1 list-disc pl-5 font-mono text-xs">
+            {affected.map((a) => (
+              <li key={`${a.kind}-${a.id}`}>
+                {a.kind} {a.label} ({a.id})
+              </li>
+            ))}
+          </ul>
+          <Button
+            className="mt-2"
+            variant="destructive"
+            size="sm"
+            disabled={busy}
+            onClick={() => destroy(true)}
+          >
+            Delete anyway
+          </Button>
+        </div>
+      )}
       <Err msg={err} />
     </Card>
   );

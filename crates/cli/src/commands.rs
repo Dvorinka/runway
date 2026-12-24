@@ -363,7 +363,7 @@ async fn resolve_project(client: &Client, want: &str) -> anyhow::Result<String> 
         .with_context(|| format!("no project named {want}"))
 }
 
-pub async fn link(project: Option<String>) -> anyhow::Result<()> {
+pub async fn link(project: Option<String>, force: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let project_id = match project {
         // Names and slugs resolve through the list — the API keys by id.
@@ -395,6 +395,38 @@ pub async fn link(project: Option<String>) -> anyhow::Result<()> {
         project_id: project_id.clone(),
         project_name: name.clone(),
     })?;
+    let agents_path = std::path::Path::new(".runway").join("AGENTS.md");
+    if agents_path.exists() && !force {
+        println!(
+            "Kept existing {} (--force to refresh).",
+            agents_path.display()
+        );
+    } else {
+        if let Some(dir) = agents_path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let display = name.as_deref().unwrap_or("project");
+        let base = client.base_url();
+        let agents = format!(
+            "# Runway project agent guide\n\n\
+             Project: {display} (`{project_id}`)\n\
+             Instance: {base}\n\n\
+             ## Commands\n\n\
+             - Deploy: `runway deploy --follow` (upload source; `--dry-run` previews the plan)\n\
+             - Inspect: `runway inspect --usage --json [deployment-id]`\n\
+             - Logs: `runway logs --follow [deployment-id]` or `runway logs --project`\n\
+             - Rollback: `runway rollback [environment]`\n\
+             - Promote: `runway promote <deployment-id> --diff`\n\
+             - Services: `runway service` (managed KV/Blob; `runway service enable kv|blob`)\n\
+             - Cron: `runway cron` (deploy or signed HTTP cron)\n\
+             - Source pull: `runway source pull <deployment-id> [--out file]`\n\n\
+             Docs: {base}/llms.txt, {base}/llms-full.txt, {base}/docs.json\n\
+             API: {base}/api/v1/openapi.json\n\n\
+             Notes: `.runway/project.json` holds the link; never commit secrets.\n"
+        );
+        std::fs::write(&agents_path, agents)?;
+        println!("Wrote {}", agents_path.display());
+    }
     println!(
         "Linked to {} ({project_id}). Add `.runway/` to .gitignore if unwanted.",
         name.as_deref().unwrap_or("project")
@@ -1298,7 +1330,7 @@ pub async fn domains(mut args: Vec<String>) -> anyhow::Result<()> {
                 res["domains"].as_array().map(Vec::as_slice).unwrap_or(&[]),
             )?;
             confirm_danger(host, "remove domain", yes)?;
-            client.delete(&format!("{base}/{id}")).await?;
+            delete_confirmed(&client, &format!("{base}/{id}"), "remove domain", yes).await?;
             println!("Removed {host}");
         }
         Some("assign-cf") | Some("cloudflare") => {
@@ -1407,7 +1439,7 @@ pub async fn cron(mut args: Vec<String>) -> anyhow::Result<()> {
             let list = cron_jobs(&client, &base).await?;
             let jid = find_job(want, &list)?;
             confirm_danger(want, "delete cron job", yes)?;
-            client.delete(&format!("{base}/{jid}")).await?;
+            delete_confirmed(&client, &format!("{base}/{jid}"), "delete cron job", yes).await?;
             println!("Deleted cron job '{want}'");
         }
         Some(other) => bail!("unknown cron action '{other}' — list|add|enable|disable|rm"),
@@ -1422,12 +1454,106 @@ async fn cron_jobs(client: &Client, base: &str) -> anyhow::Result<Vec<Value>> {
         .map(|r| r["cron_jobs"].as_array().cloned().unwrap_or_default())
 }
 
-pub async fn inspect(deployment: Option<String>, json_out: bool) -> anyhow::Result<()> {
+/// `runway source pull <deployment-id> [--out FILE]` — download the
+/// retained upload tarball for an upload deployment.
+pub async fn source(mut args: Vec<String>) -> anyhow::Result<()> {
+    let client = Client::from_config()?;
+    anyhow::ensure!(
+        args.first().map(String::as_str) == Some("pull"),
+        "usage: runway source pull <deployment-id> [--out <file>]"
+    );
+    args.remove(0);
+    let mut id: Option<String> = None;
+    let mut out: Option<String> = None;
+    while let Some(arg) = args.first().cloned() {
+        if arg == "--out" {
+            anyhow::ensure!(args.len() >= 2, "--out requires a file path");
+            out = Some(args.remove(1));
+            args.remove(0);
+        } else if let Some(path) = arg.strip_prefix("--out=") {
+            out = Some(path.to_string());
+            args.remove(0);
+        } else if id.is_none() {
+            id = Some(arg);
+            args.remove(0);
+        } else {
+            bail!("unexpected argument '{arg}'");
+        }
+    }
+    let id = id.context("usage: runway source pull <deployment-id> [--out <file>]")?;
+    anyhow::ensure!(
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'),
+        "invalid deployment ID"
+    );
+    let out_path = std::path::PathBuf::from(out.unwrap_or_else(|| format!("{id}.tar.gz")));
+    let bytes = client
+        .download_to(&format!("/api/v1/deployments/{id}/source"), &out_path)
+        .await?;
+    println!("Downloaded {} ({bytes} bytes)", out_path.display());
+    Ok(())
+}
+
+pub async fn inspect(
+    deployment: Option<String>,
+    usage: bool,
+    json_out: bool,
+) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
         Some(id) => id,
         None => latest_deployment(&client).await?,
     };
+    if usage {
+        anyhow::ensure!(
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'),
+            "invalid deployment ID"
+        );
+        let manifest = client
+            .get(&format!("/api/v1/deployments/{id}/manifest"))
+            .await?;
+        if json_out {
+            return print_json(&manifest);
+        }
+        println!("deployment: {id}");
+        for (label, key) in [
+            ("project", "project_id"),
+            ("environment", "environment_id"),
+            ("branch", "branch"),
+            ("preset", "preset"),
+            ("runtime", "runtime"),
+            ("status", "status"),
+            ("conclusion", "conclusion"),
+        ] {
+            if let Some(value) = manifest[key].as_str() {
+                println!("{label}: {value}");
+            }
+        }
+        let u = &manifest["usage"];
+        println!(
+            "usage: {} build / {} artifact / {} logs",
+            u["build_seconds"].as_i64().unwrap_or(0),
+            fmt_bytes(&u["artifact_bytes"]),
+            fmt_bytes(&u["log_bytes"]),
+        );
+        if let Some(keys) = manifest["env_keys"].as_array() {
+            if !keys.is_empty() {
+                println!(
+                    "env keys: {}",
+                    keys.iter()
+                        .filter_map(|k| k.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
+        }
+        return Ok(());
+    }
     let dep = inspect_deployment(&client, &id).await?;
     if json_out {
         return print_json(&dep);
@@ -1752,6 +1878,60 @@ fn prompt_default(msg: &str, default: &str) -> String {
 
 /// Destructive-op gate: TTY requires typing the resource name; pipes
 /// require an explicit --yes. Matches the Vercel/Ployz convention.
+/// DELETE that handles the `409 requires_confirmation` gate: print the
+/// affected dependents, prompt (or require `--yes` non-interactively), then
+/// retry with `?confirm=true`.
+async fn delete_confirmed(
+    client: &Client,
+    path: &str,
+    action: &str,
+    yes: bool,
+) -> anyhow::Result<()> {
+    let (status, body) = client.delete_response(path).await?;
+    if status == 409 && body["code"].as_str() == Some("requires_confirmation") {
+        println!(
+            "{}",
+            body["error"].as_str().unwrap_or("confirmation required")
+        );
+        if let Some(items) = body["affected"].as_array() {
+            for item in items {
+                println!(
+                    "  - {} {} ({})",
+                    item["kind"].as_str().unwrap_or("?"),
+                    item["label"].as_str().unwrap_or(""),
+                    item["id"].as_str().unwrap_or("")
+                );
+            }
+        }
+        if !yes {
+            if !std::io::stdin().is_terminal() {
+                bail!("refusing to {action} without --yes (non-interactive)");
+            }
+            if !confirm_yes("Continue anyway?")? {
+                bail!("aborted");
+            }
+        }
+        let sep = if path.contains('?') { '&' } else { '?' };
+        let (status, body) = client
+            .delete_response(&format!("{path}{sep}confirm=true"))
+            .await?;
+        if status >= 400 {
+            bail!(
+                "{status}: {}",
+                body["error"].as_str().unwrap_or("delete failed")
+            );
+        }
+        return Ok(());
+    }
+    if status >= 400 {
+        bail!(
+            "{status}: {}",
+            body["error"].as_str().unwrap_or("delete failed")
+        );
+    }
+    Ok(())
+}
+
 fn confirm_danger(name: &str, action: &str, yes: bool) -> anyhow::Result<()> {
     if yes {
         return Ok(());
@@ -2162,7 +2342,7 @@ pub async fn service(mut args: Vec<String>) -> anyhow::Result<()> {
             } else {
                 format!("{base}/{kind}")
             };
-            client.delete(&path).await?;
+            delete_confirmed(&client, &path, "disable service", yes).await?;
             if purge {
                 println!("Purged {kind} on project {pid}");
             } else {
@@ -2227,9 +2407,13 @@ pub async fn service(mut args: Vec<String>) -> anyhow::Result<()> {
                     .get(2)
                     .context("usage: runway service objects rm <id> [--yes]")?;
                 confirm_danger(object_id, "delete blob object", yes)?;
-                client
-                    .delete(&format!("{base}/blob/objects/{object_id}"))
-                    .await?;
+                delete_confirmed(
+                    &client,
+                    &format!("{base}/blob/objects/{object_id}"),
+                    "delete blob object",
+                    yes,
+                )
+                .await?;
                 println!("Deleted blob object {object_id}");
             }
             Some(other) => bail!("unknown objects action '{other}' — list|rm"),

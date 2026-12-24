@@ -1,5 +1,7 @@
 import {
   api,
+  ApiRequestError,
+  type AffectedItem,
   type AuditEntry,
   type Me,
   type Project,
@@ -175,6 +177,11 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
   const [engine, setEngine] = useState("postgres");
   const [linkTarget, setLinkTarget] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    name: string;
+    affected: AffectedItem[];
+  } | null>(null);
 
   const load = useCallback(() => {
     api.storage(teamId).then((r) => setItems(r.storage)).catch((e) => setError(e.message));
@@ -204,6 +211,21 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
   }
 
   const act = (p: Promise<unknown>) => p.then(load).catch((e) => setError(e.message));
+
+  async function removeStorage(s: Storage, confirmed: boolean) {
+    setError("");
+    try {
+      await api.deleteStorage(teamId, s.id, confirmed);
+      setPendingDelete(null);
+      load();
+    } catch (e) {
+      if (e instanceof ApiRequestError && e.code === "requires_confirmation") {
+        setPendingDelete({ id: s.id, name: s.name, affected: e.affected ?? [] });
+      } else {
+        setError(e instanceof Error ? e.message : "failed");
+      }
+    }
+  }
 
   return (
     <Card className="p-5">
@@ -273,7 +295,7 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => act(api.deleteStorage(teamId, s.id))}
+                      onClick={() => removeStorage(s, false)}
                     >
                       Delete
                     </Button>
@@ -282,6 +304,26 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
               </div>
             </div>
             {s.error && <p className="mt-1 text-xs text-destructive">{s.error}</p>}
+            {pendingDelete?.id === s.id && (
+              <div className="mt-2 rounded-md border border-destructive/40 p-2 text-xs">
+                <p className="font-medium">Linked to active projects:</p>
+                <ul className="mt-1 list-disc pl-5 font-mono">
+                  {pendingDelete.affected.map((a) => (
+                    <li key={`${a.kind}-${a.id}`}>
+                      {a.kind} {a.label} ({a.id})
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 flex gap-2">
+                  <Button variant="destructive" size="sm" onClick={() => removeStorage(s, true)}>
+                    Delete anyway
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {s.links.map((l) => (
                 <Badge key={l.project_id} variant="outline" className="gap-1">

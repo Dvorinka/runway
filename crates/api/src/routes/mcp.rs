@@ -102,6 +102,20 @@ fn tools() -> Value {
             READ_ONLY
         ),
         tool(
+            "get_deployment_manifest",
+            "Metadata-only deployment manifest: preset, runtime, aliases, env key names (never values), and usage counters",
+            json!({"type": "object", "required": ["deployment_id"],
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            READ_ONLY
+        ),
+        tool(
+            "get_deployment_source",
+            "Metadata for the retained upload source tarball (availability and REST download path; stream bytes via REST)",
+            json!({"type": "object", "required": ["deployment_id"],
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            READ_ONLY
+        ),
+        tool(
             "deployment_stats",
             "Live container resource snapshot (cpu %, memory, network, pids)",
             json!({"type": "object", "required": ["deployment_id"],
@@ -618,7 +632,7 @@ pub async fn rpc(
                 Err(e) => Ok(ok(
                     id,
                     json!({
-                        "content": [{ "type": "text", "text": e.1 }],
+                        "content": [{ "type": "text", "text": e.message }],
                         "isError": true,
                     }),
                 )),
@@ -691,6 +705,30 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
         "get_deployment" => {
             let (d, p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
             crate::routes::deployments::deployment_details(state, &d, &p).await
+        }
+        "get_deployment_manifest" => {
+            let (d, p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
+            Ok(crate::routes::deployments::manifest_value(state, &d, &p).await)
+        }
+        "get_deployment_source" => {
+            let (d, _p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
+            let archive = d.config.get("source_archive").and_then(|v| v.as_str());
+            let available = archive.is_some_and(|a| {
+                !a.is_empty()
+                    && !a.contains("..")
+                    && a.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                    && std::path::Path::new(&state.settings.data_dir)
+                        .join("uploads")
+                        .join(a)
+                        .exists()
+            });
+            Ok(json!({
+                "deployment_id": d.id,
+                "available": available,
+                "download_path": format!("/api/v1/deployments/{}/source", d.id),
+                "note": "REST streams the tar.gz; MCP returns metadata only",
+            }))
         }
         "deployment_stats" => {
             let (d, _p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
@@ -1389,7 +1427,7 @@ mod tests {
             HeaderValue::from_static("9999-00-00"),
         );
         assert_eq!(
-            validate_protocol_header(&hdrs).unwrap_err().0,
+            validate_protocol_header(&hdrs).unwrap_err().status,
             StatusCode::BAD_REQUEST
         );
     }
@@ -1414,7 +1452,10 @@ mod tests {
         let mut evil = HeaderMap::new();
         evil.insert(HOST, HeaderValue::from_static("deploy.example.com"));
         evil.insert(ORIGIN, HeaderValue::from_static("https://evil.example.net"));
-        assert_eq!(validate_origin(&evil).unwrap_err().0, StatusCode::FORBIDDEN);
+        assert_eq!(
+            validate_origin(&evil).unwrap_err().status,
+            StatusCode::FORBIDDEN
+        );
     }
 
     #[test]
@@ -1427,20 +1468,20 @@ mod tests {
         assert_eq!(
             touch_mcp_session(&store, &sid, 99, t0 + Duration::from_secs(60))
                 .unwrap_err()
-                .0,
+                .status,
             StatusCode::FORBIDDEN
         );
         assert_eq!(
             delete_mcp_session(&store, &sid, 99, t0 + Duration::from_secs(60))
                 .unwrap_err()
-                .0,
+                .status,
             StatusCode::FORBIDDEN
         );
         assert!(delete_mcp_session(&store, &sid, 7, t0 + Duration::from_secs(60)).is_ok());
         assert_eq!(
             touch_mcp_session(&store, &sid, 7, t0 + Duration::from_secs(61))
                 .unwrap_err()
-                .0,
+                .status,
             StatusCode::NOT_FOUND
         );
 
@@ -1453,7 +1494,7 @@ mod tests {
                 t0 + MCP_SESSION_TTL + Duration::from_secs(1)
             )
             .unwrap_err()
-            .0,
+            .status,
             StatusCode::NOT_FOUND
         );
     }
@@ -1466,7 +1507,9 @@ mod tests {
 
         let missing = HeaderMap::new();
         assert_eq!(
-            require_mcp_session(&store, &missing, 7, t0).unwrap_err().0,
+            require_mcp_session(&store, &missing, 7, t0)
+                .unwrap_err()
+                .status,
             StatusCode::BAD_REQUEST
         );
 
@@ -1479,7 +1522,7 @@ mod tests {
     fn all_tools_have_complete_annotations() {
         let list = tools();
         let arr = list.as_array().expect("tools array");
-        assert_eq!(arr.len(), 38);
+        assert_eq!(arr.len(), 40);
         let mut destructive = 0;
         let mut read_only = 0;
         for entry in arr {

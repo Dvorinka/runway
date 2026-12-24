@@ -36,6 +36,18 @@ pub struct User {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Team-scoped KERN build executor credentials (`token_enc` is AES-GCM).
+#[derive(Debug, Clone, FromRow)]
+pub struct KernCredential {
+    pub team_id: String,
+    pub url: String,
+    pub token_enc: String,
+    pub project: String,
+    pub updated_by_user_id: Option<i64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 /// DB-registered GitHub App credentials (manifest flow). Single row.
 #[derive(Debug, Clone, FromRow)]
 pub struct GithubApp {
@@ -433,6 +445,7 @@ pub struct Deployment {
     pub remote_node_id: Option<String>,
     pub remote_port: Option<i32>,
     pub container_status: Option<String>,
+    pub public_inspect: bool,
     pub observed_status: Option<String>,
     pub observed_exit_code: Option<i32>,
     pub observed_at: Option<DateTime<Utc>>,
@@ -1008,6 +1021,7 @@ mod tests {
             error: None,
             container_id: None,
             container_status: container.map(String::from),
+            public_inspect: false,
             observed_status: observed.map(String::from),
             observed_exit_code: exit,
             observed_at: None,

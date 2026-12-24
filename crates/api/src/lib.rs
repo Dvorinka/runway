@@ -24,6 +24,9 @@ pub fn router(state: AppState) -> Router {
     let web_dir = std::path::PathBuf::from(&state.settings.web_dir);
     Router::new()
         .route("/health", get(health))
+        .route("/llms.txt", get(routes::api::llms_txt))
+        .route("/llms-full.txt", get(routes::api::llms_full))
+        .route("/docs.json", get(routes::api::docs_json))
         // Auth — email + password
         .route("/api/auth/login", post(routes::auth::login))
         .route("/api/auth/register", post(routes::auth::register))
@@ -391,6 +394,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/teams/{id}/usage", get(routes::teams::usage))
         .route(
+            "/api/v1/teams/{id}/kern",
+            get(routes::teams::get_kern)
+                .put(routes::teams::put_kern)
+                .delete(routes::teams::delete_kern),
+        )
+        .route(
             "/api/v1/teams/{id}/members/{user_id}",
             axum::routing::patch(routes::teams::update_member).delete(routes::teams::remove_member),
         )
@@ -490,7 +499,14 @@ pub fn router(state: AppState) -> Router {
             post(routes::deployments::upload).layer(DefaultBodyLimit::disable()),
         )
         .route("/api/v1/deployments", get(routes::deployments::index))
-        .route("/api/v1/deployments/{id}", get(routes::deployments::get))
+        .route(
+            "/api/v1/deployments/{id}",
+            get(routes::deployments::get).patch(routes::deployments::patch),
+        )
+        .route(
+            "/api/v1/deployments/{id}/manifest",
+            get(routes::deployments::manifest),
+        )
         .route(
             "/api/v1/deployments/{id}/preview",
             get(routes::deployments::preview),
@@ -538,6 +554,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/deployments/{id}/files",
             get(routes::deployments::files),
+        )
+        .route(
+            "/api/v1/deployments/{id}/source",
+            get(routes::deployments::source),
         )
         .route(
             "/api/v1/deployments/{id}/reconcile",

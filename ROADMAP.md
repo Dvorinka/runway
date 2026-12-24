@@ -379,7 +379,7 @@ is a different product and stays rejected (see Phase 10 note). These
 items improve the primary offering: cheaper agent loops, honest
 limits, Vercel-parity edge metadata, scheduled invocations.*
 
-- [ ] **Edge metadata headers (`T-01`)** *(Bet 6)* — Traefik `headers`
+- [x] **Edge metadata headers (`T-01`)** *(Bet 6)* — Traefik `headers`
       middleware (`customRequestHeaders`) on every deployment router
       injects `X-Runway-Deployment-Id`, `X-Runway-Project-Id`,
       `X-Runway-Environment`, `X-Runway-Commit-Sha`,
@@ -394,7 +394,7 @@ limits, Vercel-parity edge metadata, scheduled invocations.*
       `X-Runway-Cron-Signature` = HMAC-SHA256(secret, timestamp.body)
       and records `last_status`/`last_error`. Secret shown once at
       creation; verified live against a real container endpoint.
-- [ ] **Per-deployment inspection + usage (`T-03`)** *(Bet 4)* — `GET
+- [x] **Per-deployment inspection + usage (`T-03`)** *(Bet 4)* — `GET
       /api/v1/deployments/{id}/manifest` returns metadata only
       (deployment id, commit, preset, runtime, aliases, env *key*
       names — never values); `runway inspect --usage` adds per-deploy
@@ -407,31 +407,31 @@ limits, Vercel-parity edge metadata, scheduled invocations.*
       empty = full access as today, migration 0029), enforced in the
       `AuthUser` extractor (fails closed on unlisted routes and blocks
       key minting/MCP/cross-project access).
-- [ ] **Destructive-change confirmation (`T-04`)** *(Bet 4)* — cascading deletes that
+- [x] **Destructive-change confirmation (`T-04`)** *(Bet 4)* — cascading deletes that
       currently succeed silently return `409` with
       `{code: "requires_confirmation", affected: [...]}` (project with
       active deployments, domain with live alias, storage with linked
       projects); resubmit with confirmations (Lakebed
       `--delete-table T=N` analog — per-item counts where meaningful).
       CLI prints the affected list before `--yes`
-- [ ] **Opt-in instance quotas (`T-05`)** *(Bets 4, 5)* — `INSTANCE_*` settings: deploys/day
+- [x] **Opt-in instance quotas (`T-05`)** *(Bets 4, 5)* — `INSTANCE_*` settings: deploys/day
       per team, max concurrent builds, bandwidth cap. 429 bodies adopt
       Lakebed's shape `{code, bucket, current, limit, resetAt,
       retryAfterSeconds, suggestion}` on top of the `code` field
       already shipped. Self-hosted = admin policy, not product limits
-- [ ] **Agent-docs parity (`T-06`)** *(Bet 5)* — generate `docs.json` (page index +
+- [x] **Agent-docs parity (`T-06`)** *(Bet 5)* — generate `docs.json` (page index +
       heading anchors) and `llms-full.txt` alongside `llms.txt`;
       `docs/limits.md` stating current caps (upload size, retention,
       preview TTL defaults, rate limits); `runway link` writes or
       appends `.runway/AGENTS.md` with the project's
       deploy/inspect/log/rollback commands (Lakebed `init` pattern);
       migration-prompt docs for `vercel.json` edge cases
-- [ ] **Source pull for upload deploys (`T-02`)** *(Bet 5)* — `GET
+- [x] **Source pull for upload deploys (`T-02`)** *(Bet 5)* — `GET
       /api/v1/deployments/{id}/source` + `runway source pull`;
       tarball already retained for redeploy, expose download gated on
       project read RBAC, audit-logged (Lakebed `clone`/`--save-source`
       analog)
-- [ ] **WebMCP recipe (`T-07`, docs only)** *(Bet 5)* — `docs/` recipe for exposing
+- [x] **WebMCP recipe (`T-07`, docs only)** *(Bet 5)* — `docs/` recipe for exposing
       `api/` handlers as WebMCP browser-agent tools. Experimental
       standard, app-author concern — no platform code
 - [x] **Universal live previews** *(Bets 4, 6)* — Traefik
@@ -492,7 +492,7 @@ runtime we don't ship; managed primitives are the scoped version.*
       tools (`list_services`, `rotate_service_token`,
       `list_blob_objects`, `delete_blob_object`, `kv_entries`), and
       Airfield dashboard Services tab.
-- [ ] **`runway-kit` npm SDK (`T-08`)** — optional zero-dependency
+- [x] **`runway-kit` npm SDK (`T-08`)** — optional zero-dependency
       TypeScript wrapper for `/_runway/kv/*` and `/_runway/blob/*`
       (raw HTTP works today). See `docs/agents/playbook.md`.
 
@@ -552,8 +552,13 @@ framework detection.
       dispatches a generated workflow on `kern_labels`, and imports the
       `runway-out` artifact into the normal static-serve path. Verified
       live against kern.tdvorak.dev. Scope: static builds only;
-      instance-level token; per-team tokens + server/image builds are
-      the remaining work.
+      instance-level token at Level 1. Level 2 (`T-09`) adds
+      team-scoped encrypted credentials (`/teams/{id}/kern`,
+      migration `0031`, env fallback) and a server-mode workspace
+      artifact handoff onto a local `/app` bind; Dockerfile image
+      builds remain local (no remote image builder). Mock/unit tests
+      cover the Level 2 workflow shape; no live Level 2 run against
+      kern.tdvorak.dev was authorized in this pass.
 - [x] **Agent-first API** — OpenAPI spec, llms.txt, dry-run plans,
       idempotency keys, structured error codes, `runway doctor`,
       MCP write-tool parity (31 tools) — shipped in PR #97.
@@ -575,18 +580,21 @@ framework detection.
 - [x] **Usage metering v2** — `bandwidth_bytes` on the project usage
       endpoint (container rx+tx deltas from `deployment_metric`),
       `GET /api/v1/teams/{id}/usage` team rollup + `get_team_usage`
-      MCP tool. Remaining: billing hooks.
+      MCP tool. Billing hooks shipped via optional `BILLING_WEBHOOK_URL` (T-10).
 - [x] **Deployment protection + preview envs** — already shipped:
       basicAuth `protection.users` (non-prod routers), automation
       bypass secret, `firewall.ip_allowlist`/rate-limit, env vars
       scoped per environment, `pv<hash>` preview environments per PR.
 - [x] **Audit-log retention** — `AUDIT_RETENTION_DAYS` (0 = keep
       forever) prunes `audit_log` in the daily retention sweep.
-- [ ] **Enterprise readiness gates (`T-10`; KERN Level 2 is `T-09`)** — function isolation design
-      (per-function cold starts + resource accounting), multi-region
-      story, billing hooks on the usage aggregates. The remaining
-      non-code gates: real bitbucket.org workspace verification
-      (needs workspace creds). Live inbound GitHub webhook delivery
+- [~] **Enterprise readiness gates (`T-10`; KERN Level 2 is `T-09`)** — function isolation design
+      (per-function cold starts + resource accounting): ADR written at
+      `docs/adr-function-isolation.md` (not implemented). Billing hooks:
+      `BILLING_WEBHOOK_URL`/`BILLING_WEBHOOK_SECRET` emit HMAC-signed
+      `usage.rollup` snapshots on `GET /teams/{id}/usage` (shipped).
+      Multi-region story remains open. Real bitbucket.org workspace
+      verification is blocked (needs workspace credentials; simulated
+      backend leg verified). Live inbound GitHub webhook delivery
       is instance config, not a gap — the manifest registers
       `hook_attributes` automatically whenever `APP_HOSTNAME` is a
       public name (same model as KERN).

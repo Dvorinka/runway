@@ -748,17 +748,66 @@ pub struct DeleteProject {
     pub confirm: String,
 }
 
+/// `?confirm=true` explicit acknowledgement for destructive-change gates.
+#[derive(Deserialize, Default)]
+pub struct ConfirmQuery {
+    pub confirm: Option<String>,
+}
+
+pub(crate) fn is_confirmed(q: &ConfirmQuery) -> bool {
+    matches!(
+        q.confirm.as_deref().map(str::to_ascii_lowercase).as_deref(),
+        Some("true" | "1" | "yes")
+    )
+}
+
 /// `DELETE /api/v1/projects/{id}` — marks deleted and enqueues the
 /// `delete_project` job (containers, aliases, domains, edge config).
+/// Active deployments require `?confirm=true` first.
 pub async fn delete(
     user: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<String>,
-    Json(body): Json<DeleteProject>,
+    Query(q): Query<ConfirmQuery>,
+    body: Option<Json<DeleteProject>>,
 ) -> ApiResult<Response> {
     let project = accessible_project_writer(&state, user.user.id, &id).await?;
-    if body.confirm != project.name {
-        return Err(ApiError::bad_request("type the project name to confirm"));
+    let confirmed = is_confirmed(&q);
+    if !confirmed {
+        let active: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, branch, status FROM deployment
+             WHERE project_id = $1 AND conclusion IS NULL
+             ORDER BY created_at DESC",
+        )
+        .bind(&project.id)
+        .fetch_all(&state.db)
+        .await?;
+        if !active.is_empty() {
+            let affected = active
+                .iter()
+                .map(|(id, branch, status)| {
+                    json!({
+                        "kind": "deployment",
+                        "id": id,
+                        "label": format!("{branch} ({status})"),
+                    })
+                })
+                .collect();
+            return Err(ApiError::requires_confirmation(
+                format!(
+                    "project '{}' has {} active deployment(s); retry with ?confirm=true",
+                    project.name,
+                    active.len()
+                ),
+                affected,
+            ));
+        }
+        let Some(Json(body)) = body else {
+            return Err(ApiError::bad_request("type the project name to confirm"));
+        };
+        if body.confirm != project.name {
+            return Err(ApiError::bad_request("type the project name to confirm"));
+        }
     }
     sqlx::query("UPDATE project SET status = 'deleted', updated_at = now() WHERE id = $1")
         .bind(&project.id)
@@ -1314,20 +1363,59 @@ pub async fn delete_domain(
     user: AuthUser,
     State(state): State<AppState>,
     Path((project_id, domain_id)): Path<(String, i64)>,
+    Query(q): Query<ConfirmQuery>,
 ) -> ApiResult<Response> {
     let project = accessible_project_writer(&state, user.user.id, &project_id).await?;
-    let domain: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT hostname, cloudflare_zone_id, cloudflare_record_id
-         FROM domain WHERE id = $1 AND project_id = $2",
+    type DomainRow = (
+        String,
+        Option<String>,
+        Option<String>,
+        String,
+        Option<String>,
+    );
+    let domain: Option<DomainRow> = sqlx::query_as(
+        "SELECT hostname, cloudflare_zone_id, cloudflare_record_id, status, environment_id
+             FROM domain WHERE id = $1 AND project_id = $2",
     )
     .bind(domain_id)
     .bind(&project.id)
     .fetch_optional(&state.db)
     .await?;
 
+    if let Some((hostname, _, _, status, environment_id)) = &domain {
+        if status == "active" && !is_confirmed(&q) {
+            let wanted = environment_id
+                .as_deref()
+                .filter(|e| !e.is_empty())
+                .unwrap_or("prod");
+            let alias: Option<(String,)> = sqlx::query_as(
+                "SELECT a.subdomain FROM alias a
+                 JOIN deployment d ON d.id = a.deployment_id
+                 WHERE d.project_id = $1 AND a.type = 'environment_id' AND a.value = $2
+                 LIMIT 1",
+            )
+            .bind(&project.id)
+            .bind(wanted)
+            .fetch_optional(&state.db)
+            .await?;
+            if let Some((subdomain,)) = alias {
+                return Err(ApiError::requires_confirmation(
+                    format!(
+                        "domain '{hostname}' is serving a live route; retry with ?confirm=true"
+                    ),
+                    vec![json!({
+                        "kind": "alias",
+                        "id": subdomain,
+                        "label": format!("{hostname} -> {subdomain}"),
+                    })],
+                ));
+            }
+        }
+    }
+
     // Best-effort upstream cleanup before the row goes. Team connection
     // first — the record lives in whichever CF account created it.
-    if let Some((hostname, Some(zone_id), Some(record_id))) = &domain {
+    if let Some((hostname, Some(zone_id), Some(record_id), _, _)) = &domain {
         let conn: Option<runway_core::models::CloudflareConnection> =
             sqlx::query_as("SELECT * FROM cloudflare_connection WHERE team_id = $1")
                 .bind(&project.team_id)

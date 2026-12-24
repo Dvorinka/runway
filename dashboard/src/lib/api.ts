@@ -334,6 +334,25 @@ export interface CreateProjectInput {
   preset?: string;
 }
 
+export interface AffectedItem {
+  kind: string;
+  id: string;
+  label: string;
+}
+
+export class ApiRequestError extends Error {
+  status: number;
+  code?: string;
+  affected?: AffectedItem[];
+  constructor(status: number, message: string, code?: string, affected?: AffectedItem[]) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.code = code;
+    this.affected = affected;
+  }
+}
+
 function invalidateFor(path: string) {
   if (path.startsWith("/api/auth/")) invalidate("/api/auth/me");
   if (path.includes("/projects") || path.includes("/deployments")) {
@@ -359,7 +378,17 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      throw new Error((body as { error?: string }).error || `${res.status}`);
+      const err = body as {
+        error?: string;
+        code?: string;
+        affected?: AffectedItem[];
+      };
+      throw new ApiRequestError(
+        res.status,
+        err.error || `${res.status}`,
+        err.code,
+        err.affected,
+      );
     }
     if (res.status === 204) {
       if (method !== "GET") invalidateFor(path);
@@ -457,8 +486,8 @@ export const api = {
   project: (id: string) => req<Project>(`/api/v1/projects/${id}`),
   createProject: (body: CreateProjectInput) =>
     req<Project>("/api/v1/projects", { method: "POST", body: JSON.stringify(body) }),
-  deleteProject: (id: string, confirm: string) =>
-    req<void>(`/api/v1/projects/${id}`, {
+  deleteProject: (id: string, confirm: string, confirmed = false) =>
+    req<void>(`/api/v1/projects/${id}${confirmed ? "?confirm=true" : ""}`, {
       method: "DELETE",
       body: JSON.stringify({ confirm }),
     }),
@@ -719,8 +748,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ hostname, type: "route" }),
     }),
-  deleteDomain: (projectId: string, domainId: string) =>
-    req<void>(`/api/v1/projects/${projectId}/domains/${domainId}`, { method: "DELETE" }),
+  deleteDomain: (projectId: string, domainId: string, confirmed = false) =>
+    req<void>(
+      `/api/v1/projects/${projectId}/domains/${domainId}${confirmed ? "?confirm=true" : ""}`,
+      { method: "DELETE" },
+    ),
   verifyDomain: (projectId: string, domainId: string) =>
     req<{ ok: boolean; status?: string }>(
       `/api/v1/projects/${projectId}/domains/${domainId}/verify`,
@@ -893,8 +925,11 @@ export const api = {
     req<{ storage: Storage[] }>(`/api/v1/teams/${teamId}/storage`),
   createStorage: (teamId: string, body: { name: string; type: string; engine?: string }) =>
     req<void>(`/api/v1/teams/${teamId}/storage`, { method: "POST", body: JSON.stringify(body) }),
-  deleteStorage: (teamId: string, storageId: string) =>
-    req<void>(`/api/v1/teams/${teamId}/storage/${storageId}`, { method: "DELETE" }),
+  deleteStorage: (teamId: string, storageId: string, confirmed = false) =>
+    req<void>(
+      `/api/v1/teams/${teamId}/storage/${storageId}${confirmed ? "?confirm=true" : ""}`,
+      { method: "DELETE" },
+    ),
   resetStorage: (teamId: string, storageId: string) =>
     req<{ ok: boolean }>(`/api/v1/teams/${teamId}/storage/${storageId}/reset`, {
       method: "POST",

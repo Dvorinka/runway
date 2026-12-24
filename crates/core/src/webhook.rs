@@ -167,6 +167,43 @@ pub async fn send_deployment_webhooks(
     }
 }
 
+/// Optional billing hook: emit a `usage.rollup` snapshot when a team's
+/// usage rollup is requested. No-op when `BILLING_WEBHOOK_URL` is unset;
+/// best-effort and never blocks the response path.
+pub async fn emit_usage_rollup(settings: &Settings, snapshot: Value) {
+    let Some(url) = settings.billing_webhook_url.as_deref() else {
+        return;
+    };
+    let payload = json!({
+        "event": "usage.rollup",
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "data": snapshot,
+    });
+    let body = payload.to_string();
+    let mut req = reqwest::Client::new()
+        .post(url)
+        .timeout(std::time::Duration::from_secs(5))
+        .header("content-type", "application/json")
+        .header("user-agent", "runway-webhook/1.0")
+        .header("x-runway-event", "usage.rollup")
+        .header(
+            "x-runway-delivery",
+            format!("usage-{}", crate::slugify::token_hex(8)),
+        )
+        .body(body.clone());
+    if let Some(secret) = settings.billing_webhook_secret.as_deref() {
+        let sig = crate::crypto::hmac_sha256_hex(secret.as_bytes(), body.as_bytes());
+        req = req.header("x-runway-signature", format!("sha256={sig}"));
+    }
+    match req.send().await {
+        Ok(resp) if resp.status().is_client_error() || resp.status().is_server_error() => {
+            tracing::warn!(url, status = %resp.status(), "billing webhook delivery failed");
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!(url, error = %e, "billing webhook delivery failed"),
+    }
+}
+
 /// For handlers that only know ids (cancel/skip paths).
 pub async fn send_for_ids(
     db: &PgPool,
@@ -246,6 +283,7 @@ mod tests {
             error: None,
             container_id: None,
             container_status: None,
+            public_inspect: false,
             observed_status: None,
             observed_exit_code: None,
             observed_at: None,

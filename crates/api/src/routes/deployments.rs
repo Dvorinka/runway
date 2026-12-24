@@ -31,6 +31,24 @@ async fn accessible_project(state: &AppState, user_id: i64, id: &str) -> ApiResu
     project.ok_or_else(|| ApiError::not_found("project"))
 }
 
+/// Enforce opt-in instance quotas before creating a deployment.
+async fn enforce_quotas(state: &AppState, project: &Project) -> ApiResult<()> {
+    if let Some(v) = runway_core::quota::check(&state.db, &state.settings, &project.team_id)
+        .await
+        .map_err(ApiError::from)?
+    {
+        return Err(ApiError::quota_exceeded(
+            v.bucket,
+            v.current,
+            v.limit,
+            v.reset_at.to_rfc3339(),
+            v.retry_after,
+            v.suggestion,
+        ));
+    }
+    Ok(())
+}
+
 async fn accessible_deployment(
     state: &AppState,
     user_id: i64,
@@ -69,6 +87,7 @@ fn deployment_json(state: &AppState, d: &Deployment, project: &Project) -> Value
         "error": d.error,
         "container_id": d.container_id,
         "container_status": d.container_status,
+        "public_inspect": d.public_inspect,
         "observed_status": d.observed_status,
         "observed_exit_code": d.observed_exit_code,
         "observed_at": d.observed_at,
@@ -251,6 +270,7 @@ pub async fn trigger_deployment(
             return Ok((d, true));
         }
     }
+    enforce_quotas(state, project).await?;
 
     let info = deploy::resolve_commit(
         &state.db,
@@ -290,6 +310,130 @@ pub async fn get(
 ) -> ApiResult<Response> {
     let (dep, project) = accessible_deployment(&state, user.user.id, &id).await?;
     Ok(Json(deployment_details(&state, &dep, &project).await?).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct UpdateDeployment {
+    pub public_inspect: Option<bool>,
+}
+
+/// `PATCH /api/v1/deployments/{id}` — toggle opt-in `public_inspect`
+/// (writer RBAC). Only this flag is mutable; deployments are immutable.
+pub async fn patch(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<UpdateDeployment>,
+) -> ApiResult<Response> {
+    let (dep, project) = accessible_deployment(&state, user.user.id, &id).await?;
+    crate::routes::projects::accessible_project_writer(&state, user.user.id, &project.id).await?;
+    let public = body.public_inspect.unwrap_or(dep.public_inspect);
+    sqlx::query("UPDATE deployment SET public_inspect = $1 WHERE id = $2")
+        .bind(public)
+        .bind(&dep.id)
+        .execute(&state.db)
+        .await?;
+    let mut a = runway_core::audit::Audit::new("deployment.update");
+    a.user_id = Some(user.user.id);
+    a.team_id = Some(project.team_id.clone());
+    a.project_id = Some(project.id.clone());
+    a.resource_type = Some("deployment");
+    a.resource_id = Some(dep.id.clone());
+    a.detail = Some(format!("public_inspect={public}"));
+    runway_core::audit::log(&state.db, a).await;
+    let ok: Option<Deployment> = sqlx::query_as("SELECT * FROM deployment WHERE id = $1")
+        .bind(&dep.id)
+        .fetch_optional(&state.db)
+        .await?;
+    let dep = ok.ok_or_else(|| ApiError::not_found("deployment"))?;
+    Ok(Json(deployment_details(&state, &dep, &project).await?).into_response())
+}
+
+/// Metadata-only manifest value: ids, preset/runtime, aliases, env KEY
+/// names (never values), and usage counters.
+pub(crate) async fn manifest_value(state: &AppState, dep: &Deployment, project: &Project) -> Value {
+    let env_keys: Vec<String> = {
+        let mut keys: Vec<String> = project
+            .env_vars(&state.crypto)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|v| v.key)
+            .collect();
+        keys.sort();
+        keys.dedup();
+        keys
+    };
+    let artifact_bytes = dep
+        .config
+        .get("artifact_bytes")
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok()))
+        })
+        .unwrap_or(0);
+    let build_seconds: f64 = sqlx::query_scalar(
+        "SELECT COALESCE(EXTRACT(EPOCH FROM concluded_at - created_at), 0)::float8
+         FROM deployment WHERE id = $1",
+    )
+    .bind(&dep.id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or(0.0);
+    let log_bytes = tokio::fs::metadata(state.logs.path(&dep.id))
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
+    let preset = dep
+        .config
+        .get("preset")
+        .or_else(|| project.config.get("preset"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let aliases = deploy::alias_domains(dep, project, &state.settings);
+    let runtime = if dep.is_static() { "static" } else { "server" };
+    json!({
+        "id": dep.id,
+        "project_id": dep.project_id,
+        "environment_id": dep.environment_id,
+        "branch": dep.branch,
+        "commit_sha": dep.commit_sha,
+        "preset": preset,
+        "runtime": runtime,
+        "status": dep.status,
+        "computed_status": dep.computed_status(),
+        "conclusion": dep.conclusion,
+        "aliases": aliases,
+        "env_keys": env_keys,
+        "usage": {
+            "build_seconds": build_seconds.round() as i64,
+            "artifact_bytes": artifact_bytes,
+            "log_bytes": log_bytes,
+        },
+        "created_at": dep.created_at,
+        "concluded_at": dep.concluded_at,
+    })
+}
+
+/// `GET /api/v1/deployments/{id}/manifest` — metadata + usage. Public
+/// only when the deployment opted into `public_inspect`; otherwise read
+/// RBAC applies. Never includes env values or secrets.
+pub async fn manifest(
+    crate::auth::OptionalAuth(auth): crate::auth::OptionalAuth,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let dep = deploy::get(&state.db, &id)
+        .await?
+        .ok_or_else(|| ApiError::not_found("deployment"))?;
+    let project = if dep.public_inspect {
+        deploy::get_project(&state.db, &dep.project_id)
+            .await?
+            .ok_or_else(|| ApiError::not_found("project"))?
+    } else {
+        let user = auth.ok_or_else(|| ApiError::unauthorized("authentication required"))?;
+        accessible_project(&state, user.user.id, &dep.project_id).await?
+    };
+    Ok(Json(manifest_value(&state, &dep, &project).await).into_response())
 }
 
 pub(super) async fn deployment_details(
@@ -680,6 +824,7 @@ pub(crate) async fn redeploy_dep(
     dep: &Deployment,
     project: &Project,
 ) -> ApiResult<Deployment> {
+    enforce_quotas(state, project).await?;
     let info = CommitInfo {
         sha: dep.commit_sha.clone(),
         message: dep
@@ -907,6 +1052,70 @@ pub async fn open_graph(
             Ok(Json(json!({ "ok": false, "url": url, "reason": e.to_string() })).into_response())
         }
     }
+}
+
+/// Safe retained-archive filename: no path separators, only ASCII
+/// alphanumerics plus `.`/`-`, never a traversal segment.
+fn safe_source_archive(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains("..")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+}
+
+/// `GET /api/v1/deployments/{id}/source` — stream the retained upload
+/// tarball. Read RBAC (or a key scoped to the project); audit-logged.
+pub async fn source(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let (dep, project) = accessible_deployment(&state, user.user.id, &id).await?;
+    let archive = dep
+        .config
+        .get("source_archive")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ApiError::not_found("source archive"))?;
+    if !safe_source_archive(archive) {
+        return Err(ApiError::not_found("source archive"));
+    }
+    let path = std::path::Path::new(&state.settings.data_dir)
+        .join("uploads")
+        .join(archive);
+    let meta = tokio::fs::metadata(&path).await;
+    let (meta, file) = match meta {
+        Ok(meta) => {
+            let file = tokio::fs::File::open(&path)
+                .await
+                .map_err(ApiError::internal)?;
+            (meta, file)
+        }
+        Err(_) => return Err(ApiError::not_found("source archive")),
+    };
+    let mut a = runway_core::audit::Audit::new("deployment.source_pull");
+    a.user_id = Some(user.user.id);
+    a.team_id = Some(project.team_id.clone());
+    a.project_id = Some(project.id.clone());
+    a.resource_type = Some("deployment");
+    a.resource_id = Some(dep.id.clone());
+    runway_core::audit::log(&state.db, a).await;
+
+    let stream = tokio_util::io::ReaderStream::new(file);
+    let body = axum::body::Body::from_stream(stream);
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("content-type", "application/gzip")
+        .header(
+            "content-disposition",
+            format!("attachment; filename=\"{}.tar.gz\"", dep.id),
+        )
+        .header("x-content-type-options", "nosniff")
+        .header("content-length", meta.len())
+        .body(body)
+        .map_err(ApiError::internal)
 }
 
 /// `GET /api/v1/deployments/{id}/files` — inventory of the deployed
@@ -1226,6 +1435,10 @@ pub async fn upload(
             )
                 .into_response());
         }
+    }
+
+    if !dry_run {
+        enforce_quotas(&state, &project).await?;
     }
 
     let dep_id = runway_core::slugify::token_hex(16);

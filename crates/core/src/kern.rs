@@ -211,6 +211,26 @@ pub fn workflow_yaml(
     labels: &[String],
     env: &[(String, String)],
 ) -> String {
+    workflow_yaml_artifact(
+        build_script,
+        image,
+        labels,
+        env,
+        "runway-out",
+        "runway-out/**",
+    )
+}
+
+/// Same workflow with a custom artifact name + path glob. A bare dir path
+/// globs only the dir entry itself; `**` descends and includes dotfiles.
+pub fn workflow_yaml_artifact(
+    build_script: &str,
+    image: &str,
+    labels: &[String],
+    env: &[(String, String)],
+    artifact_name: &str,
+    artifact_path: &str,
+) -> String {
     let mut y = String::from(
         "name: runway-build\non: [workflow_dispatch]\njobs:\n  build:\n    runs-on:\n",
     );
@@ -231,11 +251,9 @@ pub fn workflow_yaml(
     for line in build_script.lines() {
         y.push_str(&format!("          {line}\n"));
     }
-    // `runway-out/**` — a bare dir path globs only the dir entry itself;
-    // `**` (doublestar) descends and includes dotfiles (.runway.json).
-    y.push_str(
-        "      - name: Upload output\n        uses: actions/upload-artifact@v4\n        with:\n          name: runway-out\n          path: runway-out/**\n          if-no-files-found: error\n",
-    );
+    y.push_str(&format!(
+        "      - name: Upload output\n        uses: actions/upload-artifact@v4\n        with:\n          name: {artifact_name}\n          path: {artifact_path}\n          if-no-files-found: error\n",
+    ));
     y
 }
 
@@ -270,6 +288,21 @@ mod tests {
         assert!(y.contains("SOURCE_URL: 'https://x.test/s?t=1'"));
         assert!(y.contains("          cd app && npm run build\n"));
         assert!(y.contains("name: runway-out"));
+    }
+
+    #[test]
+    fn server_artifact_workflow_shape() {
+        let y = workflow_yaml_artifact(
+            "npm run build && tar -czf runway-app/app.tgz .",
+            "node:22-bookworm",
+            &["self-hosted".into()],
+            &[],
+            "runway-out",
+            "runway-app/**",
+        );
+        assert!(y.contains("name: runway-out"));
+        assert!(y.contains("path: runway-app/**"));
+        assert!(y.contains("tar -czf runway-app/app.tgz ."));
     }
 
     #[test]

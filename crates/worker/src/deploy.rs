@@ -298,12 +298,9 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         .to_string();
     let static_mode = !output_dir.is_empty();
     // Optional KERN executor: the identical build script runs on a remote
-    // KERN runner; its `runway-out` artifact lands in static_local_dir and
-    // phase 2 serves it unchanged. Static mode only.
+    // KERN runner; static mode imports `runway-out`, server mode imports a
+    // built /app tarball into a host bind. Dockerfile builds stay local.
     let kern_build = config.get("build_executor").and_then(|v| v.as_str()) == Some("kern");
-    if kern_build && !static_mode {
-        anyhow::bail!("build_executor=kern requires output_directory (static mode)");
-    }
     // Dockerfile mode: the repo builds into an image via `docker build`;
     // the image's own CMD/ENTRYPOINT serves (or `entrypoint` overrides).
     let dockerfile_path = config
@@ -319,6 +316,12 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     let server_mode = !static_mode && !docker_build;
     if server_mode {
         commands = vec![once("/app/.runway-src-ok", "source", &commands)];
+    }
+    if kern_build && !static_mode && !server_mode {
+        anyhow::bail!(
+            "build_executor=kern requires output_directory (static mode) or a server runtime; \
+             dockerfile_path builds run locally"
+        );
     }
     if docker_build && static_mode {
         anyhow::bail!("dockerfile_path cannot be combined with output_directory");
@@ -585,8 +588,12 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
             "200".into(),
         ),
         (
+            format!("traefik.http.routers.{router}.middlewares"),
+            format!("meta-{deployment_id}@docker"),
+        ),
+        (
             format!("traefik.http.routers.{preview_router}.middlewares"),
-            format!("{preview_mw}@docker"),
+            format!("meta-{deployment_id}@docker,{preview_mw}@docker"),
         ),
         (
             format!("traefik.http.middlewares.{preview_mw}.headers.customresponseheaders.X-Frame-Options"),
@@ -612,6 +619,21 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ("runway.edge_network".into(), edge_network.clone()),
         ("runway.workspace_network".into(), workspace_network.clone()),
     ]);
+    let meta_mw = format!("meta-{deployment_id}");
+    let deployment_url = deployment.url(&project_slug, &ctx.settings);
+    for (header, value) in [
+        ("X-Runway-Deployment-Id", deployment_id.as_str()),
+        ("X-Runway-Project-Id", project.id.as_str()),
+        ("X-Runway-Environment", deployment.environment_id.as_str()),
+        ("X-Runway-Commit-Sha", deployment.commit_sha.as_str()),
+        ("X-Runway-Deployment-Url", deployment_url.as_str()),
+        ("X-Runway-Instance", ctx.settings.app_hostname.as_str()),
+    ] {
+        labels.insert(
+            format!("traefik.http.middlewares.{meta_mw}.headers.customrequestheaders.{header}"),
+            value.to_string(),
+        );
+    }
     let toolbar_router = format!("{router}-toolbar");
     let toolbar_on = config
         .get("site_toolbar")
@@ -797,6 +819,33 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     } else {
         None
     };
+
+    // Server-mode KERN: the remote build returns a tarball of the built
+    // workspace; bind it at /app and run only the start command locally.
+    if kern_build && server_mode {
+        let app_local_dir = std::path::PathBuf::from(&ctx.settings.data_dir)
+            .join("kernapp")
+            .join(deployment_id);
+        let _ = tokio::fs::remove_dir_all(&app_local_dir).await;
+        tokio::fs::create_dir_all(&app_local_dir).await?;
+        let build_cmds = commands[..commands.len().saturating_sub(2)].to_vec();
+        kern_server_build(
+            ctx,
+            deployment,
+            &build_cmds,
+            &env,
+            &runner_image,
+            source_archive.as_deref(),
+            &app_local_dir,
+            &log,
+        )
+        .await?;
+        let host_app = docker_host_root(&ctx.settings)?
+            .join("kernapp")
+            .join(deployment_id);
+        binds.push(format!("{}:/app", host_app.display()));
+        commands = commands[commands.len().saturating_sub(2)..].to_vec();
+    }
 
     // -- Container -----------------------------------------------------
     log("Preparing and starting container...").await;
@@ -2348,6 +2397,40 @@ struct ImageBuildSpec<'a> {
 
 /// KERN executor phase 1: dispatch the generated workflow, poll to
 /// conclusion, download the `runway-out` artifact into `static_local_dir`.
+/// Team-scoped KERN credentials first (AES-GCM encrypted in
+/// `kern_credential`), else the instance `RUNWAY_KERN_*` env fallback.
+async fn kern_credentials(
+    ctx: &Ctx,
+    deployment: &Deployment,
+) -> anyhow::Result<(String, String, String)> {
+    let cred: Option<runway_core::models::KernCredential> = sqlx::query_as(
+        "SELECT k.* FROM kern_credential k
+         JOIN project p ON p.team_id = k.team_id
+         WHERE p.id = $1",
+    )
+    .bind(&deployment.project_id)
+    .fetch_optional(&ctx.db)
+    .await?;
+    if let Some(c) = cred {
+        let token = ctx
+            .crypto
+            .decrypt(&c.token_enc)
+            .map_err(|e| anyhow::anyhow!("kern credential decrypt failed: {e}"))?;
+        return Ok((c.url, token, c.project));
+    }
+    match (
+        &ctx.settings.kern_url,
+        &ctx.settings.kern_token,
+        &ctx.settings.kern_project,
+    ) {
+        (Some(u), Some(t), Some(p)) => Ok((u.clone(), t.clone(), p.clone())),
+        _ => anyhow::bail!(
+            "build_executor=kern but no team KERN credential and \
+             RUNWAY_KERN_URL/RUNWAY_KERN_TOKEN/RUNWAY_KERN_PROJECT unset"
+        ),
+    }
+}
+
 /// The script is the local runner's `commands.join(" && ")` with the
 /// container-absolute paths rewritten to the job workspace.
 #[allow(clippy::too_many_arguments)]
@@ -2367,16 +2450,7 @@ where
 {
     use runway_core::kern;
 
-    let (url, token, project_slug) = match (
-        &ctx.settings.kern_url,
-        &ctx.settings.kern_token,
-        &ctx.settings.kern_project,
-    ) {
-        (Some(u), Some(t), Some(p)) => (u.clone(), t.clone(), p.clone()),
-        _ => anyhow::bail!(
-            "build_executor=kern but RUNWAY_KERN_URL/RUNWAY_KERN_TOKEN/RUNWAY_KERN_PROJECT unset"
-        ),
-    };
+    let (url, token, project_slug) = kern_credentials(ctx, deployment).await?;
     let client = kern::KernClient::new(&url, &token, &project_slug);
 
     // Source delivery: upload deploys ship the deployment tarball itself;
@@ -2569,6 +2643,198 @@ where
         anyhow::bail!(
             "kern artifact copy failed: {}",
             String::from_utf8_lossy(&copy.stderr)
+        );
+    }
+    Ok(())
+}
+
+/// Server-mode KERN build: run the source+install+build commands on the
+/// remote runner (start command excluded), upload the built workspace as
+/// a tarball artifact, and extract it into `app_local_dir` for a local
+/// serve container bind at /app.
+#[allow(clippy::too_many_arguments)]
+async fn kern_server_build<F, Fut>(
+    ctx: &Ctx,
+    deployment: &Deployment,
+    commands: &[String],
+    env: &[String],
+    runner_image: &str,
+    source_archive: Option<&str>,
+    app_local_dir: &std::path::Path,
+    log: &F,
+) -> anyhow::Result<()>
+where
+    F: Fn(&str) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    use runway_core::kern;
+
+    let (url, token, project_slug) = kern_credentials(ctx, deployment).await?;
+    let client = kern::KernClient::new(&url, &token, &project_slug);
+    let mut cmds = commands.to_vec();
+    let bundle: Vec<u8> = if let Some(archive) = source_archive {
+        // Upload source is already extracted into the KERN workspace.
+        if !cmds.is_empty() {
+            cmds[0] = "touch .runway-src-ok".into();
+        }
+        let path = std::path::Path::new(&ctx.settings.data_dir)
+            .join("uploads")
+            .join(archive);
+        tokio::fs::read(&path).await?
+    } else {
+        let tmp = std::path::Path::new(&ctx.settings.data_dir)
+            .join("buildctx")
+            .join(format!(".kern-src-{}", deployment.id));
+        tokio::fs::create_dir_all(&tmp).await?;
+        tokio::fs::write(tmp.join(".runway-marker"), b"runway\n").await?;
+        let out = tokio::process::Command::new("tar")
+            .arg("-czf")
+            .arg(tmp.join("bundle.tgz"))
+            .arg("-C")
+            .arg(&tmp)
+            .arg(".runway-marker")
+            .output()
+            .await?;
+        if !out.status.success() {
+            anyhow::bail!(
+                "marker bundle failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        let bytes = tokio::fs::read(tmp.join("bundle.tgz")).await?;
+        let _ = tokio::fs::remove_dir_all(&tmp).await;
+        bytes
+    };
+    let bundle_ref = client.upload_source(&bundle).await?;
+    let script = cmds.join(" && ").replace("/app", "$GITHUB_WORKSPACE");
+    let script = format!(
+        "cd \"$GITHUB_WORKSPACE\" && {script} && \
+         mkdir -p runway-app && \
+         tar -czf runway-app/app.tgz --exclude='./runway-app' --exclude='./.git' \
+           --exclude='./.runway-src-ok' --exclude='./.runway-built' \
+           -C \"$GITHUB_WORKSPACE\" ."
+    );
+    let labels: Vec<String> = deployment
+        .config
+        .get("kern_labels")
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|l| l.as_str().map(String::from))
+                .collect::<Vec<_>>()
+        })
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| vec!["self-hosted".into(), "linux".into(), "docker".into()]);
+    let env_pairs: Vec<(String, String)> = env
+        .iter()
+        .filter_map(|e| e.split_once('='))
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+
+    log(&format!(
+        "Dispatching server build to KERN ({project_slug}, labels: {})...",
+        labels.join(", ")
+    ))
+    .await;
+    let yaml = kern::workflow_yaml_artifact(
+        &script,
+        runner_image,
+        &labels,
+        &env_pairs,
+        "runway-out",
+        "runway-app/**",
+    );
+    let run_id = client
+        .dispatch(
+            &yaml,
+            &deployment.branch,
+            &deployment.commit_sha,
+            &bundle_ref,
+        )
+        .await?;
+    log(&format!("KERN run dispatched: {run_id}")).await;
+    let _ = sqlx::query("UPDATE deployment SET config = config || $1::jsonb WHERE id = $2")
+        .bind(json!({ "kern_run_id": run_id }))
+        .bind(&deployment.id)
+        .execute(&ctx.db)
+        .await;
+
+    let deadline = std::time::Instant::now()
+        + std::time::Duration::from_secs(ctx.settings.deployment_timeout_seconds);
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        if std::time::Instant::now() > deadline {
+            let _ = client.cancel(&run_id).await;
+            anyhow::bail!("kern run timed out");
+        }
+        let local: Option<String> =
+            sqlx::query_scalar("SELECT conclusion FROM deployment WHERE id = $1")
+                .bind(&deployment.id)
+                .fetch_optional(&ctx.db)
+                .await?
+                .flatten();
+        if local.as_deref() == Some("canceled") {
+            let _ = client.cancel(&run_id).await;
+            anyhow::bail!("deployment canceled");
+        }
+        let run = client.run(&run_id).await?;
+        if run.status.as_deref() == Some("completed") {
+            match run.conclusion.as_deref() {
+                Some("success") => break,
+                other => anyhow::bail!("kern run concluded: {}", other.unwrap_or("failure")),
+            }
+        }
+    }
+    log("KERN server build finished; importing workspace artifact...").await;
+
+    let artifacts = client.artifacts(&run_id).await?;
+    let artifact = artifacts
+        .iter()
+        .find(|a| a.name == "runway-out")
+        .ok_or_else(|| anyhow::anyhow!("kern run produced no runway-out artifact"))?;
+    let bytes = client.download(&artifact.id).await?;
+
+    let tmp = app_local_dir
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join(format!(".kern-app-{}", deployment.id));
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
+    tokio::fs::create_dir_all(&tmp).await?;
+    let tgz = tmp.with_extension("tgz");
+    tokio::fs::write(&tgz, &bytes).await?;
+    let untar = tokio::process::Command::new("tar")
+        .arg("-xzf")
+        .arg(&tgz)
+        .arg("-C")
+        .arg(&tmp)
+        .output()
+        .await?;
+    if !untar.status.success() {
+        let _ = tokio::fs::remove_dir_all(&tmp).await;
+        anyhow::bail!(
+            "kern artifact extract failed: {}",
+            String::from_utf8_lossy(&untar.stderr)
+        );
+    }
+    // upload-artifact wraps the path; the app tarball lands at tmp/app.tgz
+    // or tmp/runway-app/app.tgz depending on the artifact layout.
+    let app_tgz = [tmp.join("app.tgz"), tmp.join("runway-app").join("app.tgz")]
+        .into_iter()
+        .find(|p| p.exists())
+        .ok_or_else(|| anyhow::anyhow!("kern artifact produced no app.tgz"))?;
+    let extract = tokio::process::Command::new("tar")
+        .arg("-xzf")
+        .arg(&app_tgz)
+        .arg("-C")
+        .arg(app_local_dir)
+        .output()
+        .await?;
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
+    let _ = tokio::fs::remove_file(&tgz).await;
+    if !extract.status.success() {
+        anyhow::bail!(
+            "kern app extract failed: {}",
+            String::from_utf8_lossy(&extract.stderr)
         );
     }
     Ok(())

@@ -61,6 +61,26 @@ Auth endpoints are throttled in-process: five failed password or TOTP
 attempts lock the account for 15 minutes (`429`), and magic-link mail
 is limited to one send per address per minute.
 
+## Optional instance policy and hooks
+
+All off by default (unset = unlimited/no-op):
+
+| Var | Purpose |
+|---|---|
+| `INSTANCE_MAX_DEPLOYS_PER_DAY_PER_TEAM` | Cap deployments per team per UTC day |
+| `INSTANCE_MAX_CONCURRENT_BUILDS` | Cap in-flight deployments instance-wide |
+| `INSTANCE_BANDWIDTH_CAP_BYTES` | Cap per-team monthly container bandwidth (rx+tx) |
+| `BILLING_WEBHOOK_URL` | POST a signed `usage.rollup` snapshot on `GET /api/v1/teams/{id}/usage` |
+| `BILLING_WEBHOOK_SECRET` | HMAC-SHA256 key for `X-Runway-Signature` on billing hooks |
+| `AUDIT_RETENTION_DAYS` | Prune `audit_log` after N days (0 = keep forever) |
+
+Rejected deployments return `429` with `Retry-After` and the structured
+`quota_exceeded` body; see `docs/limits.md`.
+
+KERN builds can use per-team credentials stored encrypted via
+`PUT /api/v1/teams/{id}/kern`; the instance fallback envs are
+`RUNWAY_KERN_URL`, `RUNWAY_KERN_TOKEN`, `RUNWAY_KERN_PROJECT`.
+
 ## Networking
 
 Two ways to get traffic in:
