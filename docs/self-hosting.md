@@ -86,12 +86,22 @@ Runway uses the first active custom domain serving production as a project's
 primary URL. Select **Make primary** on the Domains tab to choose a different
 production domain. Generated Runway URLs remain available below the custom domains.
 
-The Domains tab also provides an opt-in **Runway site toolbar** script. Add it
-to your site's HTML with `defer`. The toolbar is shown on eligible domains for
-team members signed in to the dashboard. The site and dashboard must share
-the same scheme and registrable domain for the session cookie to reach the
-toolbar iframe. If the site sets a Content Security Policy, allow the
-dashboard origin in its `script-src` and `frame-src`.
+The Domains tab manages the **Runway site toolbar** (on by default,
+toggleable per project via `config.site_toolbar.enabled`). Static
+deploys auto-inject `<script defer src="/_runway/toolbar/loader.js"></script>`
+and Traefik routes `/_runway/toolbar/*` to the API at priority 250.
+For SSR or custom server apps, add that same-origin `<script>` tag to
+your HTML layout. Anonymous visitors receive `200 { authenticated: false }`
+with no overlay rendered. Team members get live container stats, page
+vitals, analytics, speed insights, logs, redeploy, rollback, and
+reconcile. On cross-domain custom sites, open via **Open site with
+toolbar** in the dashboard (or press `Alt+Shift+R` on the site) to
+complete the first-party `__runway_tb` cookie handoff.
+
+Live previews use a per-project `?_runway_preview=<token>` Traefik
+sibling router (priority 200) that clears `X-Frame-Options` and emits
+`Content-Security-Policy: frame-ancestors <dashboard-origin>` for the
+dashboard iframe only; public traffic keeps the site's original headers.
 
 > **Docker Desktop caveat.** `runway serve` run directly on the host
 > against a Docker Desktop socket (the `desktop` docker context on
@@ -101,6 +111,24 @@ dashboard origin in its `script-src` and `frame-src`.
 > out at `Timed out waiting for app readiness`. Use the compose stack
 > (API runs in-container) or a Linux host with the daemon on
 > `/var/run/docker.sock` — both reach bridge IPs natively.
+
+### Docker network pools
+
+Every running deployment gets its own bridge network, and an environment
+keeps two deployments running (current and rollback target). Docker's
+default pools hold about 30 networks, so an instance with 15 projects runs
+out and deploys fail with `all predefined address pools have been fully
+subnetted`. Widen the pools before that happens:
+
+```json
+{ "default-address-pools": [
+    { "base": "10.64.0.0/12",  "size": 24 },
+    { "base": "172.16.0.0/12", "size": 24 } ] }
+```
+
+Save it as `/etc/docker/daemon.json` (merge with existing keys, pick ranges
+your LAN and VPN do not use) and restart Docker. Existing networks keep
+their subnets.
 
 ## Git providers
 
@@ -194,10 +222,17 @@ idempotent — never edit an applied migration.
 - `scripts/backup.sh` / `scripts/restore.sh` — Postgres + data dir
   archives under `backups/`; restore replaces the current data dir and
   database after a confirmation prompt (`--yes` to skip).
+- **Backups are not scheduled for you.** Add a root cron entry, and copy
+  the archives off the host:
+
+  ```
+  15 3 * * * /opt/runway/scripts/backup.sh >>/var/log/runway-backup.log 2>&1
+  45 3 * * * find /opt/runway/backups -name 'runway-*.tar.gz' -mtime +14 -delete
+  ```
 - `scripts/uninstall.sh` — removes the stack, Runway-managed
   containers, data dir, and `.env` after a typed confirmation
   (`--yes`, `--keep-data`, `--skip-backup`).
-- Deploy logs: `data/logs/<deployment>.log`, 30-day retention.
+- Deploy logs: `data/logs/<deployment>.log`, 7-day retention.
 - Retention sweep (daily, at boot): analytics >90d, expired/used
   magic-link tokens, expired/revoked node tokens >7d, read
   notifications >30d. Unread notifications are kept.

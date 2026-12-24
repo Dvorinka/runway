@@ -19,6 +19,73 @@ pub fn config_path(data_dir: &str, project_id: &str) -> PathBuf {
         .join(format!("project_{project_id}.yml"))
 }
 
+/// Public origin of the dashboard/API (used by preview `frame-ancestors`).
+pub fn dashboard_origin(settings: &Settings) -> String {
+    format!("{}://{}", settings.url_scheme, settings.app_hostname)
+}
+
+/// Deterministic per-project query token authorizing the `preview-frame`
+/// sibling router that strips frame-blocking headers for the dashboard iframe.
+pub fn preview_token(secret_key: &str, project_id: &str) -> String {
+    crate::crypto::hmac_sha256_hex(
+        secret_key.as_bytes(),
+        format!("preview:{project_id}").as_bytes(),
+    )[..32]
+        .to_string()
+}
+
+/// Attach `preview-frame` sibling routers so the dashboard can embed sites
+/// whose origin or edge proxy emits `X-Frame-Options: DENY` or restrictive CSP,
+/// without weakening headers for public traffic.
+fn attach_preview_routers(
+    routers: &mut serde_json::Map<String, Value>,
+    middlewares: &mut serde_json::Map<String, Value>,
+    origin: &str,
+    token: &str,
+) {
+    let mut siblings: Vec<(String, Value)> = Vec::new();
+    for (key, router) in routers.iter() {
+        let is_entry = (key.starts_with("router-alias-") || key.starts_with("router-domain-"))
+            && !key.ends_with("-bypass")
+            && !key.ends_with("-preview");
+        if !is_entry {
+            continue;
+        }
+        let Some(rule) = router["rule"].as_str() else {
+            continue;
+        };
+        let mut preview = router.clone();
+        preview["rule"] = json!(format!("{rule} && Query(`_runway_preview`, `{token}`)"));
+        preview["priority"] = json!(200);
+        let mut mws: Vec<Value> = router["middlewares"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| m.as_str() != Some("protect"))
+            .collect();
+        mws.push(json!("preview-frame"));
+        preview["middlewares"] = json!(mws);
+        siblings.push((format!("{key}-preview"), preview));
+    }
+    if !siblings.is_empty() {
+        middlewares.insert(
+            "preview-frame".into(),
+            json!({
+                "headers": {
+                    "customResponseHeaders": {
+                        "X-Frame-Options": "",
+                        "Content-Security-Policy": format!("frame-ancestors {origin}"),
+                    }
+                }
+            }),
+        );
+        for (key, router) in siblings {
+            routers.insert(key, router);
+        }
+    }
+}
+
 /// Write a YAML config atomically (temp + rename).
 pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -54,12 +121,14 @@ pub async fn update_project_config(
         Option<i32>,
         Option<String>,
         Option<String>,
+        bool,
     );
     let aliases: Vec<AliasRow> = if include_deployment_ids.is_empty() {
         sqlx::query_as(
             "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
-                    d.config->>'output_directory'
+                    d.config->>'output_directory',
+                    COALESCE((d.config->>'pr_fork')::boolean, false)
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1 AND d.conclusion = 'succeeded'",
@@ -71,7 +140,8 @@ pub async fn update_project_config(
         sqlx::query_as(
             "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
-                    d.config->>'output_directory'
+                    d.config->>'output_directory',
+                    COALESCE((d.config->>'pr_fork')::boolean, false)
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1
@@ -184,14 +254,33 @@ pub async fn update_project_config(
     // Hosts serving this project — `/_runway-rum` on any of them is
     // routed to the API (speed-insights beacon, same origin as the site).
     let mut rum_hosts: Vec<String> = Vec::new();
+    // `/_runway/` service-plane hosts — only when the project has an
+    // active primitive link, never for fork-PR preview deployments.
+    let service_plane: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+           SELECT 1 FROM storage_project sp
+           JOIN storage s ON s.id = sp.storage_id
+           WHERE sp.project_id = $1 AND s.type IN ('blob','kv') AND s.status = 'active'
+         )",
+    )
+    .bind(&project.id)
+    .fetch_one(db)
+    .await
+    .unwrap_or(false);
+    let mut service_hosts: Vec<String> = Vec::new();
     // Router keys exempt from deployment protection — the prod
     // environment alias and prod-bound custom domains stay public.
     let mut unprotected: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    for (subdomain, deployment_id, ty, value, alias_id, rnode, rport, rhost, outdir) in &aliases {
+    for (subdomain, deployment_id, ty, value, alias_id, rnode, rport, rhost, outdir, pr_fork) in
+        &aliases
+    {
         let svc = service_ref(deployment_id, rnode, *rport, rhost, &mut services);
         let host = format!("{subdomain}.{}", settings.deploy_domain);
         rum_hosts.push(host.clone());
+        if service_plane && !pr_fork {
+            service_hosts.push(host.clone());
+        }
         let mut router = json!({
             "rule": format!("Host(`{host}`)"),
             "service": svc,
@@ -229,16 +318,19 @@ pub async fn update_project_config(
             .as_deref()
             .filter(|e| !e.is_empty())
             .unwrap_or("prod");
-        let env_alias = aliases.iter().find(|(_, _, ty, value, _, _, _, _, _)| {
+        let env_alias = aliases.iter().find(|(_, _, ty, value, _, _, _, _, _, _)| {
             ty == "environment_id" && value.as_deref() == Some(wanted)
         });
-        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir)) = env_alias else {
+        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir, _)) = env_alias else {
             continue;
         };
 
         if domain.r#type == "route" {
             let svc = service_ref(deployment_id, rnode, *rport, rhost, &mut services);
             rum_hosts.push(domain.hostname.clone());
+            if service_plane {
+                service_hosts.push(domain.hostname.clone());
+            }
             let mut router = json!({
                 "rule": format!("Host(`{}`)", domain.hostname),
                 "service": svc,
@@ -460,18 +552,69 @@ pub async fn update_project_config(
         }
     }
 
+    let preview_tok = preview_token(&settings.secret_key, &project.id);
+    let dash_origin = dashboard_origin(settings);
+    attach_preview_routers(&mut routers, &mut middlewares, &dash_origin, &preview_tok);
+
     // `/_runway-rum` → API. The longer rule wins over plain `Host()`.
     // `runway@docker` is the compose-defined service for the app itself.
-    for host in rum_hosts {
+    for host in &rum_hosts {
         let mut router = json!({
             "rule": format!("Host(`{host}`) && PathPrefix(`/_runway-rum`)"),
             "service": "runway@docker",
+            "priority": 240,
             "entryPoints": entry_points,
         });
         if https {
             router["tls"] = json!({ "certResolver": "le" });
         }
         let key = format!("router-rum-{}", host.replace(['.', '_'], "-"));
+        routers.insert(key, router);
+    }
+
+    // `/_runway/toolbar` -> API (site toolbar loader, CSS, state, actions).
+    // Priority 250 sits above `router-assets-*` PathRegexp rules so
+    // `loader.js` and `toolbar.css` always reach the API, never SWS.
+    let toolbar_enabled = project
+        .config
+        .get("site_toolbar")
+        .and_then(|v| v.get("enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    if toolbar_enabled {
+        let mut seen = std::collections::HashSet::new();
+        for host in &rum_hosts {
+            if !seen.insert(host.as_str()) {
+                continue;
+            }
+            let mut router = json!({
+                "rule": format!("Host(`{host}`) && PathPrefix(`/_runway/toolbar`)"),
+                "service": "runway@docker",
+                "priority": 250,
+                "entryPoints": entry_points,
+            });
+            if https {
+                router["tls"] = json!({ "certResolver": "le" });
+            }
+            let key = format!("router-toolbar-{}", host.replace(['.', '_'], "-"));
+            routers.insert(key, router);
+        }
+    }
+
+    // `/_runway/` → API. The trailing slash keeps the prefix disjoint
+    // from `/_runway-rum`; the service token is the auth, so no
+    // middlewares (deployment protection must not gate the data plane).
+    for host in service_hosts {
+        let mut router = json!({
+            "rule": format!("Host(`{host}`) && PathPrefix(`/_runway/`)"),
+            "service": "runway@docker",
+            "priority": 240,
+            "entryPoints": entry_points,
+        });
+        if https {
+            router["tls"] = json!({ "certResolver": "le" });
+        }
+        let key = format!("router-svc-{}", host.replace(['.', '_'], "-"));
         routers.insert(key, router);
     }
 
@@ -592,5 +735,80 @@ mod tests {
         assert!(!tdir.join("project_bad.yml").exists());
         assert!(!tdir.join("project_nohttp.yml").exists());
         tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
+
+    #[test]
+    fn preview_routers_strip_xfo_and_bypass_protect() {
+        let mut routers = serde_json::Map::new();
+        let mut middlewares = serde_json::Map::new();
+        routers.insert(
+            "router-alias-1".into(),
+            json!({
+                "rule": "Host(`app.deploy.test`)",
+                "service": "deployment-1@docker",
+                "middlewares": ["fw-allowlist", "protect", "cdn-html"],
+                "entryPoints": ["web"],
+            }),
+        );
+        routers.insert(
+            "router-assets-1".into(),
+            json!({
+                "rule": "Host(`app.deploy.test`) && PathRegexp(`\\.js$`)",
+                "service": "deployment-1@docker",
+                "middlewares": ["cdn-assets"],
+                "entryPoints": ["web"],
+            }),
+        );
+        routers.insert(
+            "router-alias-1-bypass".into(),
+            json!({
+                "rule": "Host(`app.deploy.test`) && Headers(`x-runway-protection-bypass`, `s`)",
+                "service": "deployment-1@docker",
+                "entryPoints": ["web"],
+            }),
+        );
+
+        attach_preview_routers(
+            &mut routers,
+            &mut middlewares,
+            "https://rw.example.test",
+            "abc123",
+        );
+
+        let mw = &middlewares["preview-frame"]["headers"]["customResponseHeaders"];
+        assert_eq!(mw["X-Frame-Options"], "");
+        assert_eq!(
+            mw["Content-Security-Policy"],
+            "frame-ancestors https://rw.example.test"
+        );
+        let prev = &routers["router-alias-1-preview"];
+        assert_eq!(
+            prev["rule"],
+            "Host(`app.deploy.test`) && Query(`_runway_preview`, `abc123`)"
+        );
+        assert_eq!(prev["priority"], 200);
+        assert_eq!(
+            prev["middlewares"],
+            json!(["fw-allowlist", "cdn-html", "preview-frame"])
+        );
+        assert!(!routers.contains_key("router-assets-1-preview"));
+        assert!(!routers.contains_key("router-alias-1-bypass-preview"));
+    }
+
+    #[test]
+    fn toolbar_router_helper_and_priorities() {
+        let mut routers = serde_json::Map::new();
+        let entry = json!(["web"]);
+        let host = "site.deploy.test";
+        routers.insert(
+            format!("router-toolbar-{}", host.replace(['.', '_'], "-")),
+            json!({
+                "rule": format!("Host(`{host}`) && PathPrefix(`/_runway/toolbar`)"),
+                "service": "runway@docker",
+                "priority": 250,
+                "entryPoints": entry,
+            }),
+        );
+        assert_eq!(routers["router-toolbar-site-deploy-test"]["priority"], 250);
     }
 }

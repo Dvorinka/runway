@@ -51,61 +51,19 @@ README behavior sections; `docs/agents/landing.md` written; Dockerfile,
 `compose/*.yml`, `install.sh`, CI, and `AGENTS.md` path pointers updated
 in one commit. ~6 touchpoints, mechanical.
 
-**Phase 3 — shell + tokens.** Port `index.css` to the `dashboard/DESIGN.md`
-token table; rebuild `Layout.tsx` as the Vercel sidebar shell; empty-state
-component (icon box + heading + subtext + action list) used on
-Projects/Deployments/Notifications.
+**Phase 3 — shell + tokens (done, Airfield PR #150).** `index.css`
+and `Layout.tsx` migrated to the Airfield design system (`dashboard/DESIGN.md`)
+with Night/Day themes, collapsible rail, livery, and `SettingsShell`.
 
-**Phase 4 — workflow parity.** Deployment detail as the Ployz
-inspector-equivalent: status word from evidence + staged diff treatment
-for env/config changes; `runway:` keyboard layer already present
-(⌘K palette) — extend to `G D`/`G P` navigation.
+**Phase 4 — workflow parity (done, Airfield PR #150).** Deployment
+detail uses `FlightPath`, `LivePreview`, `⌘K` palette, and `g` chords.
 
 Not doing: renaming crates or the REST surface (parity with devpush is a
-bet, churn for aesthetics isn't), light mode (product is dark; marketing
-site is a separate surface), touching the logo.
+bet, churn for aesthetics isn't), touching the logo.
 
-## Proposed — project-scope rail swap (not yet implemented)
+## Project-scope rail swap (shipped in Airfield PR #150)
 
-Vercel's rail is scope-aware: inside a project, the global items swap for
-project-scoped ones (Overview, Deployments, Logs, …, Settings) and the
-top-left chip becomes the project. Runway's rail is static today; the
-project tab bar (`?tab=` deep links) carries the scope instead. This is
-the last big shell difference from the research (`FINDINGS.md` sidebar).
-
-**Proposal.** `RailNav` reads `useLocation()`; on `/projects/:id` it
-renders a "‹ Projects" back-link + the project name (fetch once, like
-`TopBar` does) followed by the TABS as rail items linking to
-`/projects/:id?tab=X`. Active state reads the `tab` param — same deep
-links, no route changes. Find, the wordmark, and the account row stay
-global at all times.
-
-- **In-page tab bar**: hide on `lg+` where the rail is the tab bar
-  (Vercel: no duplicate); keep below `lg` — the drawer is one tap away
-  but the strip is the faster path on touch.
-- **Deployment pages** (`/deployments/:id`): the rail fetches the
-  deployment's project and stays project-scoped. The top bar's parent
-  crumb is that project. Deployments is the active rail item.
-- **What this buys**: the project becomes the working context (its ten
-  tabs visible at all times, one click apart) instead of a page-level
-  strip below the fold; matches the palette's existing scope-aware
-  ordering.
-
-**Bets touched.**
-
-- `dashboard/DESIGN.md` Shell section — "grouped nav" gains the
-  scope-swap rule: inside `/projects/:id` the rail IS the tab bar.
-- Bet 7 (companion to Ployz) — Ployz's rail is static; this diverges
-  toward Vercel's dynamic rail on the evidence that project work is the
-  dominant mode. Argued here before implementation per the rule.
-- Untouched: bet 5 (no API surface change — `?tab=` links are the whole
-  mechanism), bet 4 (no status semantics change).
-
-**Open questions.**
-
-- Does the rail keep section chevrons for the ten tabs, or a flat list
-  (Vercel uses flat)? Lean flat — ten items fit without grouping.
-- Notifications badge during project scope — global item gone from the
-  rail; the badge could ride the account row or Find instead. Lean:
-  keep a slim global cluster (Find + Notifications + back to
-  "All Projects") under the scope switcher.
+Implemented in `dashboard/src/components/Layout.tsx` (`ProjectRailNav`):
+inside `/projects/:id` and `/deployments/:id`, the rail swaps to
+"All projects", a project switcher popover, and grouped project tabs
+while the horizontal tab strip remains on mobile (`< lg`).

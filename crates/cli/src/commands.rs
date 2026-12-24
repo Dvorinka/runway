@@ -520,13 +520,22 @@ pub async fn deploy(
     };
 
     let dep_id = dep["id"].as_str().context("no deployment id in response")?;
-    let url = dep["urls"]["immutable"].as_str().unwrap_or("");
+    let scheme = dep["url"]
+        .as_str()
+        .map(scheme_of)
+        .unwrap_or_else(|| scheme_of(client.base_url()));
+    let url = dep["urls"]["immutable"]
+        .as_str()
+        .filter(|u| !u.is_empty())
+        .map(|u| with_scheme(u, scheme))
+        .or_else(|| dep["url"].as_str().map(str::to_string))
+        .unwrap_or_default();
     let resumed = dep["resumed"].as_bool().unwrap_or(false);
     if !json_out {
         if resumed {
-            println!("Deployment {dep_id} already in progress — https://{url}");
+            println!("Deployment {dep_id} already in progress — {url}");
         } else {
-            println!("Deployment {dep_id} queued — https://{url}");
+            println!("Deployment {dep_id} queued — {url}");
         }
     }
 
@@ -1852,6 +1861,22 @@ async fn print_logs(
 /// Poll a deployment until terminal status, optionally streaming new log
 /// lines and printing status transitions. Tolerates transient edge/proxy
 /// timeouts (502/503/504/524) with backoff instead of aborting mid-build.
+fn scheme_of(url: &str) -> &str {
+    if url.starts_with("http://") {
+        "http"
+    } else {
+        "https"
+    }
+}
+
+fn with_scheme(url_or_host: &str, scheme: &str) -> String {
+    if url_or_host.starts_with("http://") || url_or_host.starts_with("https://") {
+        url_or_host.to_string()
+    } else {
+        format!("{scheme}://{url_or_host}")
+    }
+}
+
 async fn watch_deployment(
     client: &Client,
     dep_id: &str,
@@ -1904,12 +1929,20 @@ async fn watch_deployment(
                     if stream_logs {
                         let _ = print_logs(client, dep_id, printed, true).await;
                     }
+                    let scheme = dep["url"]
+                        .as_str()
+                        .map(scheme_of)
+                        .unwrap_or_else(|| scheme_of(client.base_url()));
                     let env = dep["urls"]["environment"].as_str().unwrap_or("");
                     let imm = dep["urls"]["immutable"].as_str().unwrap_or("");
                     if !env.is_empty() && env != imm {
-                        println!("Live at https://{env} (immutable: https://{imm})");
+                        println!(
+                            "Live at {} (immutable: {})",
+                            with_scheme(env, scheme),
+                            with_scheme(imm, scheme)
+                        );
                     } else {
-                        println!("Live at https://{imm}");
+                        println!("Live at {}", with_scheme(imm, scheme));
                     }
                 }
                 return Ok(dep);
@@ -2025,6 +2058,221 @@ pub async fn doctor(json_out: bool) -> anyhow::Result<()> {
     }
     if !ok {
         bail!("runway doctor: one or more checks failed");
+    }
+    Ok(())
+}
+
+/// `runway service` — managed app primitives (blob + kv) on the linked project.
+///
+///   service ls | usage                    list primitives + usage (+ token kinds)
+///   service enable <blob|kv>              enable a primitive (mints token pair)
+///   service disable <blob|kv> [--purge]   disable; --purge deletes rows + files
+///   service rotate <blob|kv>              rotate token pair (secret shown once)
+///   service objects list [--prefix P]     blob object browser (moderation)
+///   service objects rm <id> [--yes]       delete a blob object
+///   service kv list [--prefix P]          kv entry browser
+pub async fn service(mut args: Vec<String>) -> anyhow::Result<()> {
+    let client = Client::from_config()?;
+    let link = client::load_link()?;
+    let pid = &link.project_id;
+    let json_out = strip_json_flag(&mut args);
+    let base = format!("/api/v1/projects/{pid}/services");
+
+    match args.first().map(String::as_str) {
+        None | Some("ls") | Some("list") | Some("usage") => {
+            let res = client.get(&base).await?;
+            if json_out {
+                return print_json(&res);
+            }
+            let svcs = res["services"].as_array().cloned().unwrap_or_default();
+            if svcs.is_empty() {
+                println!("No managed primitives — `runway service enable <blob|kv>`.");
+                return Ok(());
+            }
+            for s in &svcs {
+                let kind = s["kind"].as_str().unwrap_or("?");
+                let status = s["status"].as_str().unwrap_or("?");
+                let managed = if s["managed"].as_bool() == Some(true) {
+                    "managed"
+                } else {
+                    "unmanaged"
+                };
+                let tokens = s["tokens"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_str())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .unwrap_or_default();
+                let usage = match s["usage"].as_object() {
+                    Some(u) => {
+                        if let Some(n) = u.get("keys").and_then(|v| v.as_i64()) {
+                            format!(
+                                "keys={} bytes={}",
+                                n,
+                                u.get("bytes").and_then(|v| v.as_i64()).unwrap_or(0)
+                            )
+                        } else if let Some(n) = u.get("objects").and_then(|v| v.as_i64()) {
+                            format!(
+                                "objects={} bytes={}",
+                                n,
+                                u.get("bytes").and_then(|v| v.as_i64()).unwrap_or(0)
+                            )
+                        } else {
+                            String::new()
+                        }
+                    }
+                    None => String::new(),
+                };
+                println!(
+                    "  {:<10} {:<10} {:<10} tokens=[{}] {}",
+                    kind, status, managed, tokens, usage
+                );
+            }
+        }
+        Some("enable") => {
+            let kind = args
+                .get(1)
+                .context("usage: runway service enable <blob|kv>")?;
+            if !matches!(kind.as_str(), "blob" | "kv") {
+                bail!("kind must be blob or kv");
+            }
+            client
+                .post(&format!("{base}/{kind}"), &serde_json::json!({}))
+                .await?;
+            println!("Enabled {kind} on project {pid}");
+        }
+        Some("disable") => {
+            let kind: String = args
+                .get(1)
+                .context("usage: runway service disable <blob|kv> [--purge] [--yes]")?
+                .clone();
+            if !matches!(kind.as_str(), "blob" | "kv") {
+                bail!("kind must be blob or kv");
+            }
+            let purge = strip_flag(&mut args, "--purge");
+            let yes = strip_flag(&mut args, "--yes");
+            if purge {
+                confirm_danger(&kind, "purge service", yes)?;
+            }
+            let path = if purge {
+                format!("{base}/{kind}?purge=true")
+            } else {
+                format!("{base}/{kind}")
+            };
+            client.delete(&path).await?;
+            if purge {
+                println!("Purged {kind} on project {pid}");
+            } else {
+                println!("Disabled {kind} on project {pid} (data retained)");
+            }
+        }
+        Some("rotate") => {
+            let kind = args
+                .get(1)
+                .context("usage: runway service rotate <blob|kv>")?;
+            if !matches!(kind.as_str(), "blob" | "kv") {
+                bail!("kind must be blob or kv");
+            }
+            let res = client
+                .post(&format!("{base}/{kind}/rotate"), &serde_json::json!({}))
+                .await?;
+            if json_out {
+                return print_json(&res);
+            }
+            let secret = res["secret"].as_str().unwrap_or("?");
+            println!("Rotated {kind} token pair on project {pid}");
+            println!("SECRET: {secret}  (shown once — store it safely)");
+        }
+        Some("objects") => match args.get(1).map(String::as_str) {
+            None | Some("list") => {
+                let prefix = take_value(&mut args, "--prefix");
+                let limit = take_value(&mut args, "--limit");
+                let mut path = format!("{base}/blob/objects");
+                let mut params = Vec::new();
+                if let Some(p) = prefix {
+                    params.push(format!("prefix={}", query_escape(&p)));
+                }
+                if let Some(l) = limit {
+                    params.push(format!("limit={l}"));
+                }
+                if !params.is_empty() {
+                    path.push('?');
+                    path.push_str(&params.join("&"));
+                }
+                let res = client.get(&path).await?;
+                if json_out {
+                    return print_json(&res);
+                }
+                let objs = res["objects"].as_array().cloned().unwrap_or_default();
+                if objs.is_empty() {
+                    println!("No blob objects yet.");
+                    return Ok(());
+                }
+                for o in &objs {
+                    println!(
+                        "  {:<34} {:<60} {} {}",
+                        o["id"].as_str().unwrap_or(""),
+                        o["key"].as_str().unwrap_or(""),
+                        fmt_bytes(&o["size"]),
+                        o["content_type"].as_str().unwrap_or("")
+                    );
+                }
+            }
+            Some("rm") | Some("remove") | Some("delete") => {
+                let yes = strip_flag(&mut args, "--yes");
+                let object_id = args
+                    .get(2)
+                    .context("usage: runway service objects rm <id> [--yes]")?;
+                confirm_danger(object_id, "delete blob object", yes)?;
+                client
+                    .delete(&format!("{base}/blob/objects/{object_id}"))
+                    .await?;
+                println!("Deleted blob object {object_id}");
+            }
+            Some(other) => bail!("unknown objects action '{other}' — list|rm"),
+        },
+        Some("kv") => match args.get(1).map(String::as_str) {
+            None | Some("list") => {
+                let prefix = take_value(&mut args, "--prefix");
+                let limit = take_value(&mut args, "--limit");
+                let mut path = format!("{base}/kv/entries");
+                let mut params = Vec::new();
+                if let Some(p) = prefix {
+                    params.push(format!("prefix={}", query_escape(&p)));
+                }
+                if let Some(l) = limit {
+                    params.push(format!("limit={l}"));
+                }
+                if !params.is_empty() {
+                    path.push('?');
+                    path.push_str(&params.join("&"));
+                }
+                let res = client.get(&path).await?;
+                if json_out {
+                    return print_json(&res);
+                }
+                let entries = res["entries"].as_array().cloned().unwrap_or_default();
+                if entries.is_empty() {
+                    println!("No kv entries yet.");
+                    return Ok(());
+                }
+                for e in &entries {
+                    println!(
+                        "  {:<60} {} {}",
+                        e["key"].as_str().unwrap_or(""),
+                        fmt_bytes(&e["size"]),
+                        e["updatedAt"].as_str().unwrap_or("")
+                    );
+                }
+            }
+            Some(other) => bail!("unknown kv action '{other}' — list"),
+        },
+        Some(other) => {
+            bail!("unknown service action '{other}' — ls|enable|disable|rotate|objects|kv")
+        }
     }
     Ok(())
 }

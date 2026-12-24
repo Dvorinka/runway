@@ -67,6 +67,27 @@ pub async fn run(
         if let Err(e) = deploy::reconcile_edge_network(&startup_ctx, None).await {
             tracing::warn!(error = %e, "startup edge reconcile failed");
         }
+        // Regenerate project Traefik configs on boot so existing deployments
+        // pick up new edge routes (`preview-frame`, `/_runway/toolbar`).
+        if let Ok(projects) = sqlx::query_as::<_, runway_core::models::Project>(
+            "SELECT * FROM project WHERE status = 'active'",
+        )
+        .fetch_all(&startup_ctx.db)
+        .await
+        {
+            for p in projects {
+                if let Err(e) = runway_core::traefik::update_project_config(
+                    &startup_ctx.db,
+                    &p,
+                    &startup_ctx.settings,
+                    &[],
+                )
+                .await
+                {
+                    tracing::warn!(project_id = %p.id, error = %e, "startup traefik sync failed");
+                }
+            }
+        }
     });
 
     // CGNAT path: bring up the instance-level Cloudflare Tunnel when

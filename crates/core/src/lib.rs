@@ -29,6 +29,7 @@ pub mod pathmatch;
 pub mod presets;
 pub mod promote_diff;
 pub mod rum;
+pub mod service;
 pub mod slugify;
 pub mod traefik;
 pub mod tunnel;

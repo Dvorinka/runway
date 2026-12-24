@@ -186,6 +186,22 @@ pub fn router(state: AppState) -> Router {
             get(routes::projects::site_toolbar),
         )
         .route(
+            "/api/v1/site-toolbar/handshake",
+            get(routes::toolbar::handshake),
+        )
+        .route(
+            "/api/v1/projects/{id}/site-toolbar/authorize",
+            get(routes::toolbar::authorize),
+        )
+        .route(
+            "/api/v1/projects/{id}/site-toolbar/launch",
+            get(routes::toolbar::launch),
+        )
+        .route(
+            "/runway-toolbar-handshake.js",
+            get(routes::toolbar::handshake_js),
+        )
+        .route(
             "/api/v1/projects/{id}/protection/bypass-secret",
             get(routes::projects::get_bypass_secret),
         )
@@ -268,6 +284,48 @@ pub fn router(state: AppState) -> Router {
         )
         // Speed insights — beacon (public, host-routed) + aggregates.
         .route("/_runway-rum", post(routes::rum::beacon))
+        // Runway site toolbar (same-origin on every project host).
+        .route(
+            "/_runway/toolbar/loader.js",
+            get(routes::toolbar::loader_js),
+        )
+        .route(
+            "/_runway/toolbar/toolbar.css",
+            get(routes::toolbar::toolbar_css),
+        )
+        .route("/_runway/toolbar/state", get(routes::toolbar::state))
+        .route("/_runway/toolbar/logs", get(routes::toolbar::logs))
+        .route("/_runway/toolbar/exchange", post(routes::toolbar::exchange))
+        .route("/_runway/toolbar/login", get(routes::toolbar::login))
+        .route("/_runway/toolbar/callback", get(routes::toolbar::callback))
+        .route("/_runway/toolbar/redeploy", post(routes::toolbar::redeploy))
+        .route("/_runway/toolbar/rollback", post(routes::toolbar::rollback))
+        .route(
+            "/_runway/toolbar/reconcile",
+            post(routes::toolbar::reconcile),
+        )
+        .route("/_runway/toolbar/logout", post(routes::toolbar::logout))
+        // Managed service plane — same-origin data plane. The blob upload
+        // streams raw bytes, so it opts out of the default 2MB body limit.
+        .route("/_runway/config", get(routes::service::config))
+        .route("/_runway/kv", get(routes::service::kv_list))
+        .route(
+            "/_runway/kv/{*key}",
+            get(routes::service::kv_get)
+                .put(routes::service::kv_put)
+                .delete(routes::service::kv_delete),
+        )
+        .route(
+            "/_runway/blob",
+            axum::routing::put(routes::service::blob_upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/_runway/blob/{*key}",
+            get(routes::service::blob_get)
+                .put(routes::service::blob_upload_path)
+                .delete(routes::service::blob_delete)
+                .layer(DefaultBodyLimit::disable()),
+        )
         .route("/api/v1/rum", post(routes::rum::beacon))
         .route(
             "/api/v1/projects/{id}/logs",
@@ -290,6 +348,31 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/projects/{id}/webhooks/{webhook_id}",
             delete(routes::projects::delete_webhook),
+        )
+        // Managed service plane — project-scoped management surface (Bet 5).
+        .route(
+            "/api/v1/projects/{id}/services",
+            get(routes::services::list_services),
+        )
+        .route(
+            "/api/v1/projects/{id}/services/{kind}",
+            post(routes::services::enable_service).delete(routes::services::disable_service),
+        )
+        .route(
+            "/api/v1/projects/{id}/services/{kind}/rotate",
+            post(routes::services::rotate_service_token),
+        )
+        .route(
+            "/api/v1/projects/{id}/services/blob/objects",
+            get(routes::services::list_blob_objects),
+        )
+        .route(
+            "/api/v1/projects/{id}/services/blob/objects/{object_id}",
+            delete(routes::services::delete_blob_object),
+        )
+        .route(
+            "/api/v1/projects/{id}/services/kv/entries",
+            get(routes::services::list_kv_entries),
         )
         // Teams + team webhooks
         .route(
@@ -408,6 +491,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/deployments", get(routes::deployments::index))
         .route("/api/v1/deployments/{id}", get(routes::deployments::get))
+        .route(
+            "/api/v1/deployments/{id}/preview",
+            get(routes::deployments::preview),
+        )
         .route(
             "/api/v1/deployments/{id}/cancel",
             post(routes::deployments::cancel),

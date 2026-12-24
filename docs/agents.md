@@ -33,9 +33,16 @@ runway audit --action deployment.create
 runway audit --before 120 --at 2026-11-12T14:16:25Z   # older rows, from that row
 runway audit --export > audit.csv # every visible row, CSV (or --json)
 runway cron add nightly --schedule "every 6 hours" --branch main
-runway cron                           # list scheduled deployments
+runway cron add ping --schedule "every 5 minutes" --kind http --path /api/cron --method POST
+runway cron                           # list scheduled jobs
 runway cron disable nightly           # pause a job (enable to resume)
 runway cron rm nightly --yes          # delete a job
+runway service                        # list managed KV/Blob services + usage
+runway service enable kv|blob         # enable primitive for linked project
+runway service disable kv|blob        # disable (retains data; --purge deletes)
+runway service rotate kv|blob [--json]# rotate rk_/rkp_ token pair
+runway service blob ls|rm             # inspect or delete blob objects
+runway service kv ls                  # inspect KV entries
 ```
 
 `--json` on the read commands (`projects`, `deployments`, `env`,
@@ -50,9 +57,12 @@ wrapper (`npm i -g @tdvorakdev/runway`), or Homebrew
 
 ## API keys
 
-Settings → API keys mint `ak_` tokens. Use as
-`Authorization: Bearer ak_…` against `/api/v1/*`. Deploy tokens
+Settings → API keys mint `ak_` tokens (optional `project_id` and
+`scopes`: `read`, `deploy`, `env`, `manage`; empty = full access). Use
+as `Authorization: Bearer ak_…` against `/api/v1/*`. Deploy tokens
 (`dp_`) authenticate push-to-deploy CI without full account access.
+Restricted `ak_` keys fail closed on unlisted routes and cannot mint
+keys or call `/api/mcp`.
 
 ## MCP
 
@@ -105,7 +115,9 @@ system vars — project env vars are withheld (Vercel parity).
 `list_cron_jobs`, `create_cron_job`, `set_cron_job`, `delete_cron_job`.
 `update_project_config`, `create_deploy_hook`, `delete_deploy_hook`,
 `add_domain`, `verify_domain`, `delete_domain`, `list_storage`,
-`create_storage`, `link_storage`.
+`list_storage`, `create_storage`, `link_storage`,
+`list_services`, `rotate_service_token`, `list_blob_objects`,
+`delete_blob_object`, `kv_entries` (38 tools total).
 `deploy_project` accepts `idempotency_key`; REST deploy endpoints take
 an `Idempotency-Key` header (same key → `idempotent_replay: true`).
 `get_deployment`, `GET /api/v1/deployments/{id}`, and `runway inspect --json`

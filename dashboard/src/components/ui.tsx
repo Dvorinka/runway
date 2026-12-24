@@ -290,16 +290,21 @@ export function Avatar({
   hasAvatar?: boolean;
   className?: string;
 }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [kind, id, hasAvatar]);
   const cls = cn(
     "flex h-7 w-7 shrink-0 select-none items-center justify-center overflow-hidden text-[11px] font-semibold uppercase",
     kind === "project" ? "rounded-[7px]" : "rounded-full",
     className,
   );
-  if (hasAvatar) {
+  if (hasAvatar && !failed) {
     return (
       <img
         src={`/api/avatars/${kind}/${id}`}
         alt=""
+        onError={() => setFailed(true)}
         className={cn(cls, "object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10")}
       />
     );

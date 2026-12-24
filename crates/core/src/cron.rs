@@ -30,6 +30,25 @@ pub fn parse_schedule(schedule: &str) -> u64 {
     s.parse::<u64>().unwrap_or(0)
 }
 
+/// `http_path` of a kind=http job: a path on the project's own host, never
+/// a full or protocol-relative URL (that would make the instance a proxy
+/// into its own network).
+pub fn valid_http_path(path: &str) -> bool {
+    path.starts_with('/')
+        && !path.starts_with("//")
+        && path.len() <= 500
+        && !path
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+}
+
+/// `X-Runway-Cron-Signature` value: HMAC-SHA256 over `{timestamp}.{body}`.
+pub fn signature(secret: &str, timestamp: i64, body: &str) -> String {
+    let mac =
+        crate::crypto::hmac_sha256_hex(secret.as_bytes(), format!("{timestamp}.{body}").as_bytes());
+    format!("sha256={mac}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,5 +63,30 @@ mod tests {
         assert_eq!(parse_schedule("garbage"), 0);
         assert_eq!(parse_schedule("every x days"), 0);
         assert_eq!(parse_schedule(""), 0);
+    }
+
+    #[test]
+    fn http_path_stays_on_the_project_host() {
+        assert!(valid_http_path("/api/cron?x=1"));
+        for bad in [
+            "",
+            "api",
+            "//evil.test/x",
+            "http://evil.test",
+            "/a b",
+            "/\\evil",
+            "/a\nb",
+        ] {
+            assert!(!valid_http_path(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn signature_covers_timestamp_and_body() {
+        let sig = signature("s", 1, "{}");
+        assert!(sig.starts_with("sha256=") && sig.len() == 71);
+        assert_ne!(sig, signature("s", 2, "{}"));
+        assert_ne!(sig, signature("s", 1, "{ }"));
+        assert_ne!(sig, signature("t", 1, "{}"));
     }
 }

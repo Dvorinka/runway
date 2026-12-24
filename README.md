@@ -8,10 +8,11 @@
   Open-source, self-hosted deployment platform.<br>
   The Vercel experience — git-push deploys, preview URLs, real HTTPS — on your own hardware.
 
-  Covers static sites, SPA rewrites/redirects/headers, SSR runtimes, and
-  managed databases today. It does not run Vercel-style `api/*` serverless
-  functions, ISR, or edge middleware — see `ROADMAP.md` for the audited
-  parity matrix (13 live Vercel projects tested).
+  Covers static sites, SPA rewrites/redirects/headers, `api/*`
+  serverless functions (Node/esbuild shim), SSR runtimes, managed
+  databases, and same-origin managed KV/Blob services. ISR and edge
+  middleware remain out of scope — see `ROADMAP.md` for the parity
+  matrix and `docs/agents/playbook.md` for remaining tasks.
 </p>
 
 <p align="center">
@@ -51,7 +52,8 @@ standard path.
 
 - **Git-push deploys** — GitHub App, Gitea, GitLab, Bitbucket, GitHub Enterprise; webhooks, manual, API, CLI, cron, and deploy-hook (`dp_` token) triggers
 - **Preview deployments** — immutable `-id-<sha>`, `-branch-<name>`, and `-env-<slug>` URLs; preview environments for unmatched branches (opt-in); per-PR commit status and upserted preview comments; teardown on PR close
-- **Frontend-first** — static deploy mode, 24 framework presets (Next.js, Astro, SvelteKit, Nuxt, Remix, Vite, Hugo, Angular, Qwik, Eleventy, Gatsby, Docusaurus, SolidStart…), Node 20/22 + npm/pnpm/yarn/bun detection, build-cache volumes, real `Dockerfile` builds, monorepo `root_directory`
+- **Frontend-first** — static deploy mode, 25 framework presets (Next.js, Astro, SvelteKit, Nuxt, Remix, Vite, Hugo, Angular, Qwik, Eleventy, Gatsby, Docusaurus, SolidStart...), `api/*` serverless functions shim (`(req, res)` + Web `Request`/`Response`), Node 20/22/24 + npm/pnpm/yarn/bun detection, build-cache volumes, real `Dockerfile` builds, monorepo `root_directory`
+- **Universal live previews & site toolbar** — Traefik `preview-frame` sibling route lets the dashboard preview sites that emit `X-Frame-Options: DENY` without weakening public headers; same-origin `/_runway/toolbar/*` Shadow DOM overlay gives signed-in team members live container stats, page vitals, analytics, speed insights, logs, redeploy, rollback, and reconcile (including cross-domain launch and `Alt+Shift+R`)
 - **Deploy rules** — branch patterns, path-scoped glob filters (`apps/web/**` skips doc-only pushes), commit-message skip flags, environment quotas
 - **Instant rollback** — alias re-point to any retained deployment; per-environment retention policy keeps rollback targets
 
@@ -67,13 +69,14 @@ standard path.
 
 - **Auth** — email + password (Argon2id), magic links, email verification, TOTP 2FA with recovery codes, OIDC/SSO, dedicated GitHub and Google OAuth, sign-up allowlist
 - **Teams & RBAC** — owner/admin/member roles, email invites, per-project environment variables, audit log (`runway audit`, Activity page), notifications
-- **Managed storage** — Postgres, MongoDB, Redis, SQLite, and volumes per team, linked into deployments on private networks
+- **Managed services & storage** — Postgres, MongoDB, Redis, SQLite, and volumes per team on private networks, plus zero-ops same-origin KV and Blob storage at `/_runway/*` (`rk_`/`rkp_` tokens)
+- **Scheduled jobs & scoped keys** — cron jobs support both scheduled deploys and HMAC-signed HTTP invocations (Vercel Cron parity); `ak_` API keys support optional project and capability scoping (`read`, `deploy`, `env`, `manage`)
 
 **Ops & platform**
 
 - **Works behind CGNAT** — instance Cloudflare Tunnel covers the dashboard + `*.DEPLOY_DOMAIN`; per-team tunnels for custom domains; one-click DNS assign via the Cloudflare API
 - **Scale-out** — remote Docker nodes with per-node mTLS provisioning (one-click CA + cert bundles) and a real return path
-- **CLI + API + MCP** — `runway` CLI over the same REST API, `ak_` API keys, OpenAPI at `/api/v1/openapi.json`, JSON-RPC MCP server for coding agents
+- **CLI + API + MCP** — `runway` CLI over the same REST API, `ak_` API keys, OpenAPI at `/api/v1/openapi.json`, JSON-RPC MCP server (38 tools) for coding agents
 - **Observability** — live build + runtime logs (SSE), deployment metrics, outbound webhooks with HMAC signatures, admin job-queue inspection and retry, project export/import
 
 ## Ingress modes

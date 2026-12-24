@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::auth::AuthUser;
 use crate::error::{ApiError, ApiResult};
+use crate::routes::services;
 use crate::state::AppState;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -237,13 +238,17 @@ fn tools() -> Value {
         ),
         tool(
             "create_cron_job",
-            "Schedule recurring deployments. schedule: 'every N minutes', 'every N hours', '*/N * * * *', or minutes",
+            "Schedule recurring work. schedule: 'every N minutes', 'every N hours', '*/N * * * *', or minutes. kind 'deploy' (default) redeploys a branch; kind 'http' sends http_method to http_path on the project's production URL, signed with X-Runway-Cron-Signature. The signing secret is returned once.",
             json!({"type": "object", "required": ["project_id", "name", "schedule"],
                    "properties": {"project_id": {"type": "string"},
                                   "name": {"type": "string"},
                                   "schedule": {"type": "string"},
                                   "branch": {"type": "string"},
-                                  "environment_id": {"type": "string"}}}),
+                                  "environment_id": {"type": "string"},
+                                  "kind": {"type": "string", "enum": ["deploy","http"], "default": "deploy"},
+                                  "http_path": {"type": "string", "description": "path on the production deployment, starting with /"},
+                                  "http_method": {"type": "string", "enum": ["GET","POST","PUT","PATCH","DELETE"]},
+                                  "secret": {"type": "string", "description": "signing secret for kind=http; generated when omitted"}}}),
             MUTATE_CREATE
         ),
         tool(
@@ -340,6 +345,46 @@ fn tools() -> Value {
                                   "project_id": {"type": "string"},
                                   "environment_ids": {"type": "array", "items": {"type": "string"}}}}),
             MUTATE_IDEMPOTENT
+        ),
+        tool(
+            "list_services",
+            "Managed app primitives (blob + kv) on a project: status, usage, token kinds.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"}}}),
+            READ_ONLY
+        ),
+        tool(
+            "rotate_service_token",
+            "Rotate the rk_ / rkp_ token pair for a project's primitives. Secret returned once.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"}}}),
+            MUTATE_IDEMPOTENT
+        ),
+        tool(
+            "list_blob_objects",
+            "List blob objects on a project (moderation browser). Optional prefix + limit.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"},
+                                  "prefix": {"type": "string"},
+                                  "limit": {"type": "integer", "default": 100}}}),
+            READ_ONLY
+        ),
+        tool(
+            "delete_blob_object",
+            "Delete a blob object by id on a project.",
+            json!({"type": "object", "required": ["project_id", "object_id"],
+                   "properties": {"project_id": {"type": "string"},
+                                  "object_id": {"type": "string"}}}),
+            DESTRUCTIVE_IDEMPOTENT
+        ),
+        tool(
+            "kv_entries",
+            "List kv entries on a project (browser). Optional prefix + limit.",
+            json!({"type": "object", "required": ["project_id"],
+                   "properties": {"project_id": {"type": "string"},
+                                  "prefix": {"type": "string"},
+                                  "limit": {"type": "integer", "default": 100}}}),
+            READ_ONLY
         ),
     ])
 }
@@ -699,39 +744,7 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
         }
         "redeploy_deployment" => {
             let (d, p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
-            let info = runway_core::deploy::CommitInfo {
-                sha: d.commit_sha.clone(),
-                message: d
-                    .commit_meta
-                    .get("message")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                author: d
-                    .commit_meta
-                    .get("author")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                timestamp: None,
-            };
-            let extra = d
-                .config
-                .get("source_archive")
-                .cloned()
-                .map(|a| json!({ "source_archive": a }));
-            let new_dep = runway_core::deploy::create(
-                &state.db,
-                &state.bus,
-                &state.crypto,
-                &p,
-                &d.branch,
-                &info,
-                "api",
-                Some(user_id),
-                extra,
-            )
-            .await?;
+            let new_dep = crate::routes::deployments::redeploy_dep(state, user_id, &d, &p).await?;
             Ok(json!({ "deployment_id": new_dep.id, "status": new_dep.status }))
         }
         "deploy_project" => {
@@ -999,7 +1012,8 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             let p = project_for(state, user_id, arg(args, "project_id")?).await?;
             let rows: Vec<crate::routes::projects::CronRow> = sqlx::query_as(
                 "SELECT id, name, schedule, branch, environment_id, enabled,
-                        last_run_at, next_run_at
+                        last_run_at, next_run_at, kind, http_path, http_method,
+                        last_status, last_error
                  FROM cron_job WHERE project_id = $1 ORDER BY created_at DESC",
             )
             .bind(&p.id)
@@ -1012,41 +1026,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "cron_jobs": jobs }))
         }
         "create_cron_job" => {
-            use crate::routes::projects::accessible_project_writer;
-            let project_id = arg(args, "project_id")?.to_string();
-            let project = accessible_project_writer(state, user_id, &project_id).await?;
-            let name = args["name"].as_str().unwrap_or("").trim();
-            let schedule = args["schedule"].as_str().unwrap_or("").trim();
-            if name.is_empty() || schedule.is_empty() {
-                return Err(ApiError::bad_request("name and schedule are required"));
-            }
-            let interval = runway_core::cron::parse_schedule(schedule);
-            if interval == 0 {
-                return Err(ApiError::bad_request(
-                    "invalid schedule — use 'every N minutes', 'every N hours', '*/N * * * *', or minutes",
-                ));
-            }
-            let branch = args["branch"].as_str().unwrap_or("main").to_string();
-            let environment_id = args["environment_id"].as_str().map(str::to_string);
-            let next_run = chrono::Utc::now() + chrono::Duration::minutes(interval as i64);
-            let jid = runway_core::slugify::token_hex(16);
-            let row: crate::routes::projects::CronRow = sqlx::query_as(
-                "INSERT INTO cron_job (id, project_id, name, schedule, branch,
-                                       environment_id, next_run_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7)
-                 RETURNING id, name, schedule, branch, environment_id, enabled,
-                           last_run_at, next_run_at",
-            )
-            .bind(&jid)
-            .bind(&project.id)
-            .bind(name)
-            .bind(schedule)
-            .bind(&branch)
-            .bind(&environment_id)
-            .bind(next_run)
-            .fetch_one(&state.db)
-            .await?;
-            Ok(crate::routes::projects::cron_json(&row))
+            use crate::routes::projects::{accessible_project_writer, insert_cron_job};
+            let project =
+                accessible_project_writer(state, user_id, arg(args, "project_id")?).await?;
+            let body = serde_json::from_value(args.clone())
+                .map_err(|e| ApiError::bad_request(e.to_string()))?;
+            insert_cron_job(state, &project, body).await
         }
         "set_cron_job" => {
             use crate::routes::projects::accessible_project_writer;
@@ -1063,7 +1048,8 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
                     updated_at = now()
                  WHERE id = $1 AND project_id = $2
                  RETURNING id, name, schedule, branch, environment_id, enabled,
-                           last_run_at, next_run_at",
+                           last_run_at, next_run_at, kind, http_path, http_method,
+                           last_status, last_error",
             )
             .bind(job_id)
             .bind(&project.id)
@@ -1273,7 +1259,37 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             .await?;
             Ok(json!({ "ok": true }))
         }
+        "list_services" => {
+            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            services::services_value(state, &p.id).await
+        }
+        "rotate_service_token" => services::rotate(state, user_id, arg(args, "project_id")?).await,
+        "list_blob_objects" => {
+            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            services::blob_objects_value(state, &p.id, browse_query(args)).await
+        }
+        "delete_blob_object" => {
+            services::delete_object(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+                arg(args, "object_id")?,
+            )
+            .await?;
+            Ok(json!({ "ok": true }))
+        }
+        "kv_entries" => {
+            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            services::kv_entries_value(state, &p.id, browse_query(args)).await
+        }
         _ => Err(ApiError::bad_request(format!("unknown tool '{name}'"))),
+    }
+}
+
+fn browse_query(args: &Value) -> services::BrowseQuery {
+    services::BrowseQuery {
+        prefix: args["prefix"].as_str().map(str::to_string),
+        limit: args["limit"].as_i64(),
     }
 }
 
@@ -1463,7 +1479,7 @@ mod tests {
     fn all_tools_have_complete_annotations() {
         let list = tools();
         let arr = list.as_array().expect("tools array");
-        assert_eq!(arr.len(), 33);
+        assert_eq!(arr.len(), 38);
         let mut destructive = 0;
         let mut read_only = 0;
         for entry in arr {

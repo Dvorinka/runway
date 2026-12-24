@@ -19,6 +19,7 @@ const Environment = lazy(() => import("@/pages/project/environment").then((m) =>
 const Redirects = lazy(() => import("@/pages/project/redirects").then((m) => ({ default: m.Redirects })));
 const Cron = lazy(() => import("@/pages/project/cron").then((m) => ({ default: m.Cron })));
 const Webhooks = lazy(() => import("@/pages/project/webhooks").then((m) => ({ default: m.Webhooks })));
+const Services = lazy(() => import("@/pages/project/services").then((m) => ({ default: m.Services })));
 const Settings = lazy(() => import("@/pages/project/settings").then((m) => ({ default: m.Settings })));
 
 const TABS = [
@@ -31,6 +32,7 @@ const TABS = [
   "environment",
   "redirects",
   "cron",
+  "services",
   "webhooks",
   "settings",
 ] as const;
@@ -45,7 +47,8 @@ const TAB_HEAD: Record<string, [string, string]> = {
   domains: ["Domains", "Every address this project answers on, generated and your own."],
   environment: ["Environment variables", "Stored encrypted. New values take effect on the next deployment."],
   redirects: ["Redirects", "Send old paths to their new home."],
-  cron: ["Cron", "Redeploy a branch on a schedule."],
+  cron: ["Cron", "Redeploy a branch or call one of your endpoints on a schedule."],
+  services: ["Services", "File uploads and a key-value store your app can call at /_runway, with nothing to host."],
   webhooks: ["Webhooks", "Signed POST requests to your endpoints for every deployment event."],
   settings: ["Settings", "Build, edge and data configuration for this project."],
 };
@@ -86,6 +89,12 @@ export default function ProjectPage() {
 
   const projectUrl = project?.primary_url ?? project?.url;
   const url = projectUrl ? (projectUrl.startsWith("http") ? projectUrl : `https://${projectUrl}`) : null;
+  const toolbarOn =
+    ((project?.config?.site_toolbar as { enabled?: boolean } | undefined)?.enabled ?? true) !== false;
+  const visitUrl =
+    project && url && toolbarOn
+      ? `/api/v1/projects/${project.id}/site-toolbar/launch?url=${encodeURIComponent(url)}`
+      : url;
 
   return (
     <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
@@ -139,8 +148,8 @@ export default function ProjectPage() {
           </div>
           {project && (
             <div className="flex items-center gap-2">
-              {url && (
-                <a href={url} target="_blank" rel="noreferrer">
+              {visitUrl && (
+                <a href={visitUrl} target="_blank" rel="noreferrer">
                   <Button variant="outline">
                     Visit <ArrowUpRight />
                   </Button>
@@ -186,6 +195,7 @@ export default function ProjectPage() {
           {tab === "analytics" && <Analytics id={id} project={project} />}
           {tab === "speed" && <Speed id={id} project={project} />}
           {tab === "cron" && <Cron id={id} />}
+          {tab === "services" && <Services id={id} />}
           {tab === "redirects" && <Redirects id={id} />}
           {tab === "domains" && <Domains id={id} deps={deps} project={project} />}
           {tab === "webhooks" && <Webhooks id={id} />}

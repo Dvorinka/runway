@@ -134,11 +134,18 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     };
 
     // -- Env vars ------------------------------------------------------
-    let mut env: Vec<String> =
-        deploy::runtime_env_vars(deployment, project, &ctx.settings, &ctx.crypto)?
-            .into_iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect();
+    let service_tokens =
+        runway_core::service::runtime_pair(&ctx.db, &ctx.crypto, &project.id).await?;
+    let mut env: Vec<String> = deploy::runtime_env_vars(
+        deployment,
+        project,
+        &ctx.settings,
+        &ctx.crypto,
+        service_tokens.as_ref(),
+    )?
+    .into_iter()
+    .map(|(k, v)| format!("{k}={v}"))
+    .collect();
 
     // -- Dependency cache volume ---------------------------------------
     let mut binds: Vec<String> = vec![];
@@ -305,6 +312,14 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         .map(|s| s.trim().trim_start_matches("./").to_string())
         .filter(|s| !s.is_empty());
     let docker_build = dockerfile_path.is_some();
+    // Server mode runs source + build + start as the container command, so
+    // docker re-runs all of it on every restart (crash, daemon or host
+    // reboot). By then the git token has expired and the tarball may be
+    // gone. The writable layer survives a restart: reuse it.
+    let server_mode = !static_mode && !docker_build;
+    if server_mode {
+        commands = vec![once("/app/.runway-src-ok", "source", &commands)];
+    }
     if docker_build && static_mode {
         anyhow::bail!("dockerfile_path cannot be combined with output_directory");
     }
@@ -389,6 +404,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
              fi; fi; }"
                 .to_string(),
         );
+        let build_from = commands.len();
         let cfg_str = |key: &str| config.get(key).and_then(|v| v.as_str()).unwrap_or("");
         if !cfg_str("build_command").is_empty() {
             commands.push("echo 'Installing dependencies...'".into());
@@ -457,6 +473,14 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                 speed_snippet = runway_core::rum::beacon_snippet();
                 snippets.push(speed_snippet);
             }
+            let toolbar_on = config
+                .get("site_toolbar")
+                .and_then(|v| v.get("enabled"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            if toolbar_on {
+                snippets.push(r#"<script defer src="/_runway/toolbar/loader.js"></script>"#);
+            }
             if !snippets.is_empty() {
                 env.push(format!("RUNWAY_SNIPPETS={}", snippets.join("\n<!-- -->\n")));
                 commands.push(
@@ -485,6 +509,8 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                     .to_string(),
             );
         } else {
+            let build = commands.split_off(build_from);
+            commands.push(once("/app/.runway-built", "build", &build));
             commands.push("echo 'Starting application...'".into());
             commands.push(config_command("start_command", cfg_str("start_command")));
         }
@@ -523,15 +549,20 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     let app_port = deployment.serve_port();
     let router = format!("deployment-{deployment_id}");
     let project_slug = project.slug.clone().unwrap_or_else(|| project.id.clone());
+    let imm_host = format!(
+        "{}.{}",
+        deployment.slug(&project_slug),
+        ctx.settings.deploy_domain
+    );
+    let preview_router = format!("{router}-preview");
+    let preview_mw = format!("{router}-preview");
+    let preview_tok = runway_core::traefik::preview_token(&ctx.settings.secret_key, &project.id);
+    let dash_origin = runway_core::traefik::dashboard_origin(&ctx.settings);
     let mut labels = HashMap::from([
         ("traefik.enable".into(), "true".into()),
         (
             format!("traefik.http.routers.{router}.rule"),
-            format!(
-                "Host(`{}.{}`)",
-                deployment.slug(&project_slug),
-                ctx.settings.deploy_domain
-            ),
+            format!("Host(`{imm_host}`)"),
         ),
         (
             format!("traefik.http.routers.{router}.service"),
@@ -540,6 +571,30 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         (
             format!("traefik.http.routers.{router}.priority"),
             "10".into(),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.rule"),
+            format!("Host(`{imm_host}`) && Query(`_runway_preview`, `{preview_tok}`)"),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.service"),
+            format!("{router}@docker"),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.priority"),
+            "200".into(),
+        ),
+        (
+            format!("traefik.http.routers.{preview_router}.middlewares"),
+            format!("{preview_mw}@docker"),
+        ),
+        (
+            format!("traefik.http.middlewares.{preview_mw}.headers.customresponseheaders.X-Frame-Options"),
+            String::new(),
+        ),
+        (
+            format!("traefik.http.middlewares.{preview_mw}.headers.customresponseheaders.Content-Security-Policy"),
+            format!("frame-ancestors {dash_origin}"),
         ),
         (
             format!("traefik.http.services.{router}.loadbalancer.server.port"),
@@ -557,21 +612,53 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ("runway.edge_network".into(), edge_network.clone()),
         ("runway.workspace_network".into(), workspace_network.clone()),
     ]);
+    let toolbar_router = format!("{router}-toolbar");
+    let toolbar_on = config
+        .get("site_toolbar")
+        .and_then(|v| v.get("enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    if toolbar_on {
+        labels.insert(
+            format!("traefik.http.routers.{toolbar_router}.rule"),
+            format!("Host(`{imm_host}`) && PathPrefix(`/_runway/toolbar`)"),
+        );
+        labels.insert(
+            format!("traefik.http.routers.{toolbar_router}.service"),
+            "runway@docker".into(),
+        );
+        labels.insert(
+            format!("traefik.http.routers.{toolbar_router}.priority"),
+            "250".into(),
+        );
+    }
     if ctx.settings.traefik_tls() {
-        labels.insert(
-            format!("traefik.http.routers.{router}.entrypoints"),
-            "websecure".into(),
-        );
-        labels.insert(format!("traefik.http.routers.{router}.tls"), "true".into());
-        labels.insert(
-            format!("traefik.http.routers.{router}.tls.certresolver"),
-            "le".into(),
-        );
+        let mut rs = vec![&router, &preview_router];
+        if toolbar_on {
+            rs.push(&toolbar_router);
+        }
+        for r in rs {
+            labels.insert(
+                format!("traefik.http.routers.{r}.entrypoints"),
+                "websecure".into(),
+            );
+            labels.insert(format!("traefik.http.routers.{r}.tls"), "true".into());
+            labels.insert(
+                format!("traefik.http.routers.{r}.tls.certresolver"),
+                "le".into(),
+            );
+        }
     } else {
-        labels.insert(
-            format!("traefik.http.routers.{router}.entrypoints"),
-            "web".into(),
-        );
+        let mut rs = vec![&router, &preview_router];
+        if toolbar_on {
+            rs.push(&toolbar_router);
+        }
+        for r in rs {
+            labels.insert(
+                format!("traefik.http.routers.{r}.entrypoints"),
+                "web".into(),
+            );
+        }
     }
 
     // -- Resource limits -----------------------------------------------
@@ -1235,6 +1322,16 @@ fn b64_askpass(user: &str, token: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(script)
 }
 
+/// Run `steps` once per container: `marker` records success in the writable
+/// layer, so a restarted container skips straight past them.
+fn once(marker: &str, what: &str, steps: &[String]) -> String {
+    format!(
+        "if [ -f {marker} ]; then echo 'Container restarted, reusing {what}'; \
+         else {{ {} && touch {marker}; }}; fi",
+        steps.join(" && ")
+    )
+}
+
 /// runway.json override wrapper for a config-command step (see `readcfg`).
 fn config_command(key: &str, command: &str) -> String {
     // `( )` is a parse error in dash — substitute a no-op for empty commands.
@@ -1659,7 +1756,12 @@ async fn fetch_avatar_icon(
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
-        .to_string();
+        .to_ascii_lowercase();
+    let head_mime = head_ct.split(';').next().unwrap_or("").trim();
+    if head_mime.starts_with("text/") || matches!(head_mime, "application/json" | "application/xml")
+    {
+        anyhow::bail!("favicon returned non-image content-type: {head_mime}");
+    }
     let ct = if runway_core::avatars::ext_for(&head_ct).is_some() {
         head_ct
     } else {
@@ -3042,7 +3144,8 @@ fn safe_rel_path(p: &str) -> bool {
 /// Remove host-side deployment artifacts: static output dir, upload
 /// tarball, dockerfile build context + built image.
 /// The upload tarball is retained until this point because `redeploy` of an
-/// upload deployment re-extracts it.
+/// upload deployment re-extracts it, and stays for as long as any other live
+/// deployment was created from the same archive.
 async fn drop_artifacts(ctx: &Ctx, dep: &Deployment) {
     let data = std::path::Path::new(&ctx.settings.data_dir);
     let _ = tokio::fs::remove_dir_all(data.join("static").join(&dep.id)).await;
@@ -3057,6 +3160,23 @@ async fn drop_artifacts(ctx: &Ctx, dep: &Deployment) {
         )
         .await;
     if let Some(archive) = dep.config.get("source_archive").and_then(|v| v.as_str()) {
+        // `redeploy` reuses the archive, so sibling deployments may still
+        // need it. On a failed lookup keep the file: a leaked tarball is
+        // cheaper than a broken deployment.
+        let shared = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM deployment
+             WHERE id <> $1 AND config->>'source_archive' = $2
+               AND (container_status IN ('running', 'stopped')
+                    OR (container_status IS NULL AND conclusion IS NULL)))",
+        )
+        .bind(&dep.id)
+        .bind(archive)
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap_or(true);
+        if shared {
+            return;
+        }
         let _ = tokio::fs::remove_file(data.join("uploads").join(archive)).await;
     }
 }
@@ -3405,8 +3525,38 @@ async fn ship_static_volume(
 
 #[cfg(test)]
 mod tests {
-    use super::sws_config;
+    use super::{once, sws_config};
     use serde_json::json;
+
+    #[test]
+    fn once_skips_completed_steps_and_retries_failed_ones() {
+        let dir = std::env::temp_dir().join(format!("runway-once-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("done").display().to_string();
+        let runs = dir.join("runs").display().to_string();
+        let sh = |script: &str| {
+            std::process::Command::new("sh")
+                .args(["-c", script])
+                .status()
+                .unwrap()
+                .success()
+        };
+        let count = || std::fs::read_to_string(&runs).unwrap_or_default().len();
+
+        let failing = once(
+            &marker,
+            "x",
+            &[format!("printf a >> {runs}"), "false".into()],
+        );
+        assert!(!sh(&format!("{failing} && true")));
+        assert_eq!(count(), 1);
+
+        let ok = once(&marker, "x", &[format!("printf a >> {runs}")]);
+        assert!(sh(&format!("{ok} && true")));
+        assert!(sh(&format!("{ok} && true")));
+        assert_eq!(count(), 2, "second run must reuse the marker");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn sws_redirect_kinds_are_sws_legal() {

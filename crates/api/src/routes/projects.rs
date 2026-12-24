@@ -148,20 +148,10 @@ pub async fn site_toolbar(
         return Err(ApiError::bad_request("invalid site origin"));
     }
 
-    if host != project.hostname(&state.settings) {
-        let allowed: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM domain
-             WHERE project_id = $1 AND hostname = $2 AND status = 'active' AND type = 'route')",
-        )
-        .bind(&project.id)
-        .bind(host)
-        .fetch_one(&state.db)
-        .await?;
-        if !allowed {
-            return Err(ApiError::forbidden(
-                "site origin is not an active project domain",
-            ));
-        }
+    if !crate::routes::host::host_allowed_for_project(&state, &project, host).await? {
+        return Err(ApiError::forbidden(
+            "site origin is not an active project domain",
+        ));
     }
 
     let project_path = format!("/projects/{}", project.id);
@@ -203,7 +193,11 @@ img{{width:19px;height:19px}}
 }
 
 /// Load a project the user can access (membership on its team).
-async fn accessible_project(state: &AppState, user_id: i64, id: &str) -> ApiResult<Project> {
+pub(crate) async fn accessible_project(
+    state: &AppState,
+    user_id: i64,
+    id: &str,
+) -> ApiResult<Project> {
     let project: Option<Project> = sqlx::query_as(
         "SELECT p.* FROM project p
          JOIN team_member tm ON tm.team_id = p.team_id
@@ -606,7 +600,7 @@ pub async fn patch(
     let mut edge_dirty = false;
     if let Some(patch) = body.config {
         if let (Some(obj), Some(patch)) = (project.config.as_object_mut(), patch.as_object()) {
-            edge_dirty = patch.contains_key("firewall");
+            edge_dirty = patch.contains_key("firewall") || patch.contains_key("site_toolbar");
             let mut patch = patch.clone();
             // `protection_password` is write-only — bcrypt'd into
             // `protection.users` (Traefik basicAuth on non-prod
@@ -1497,14 +1491,19 @@ pub async fn delete_webhook(
 // ---------------------------------------------------------------------------
 
 pub(crate) type CronRow = (
-    String,
-    String,
-    String,
-    String,
-    Option<String>,
-    bool,
-    Option<chrono::DateTime<chrono::Utc>>,
-    Option<chrono::DateTime<chrono::Utc>>,
+    String,                                // 0 id
+    String,                                // 1 name
+    String,                                // 2 schedule
+    String,                                // 3 branch
+    Option<String>,                        // 4 environment_id
+    bool,                                  // 5 enabled
+    Option<chrono::DateTime<chrono::Utc>>, // 6 last_run_at
+    Option<chrono::DateTime<chrono::Utc>>, // 7 next_run_at
+    String,                                // 8 kind ('deploy'|'http')
+    Option<String>,                        // 9 http_path
+    String,                                // 10 http_method
+    Option<String>,                        // 11 last_status
+    Option<String>,                        // 12 last_error
 );
 
 pub(crate) fn cron_json(r: &CronRow) -> Value {
@@ -1517,6 +1516,11 @@ pub(crate) fn cron_json(r: &CronRow) -> Value {
         "enabled": r.5,
         "last_run_at": r.6.map(|t| t.to_rfc3339()),
         "next_run_at": r.7.map(|t| t.to_rfc3339()),
+        "kind": r.8,
+        "http_path": r.9,
+        "http_method": r.10,
+        "last_status": r.11,
+        "last_error": r.12,
     })
 }
 
@@ -1529,7 +1533,8 @@ pub async fn list_cron(
     let project = accessible_project(&state, user.user.id, &id).await?;
     let rows: Vec<CronRow> = sqlx::query_as(
         "SELECT id, name, schedule, branch, environment_id, enabled,
-                last_run_at, next_run_at
+                last_run_at, next_run_at, kind, http_path, http_method,
+                last_status, last_error
          FROM cron_job WHERE project_id = $1 ORDER BY created_at DESC",
     )
     .bind(&project.id)
@@ -1546,9 +1551,17 @@ pub struct CreateCronJob {
     pub schedule: String,
     pub branch: Option<String>,
     pub environment_id: Option<String>,
+    /// 'deploy' (default) or 'http'.
+    pub kind: Option<String>,
+    /// Path on the production deployment for kind=http, e.g. "/api/cron".
+    pub http_path: Option<String>,
+    pub http_method: Option<String>,
+    /// Signing secret for kind=http; generated when omitted.
+    pub secret: Option<String>,
 }
 
-/// `POST /projects/{id}/cron` — add a scheduled deployment.
+/// `POST /projects/{id}/cron` — add a scheduled deployment or HTTP call.
+/// For kind=http the response carries `secret` once.
 pub async fn create_cron(
     user: AuthUser,
     State(state): State<AppState>,
@@ -1556,6 +1569,16 @@ pub async fn create_cron(
     Json(body): Json<CreateCronJob>,
 ) -> ApiResult<Response> {
     let project = accessible_project_writer(&state, user.user.id, &id).await?;
+    let job = insert_cron_job(&state, &project, body).await?;
+    Ok((StatusCode::CREATED, Json(job)).into_response())
+}
+
+/// Shared by REST and MCP.
+pub(crate) async fn insert_cron_job(
+    state: &AppState,
+    project: &Project,
+    body: CreateCronJob,
+) -> ApiResult<Value> {
     let name = body.name.trim();
     let schedule = body.schedule.trim();
     if name.is_empty() || schedule.is_empty() {
@@ -1567,26 +1590,62 @@ pub async fn create_cron(
             "invalid schedule — use 'every N minutes', 'every N hours', '*/N * * * *', or minutes",
         ));
     }
-    let branch = body.branch.unwrap_or_else(|| "main".into());
+    let kind = body.kind.as_deref().unwrap_or("deploy");
+    let method = body.http_method.as_deref().unwrap_or("POST").to_uppercase();
+    let (path, secret) = match kind {
+        "deploy" => (None, None),
+        "http" => {
+            let path = body.http_path.as_deref().unwrap_or("").trim();
+            if !runway_core::cron::valid_http_path(path) {
+                return Err(ApiError::bad_request(
+                    "http_path must be a path on this project, starting with '/'",
+                ));
+            }
+            if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&method.as_str()) {
+                return Err(ApiError::bad_request(
+                    "http_method must be GET, POST, PUT, PATCH or DELETE",
+                ));
+            }
+            let secret = body
+                .secret
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| token_hex(24));
+            (Some(path.to_string()), Some(secret))
+        }
+        _ => return Err(ApiError::bad_request("kind must be deploy or http")),
+    };
+    let secret_enc = secret
+        .as_deref()
+        .map(|s| state.crypto.encrypt(s))
+        .transpose()?;
     let next_run = chrono::Utc::now() + chrono::Duration::minutes(interval as i64);
-    let jid = token_hex(16);
     let row: CronRow = sqlx::query_as(
         "INSERT INTO cron_job (id, project_id, name, schedule, branch,
-                               environment_id, next_run_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)
+                               environment_id, kind, http_path, http_method,
+                               secret_enc, next_run_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          RETURNING id, name, schedule, branch, environment_id, enabled,
-                   last_run_at, next_run_at",
+                   last_run_at, next_run_at, kind, http_path, http_method,
+                   last_status, last_error",
     )
-    .bind(&jid)
+    .bind(token_hex(16))
     .bind(&project.id)
     .bind(name)
     .bind(schedule)
-    .bind(&branch)
+    .bind(body.branch.as_deref().unwrap_or("main"))
     .bind(&body.environment_id)
+    .bind(kind)
+    .bind(&path)
+    .bind(&method)
+    .bind(&secret_enc)
     .bind(next_run)
     .fetch_one(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, Json(cron_json(&row))).into_response())
+    let mut job = cron_json(&row);
+    if let Some(secret) = secret {
+        job["secret"] = json!(secret);
+    }
+    Ok(job)
 }
 
 #[derive(Deserialize)]
@@ -1614,7 +1673,8 @@ pub async fn patch_cron(
             updated_at = now()
          WHERE id = $1 AND project_id = $2
          RETURNING id, name, schedule, branch, environment_id, enabled,
-                   last_run_at, next_run_at",
+                   last_run_at, next_run_at, kind, http_path, http_method,
+                   last_status, last_error",
     )
     .bind(&job_id)
     .bind(&project.id)

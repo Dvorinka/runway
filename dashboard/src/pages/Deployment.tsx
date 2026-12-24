@@ -805,8 +805,12 @@ function DeploymentDetail({ id }: { id: string }) {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          {mainUrl && (
-            <a href={mainUrl} target="_blank" rel="noreferrer">
+          {mainUrl && dep && (
+            <a
+              href={`/api/v1/projects/${dep.project_id}/site-toolbar/launch?url=${encodeURIComponent(mainUrl)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
               <Button variant="outline">
                 Visit <ArrowUpRight />
               </Button>
@@ -958,7 +962,14 @@ function DeploymentDetail({ id }: { id: string }) {
                 )}
               </Fact>
             </dl>
-            {mainUrl && <LivePreview url={mainUrl} />}
+            {mainUrl && (
+              <LivePreview
+                url={mainUrl}
+                deploymentId={dep.id}
+                projectId={dep.project_id}
+                launchToolbar
+              />
+            )}
           </div>
         )}
       </section>
