@@ -24,7 +24,11 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
   const primaryUrl = project.primary_url ?? project.url;
   const scheme = project.url?.split("://")[0] ?? "https";
   const toolbarCfg = (project.config?.site_toolbar ?? {}) as { enabled?: boolean };
-  const toolbarEnabled = toolbarCfg.enabled !== false;
+  const [toolbarEnabled, setToolbarEnabled] = useState(toolbarCfg.enabled !== false);
+  useEffect(() => {
+    const cfg = (project.config?.site_toolbar ?? {}) as { enabled?: boolean };
+    setToolbarEnabled(cfg.enabled !== false);
+  }, [project.config?.site_toolbar]);
   const snippet = `<script defer src="/_runway/toolbar/loader.js"></script>`;
 
   const load = () => {
@@ -223,6 +227,7 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
                   setError("");
                   try {
                     await api.patchProject(id, { config: { site_toolbar: { enabled: next } } });
+                    setToolbarEnabled(next);
                     toast(next ? "Site toolbar enabled" : "Site toolbar disabled", next ? "go" : "off");
                   } catch (err) {
                     setError(err instanceof Error ? err.message : "Couldn't update site toolbar setting");

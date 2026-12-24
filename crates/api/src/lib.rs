@@ -285,7 +285,10 @@ pub fn router(state: AppState) -> Router {
         // Speed insights — beacon (public, host-routed) + aggregates.
         .route("/_runway-rum", post(routes::rum::beacon))
         // Runway site toolbar (same-origin on every project host).
-        .route("/_runway/toolbar/loader.js", get(routes::toolbar::loader_js))
+        .route(
+            "/_runway/toolbar/loader.js",
+            get(routes::toolbar::loader_js),
+        )
         .route(
             "/_runway/toolbar/toolbar.css",
             get(routes::toolbar::toolbar_css),

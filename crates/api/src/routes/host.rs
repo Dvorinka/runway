@@ -9,7 +9,6 @@ pub(crate) struct ResolvedHost {
     pub project: Project,
     pub deployment: Option<Deployment>,
     pub environment_id: Option<String>,
-    pub host_kind: &'static str,
 }
 
 /// Resolve the project and serving deployment for `host`: alias subdomain,
@@ -44,7 +43,6 @@ pub(crate) async fn resolve_host(state: &AppState, host: &str) -> ApiResult<Opti
                     project,
                     deployment,
                     environment_id,
-                    host_kind: "alias",
                 }));
             }
         }
@@ -87,7 +85,6 @@ pub(crate) async fn resolve_host(state: &AppState, host: &str) -> ApiResult<Opti
                             project,
                             deployment,
                             environment_id,
-                            host_kind: "immutable",
                         }));
                     }
                 }
@@ -126,7 +123,6 @@ pub(crate) async fn resolve_host(state: &AppState, host: &str) -> ApiResult<Opti
                 project,
                 deployment,
                 environment_id: Some(env_id),
-                host_kind: "domain",
             }));
         }
     }

@@ -556,8 +556,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     );
     let preview_router = format!("{router}-preview");
     let preview_mw = format!("{router}-preview");
-    let preview_tok =
-        runway_core::traefik::preview_token(&ctx.settings.secret_key, &project.id);
+    let preview_tok = runway_core::traefik::preview_token(&ctx.settings.secret_key, &project.id);
     let dash_origin = runway_core::traefik::dashboard_origin(&ctx.settings);
     let mut labels = HashMap::from([
         ("traefik.enable".into(), "true".into()),
@@ -1759,8 +1758,7 @@ async fn fetch_avatar_icon(
         .unwrap_or("")
         .to_ascii_lowercase();
     let head_mime = head_ct.split(';').next().unwrap_or("").trim();
-    if head_mime.starts_with("text/")
-        || matches!(head_mime, "application/json" | "application/xml")
+    if head_mime.starts_with("text/") || matches!(head_mime, "application/json" | "application/xml")
     {
         anyhow::bail!("favicon returned non-image content-type: {head_mime}");
     }

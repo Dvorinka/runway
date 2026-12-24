@@ -48,7 +48,7 @@ fn matches_magic(ext: &str, bytes: &[u8]) -> bool {
         "jpg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
         "gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
         "webp" => bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
-        "ico" => bytes.len() >= 4 && (&bytes[0..4] == [0, 0, 1, 0] || &bytes[0..4] == [0, 0, 2, 0]),
+        "ico" => bytes.len() >= 4 && (bytes[0..4] == [0, 0, 1, 0] || bytes[0..4] == [0, 0, 2, 0]),
         _ => false,
     }
 }

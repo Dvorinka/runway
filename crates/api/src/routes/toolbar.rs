@@ -39,7 +39,7 @@ const TB_MAX_AGE: u64 = 7 * 24 * 3600;
 
 fn valid_origin_str(raw: &str, expected_scheme: &str) -> Option<(reqwest::Url, String)> {
     let url = reqwest::Url::parse(raw).ok()?;
-    let host = url.host_str()?;
+    let host = url.host_str()?.to_ascii_lowercase();
     if !host
         .bytes()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
@@ -52,7 +52,7 @@ fn valid_origin_str(raw: &str, expected_scheme: &str) -> Option<(reqwest::Url, S
     {
         return None;
     }
-    Some((url, host.to_ascii_lowercase()))
+    Some((url, host))
 }
 
 fn sanitize_next(raw: Option<&str>) -> String {
@@ -145,10 +145,9 @@ async fn session_user_from_headers(state: &AppState, headers: &HeaderMap) -> Opt
     let mut validation = jsonwebtoken::Validation::default();
     validation.set_audience(&["runway:auth"]);
     let key = jsonwebtoken::DecodingKey::from_secret(state.settings.secret_key.as_bytes()).ok()?;
-    let claims =
-        jsonwebtoken::decode::<crate::auth::SessionClaims>(&raw, &key, &validation)
-            .ok()?
-            .claims;
+    let claims = jsonwebtoken::decode::<crate::auth::SessionClaims>(&raw, &key, &validation)
+        .ok()?
+        .claims;
     if let Some(cutoff) = user.tokens_invalid_before {
         if (claims.iat as i64) < cutoff.timestamp() {
             return None;
@@ -187,6 +186,15 @@ async fn toolbar_user(
 
 fn dashboard_url(state: &AppState) -> String {
     runway_core::traefik::dashboard_origin(&state.settings)
+}
+
+fn toolbar_enabled(project: &Project) -> bool {
+    project
+        .config
+        .get("site_toolbar")
+        .and_then(|v| v.get("enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true)
 }
 
 /// `GET /_runway/toolbar/loader.js`
@@ -257,8 +265,8 @@ async fn build_state_json(
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let can_manage = matches!(role, "owner" | "admin")
-        || project.created_by_user_id == Some(user.id);
+    let can_manage =
+        matches!(role, "owner" | "admin") || project.created_by_user_id == Some(user.id);
 
     let dep_json = if let Some(dep) = active_dep {
         let prev_id = if dep.environment_id == "prod"
@@ -328,14 +336,15 @@ async fn build_state_json(
         }
         if let Some(v) = live {
             stats = v;
-        } else if let Ok(Some((cpu, mem, rx, tx, pids))) = sqlx::query_as::<_, (f64, i64, i64, i64, i64)>(
-            "SELECT cpu_pct, mem_used, net_rx, net_tx, pids
+        } else if let Ok(Some((cpu, mem, rx, tx, pids))) =
+            sqlx::query_as::<_, (f64, i64, i64, i64, i64)>(
+                "SELECT cpu_pct, mem_used, net_rx, net_tx, pids
              FROM deployment_metric WHERE deployment_id = $1
              ORDER BY ts DESC LIMIT 1",
-        )
-        .bind(&dep.id)
-        .fetch_optional(&state.db)
-        .await
+            )
+            .bind(&dep.id)
+            .fetch_optional(&state.db)
+            .await
         {
             stats = json!({
                 "running": dep.container_status.as_deref() == Some("running"),
@@ -350,7 +359,14 @@ async fn build_state_json(
         }
     }
 
-    type SpeedRow = (Option<f64>, Option<f64>, Option<f64>, Option<f64>, Option<f64>, i64);
+    type SpeedRow = (
+        Option<f64>,
+        Option<f64>,
+        Option<f64>,
+        Option<f64>,
+        Option<f64>,
+        i64,
+    );
     let (lcp, fcp, inp, cls, ttfb, speed_views): SpeedRow = sqlx::query_as(
         "SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp),
                 percentile_cont(0.75) WITHIN GROUP (ORDER BY fcp),
@@ -492,6 +508,16 @@ pub async fn state(
             .into_response(),
         ));
     };
+    if !toolbar_enabled(&resolved.project) {
+        return Ok(private_no_store(
+            Json(json!({
+                "authenticated": false,
+                "dashboard_origin": dash,
+                "same_site": same_site,
+            }))
+            .into_response(),
+        ));
+    }
     let Some((user, role)) = toolbar_user(&state, &headers, &resolved.project, &host).await else {
         return Ok(private_no_store(
             Json(json!({
@@ -534,16 +560,7 @@ pub async fn logs(State(state): State<AppState>, headers: HeaderMap) -> ApiResul
             Json(json!({ "deployment_id": Value::Null, "lines": [] })).into_response(),
         ));
     };
-    let raw = state.logs.read(&dep.id).await;
-    let lines: Vec<String> = raw
-        .lines()
-        .rev()
-        .take(60)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .map(str::to_string)
-        .collect();
+    let lines = state.logs.tail(&dep.id, 60).await.unwrap_or_default();
     Ok(private_no_store(
         Json(json!({ "deployment_id": dep.id, "lines": lines })).into_response(),
     ))
@@ -809,8 +826,15 @@ pub async fn reconcile(State(state): State<AppState>, headers: HeaderMap) -> Api
         Some(d) => deploy::get(&state.db, &d.id).await?,
         None => None,
     };
-    let body = build_state_json(&state, &user, &role, &resolved.project, fresh_dep.as_ref(), "/")
-        .await?;
+    let body = build_state_json(
+        &state,
+        &user,
+        &role,
+        &resolved.project,
+        fresh_dep.as_ref(),
+        "/",
+    )
+    .await?;
     Ok(private_no_store(Json(body).into_response()))
 }
 
@@ -872,6 +896,9 @@ pub async fn handshake(
     let Ok(Some(resolved)) = resolve_host(&state, &host).await else {
         return Ok(handshake_response(&q.origin, None));
     };
+    if !toolbar_enabled(&resolved.project) {
+        return Ok(handshake_response(&q.origin, None));
+    }
     let ok: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM team_member WHERE team_id = $1 AND user_id = $2)",
     )
@@ -918,7 +945,9 @@ pub async fn authorize(
             encode_param(&q.origin),
             encode_param(&next)
         );
-        return Ok(Redirect::to(&format!("/login?next={}", encode_param(&self_path))).into_response());
+        return Ok(
+            Redirect::to(&format!("/login?next={}", encode_param(&self_path))).into_response(),
+        );
     };
     let project = accessible_project(&state, user.id, &id).await?;
     if !host_allowed_for_project(&state, &project, &host).await? {
@@ -955,10 +984,15 @@ pub async fn launch(
     let parsed = reqwest::Url::parse(&q.url).map_err(|_| ApiError::bad_request("invalid url"))?;
     let origin = parsed.origin().ascii_serialization();
     let Some((_u, host)) = valid_origin_str(&origin, &state.settings.url_scheme) else {
-        return Err(ApiError::bad_request("url origin does not match instance scheme"));
+        return Err(ApiError::bad_request(
+            "url origin does not match instance scheme",
+        ));
     };
     if !host_allowed_for_project(&state, &project, &host).await? {
         return Err(ApiError::forbidden("url does not belong to this project"));
+    }
+    if !toolbar_enabled(&project) {
+        return Ok(private_no_store(Redirect::to(&q.url).into_response()));
     }
     let mut next = parsed.path().to_string();
     if next.is_empty() {
@@ -969,8 +1003,13 @@ pub async fn launch(
         next.push_str(query);
     }
     let next = sanitize_next(Some(&next));
-    let code = mint_toolbar_code(&state.settings.secret_key, user.user.id, &project.id, &origin)
-        .map_err(ApiError::internal)?;
+    let code = mint_toolbar_code(
+        &state.settings.secret_key,
+        user.user.id,
+        &project.id,
+        &origin,
+    )
+    .map_err(ApiError::internal)?;
     let dest = format!(
         "{origin}/_runway/toolbar/callback?code={}&next={}",
         encode_param(&code),

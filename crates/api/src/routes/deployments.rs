@@ -493,7 +493,10 @@ pub async fn preview(
     } else if let Some(u) = &dep_preview_url {
         u.clone()
     } else {
-        dep.url(project.slug.as_deref().unwrap_or(&project.id), &state.settings)
+        dep.url(
+            project.slug.as_deref().unwrap_or(&project.id),
+            &state.settings,
+        )
     };
 
     let mut candidates: Vec<(String, bool)> = Vec::new();
