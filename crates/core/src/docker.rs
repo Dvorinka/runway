@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use anyhow::Result;
 use bollard::errors::Error as BollardError;
 use bollard::models::{
-    ContainerCreateBody, ContainerInspectResponse, EndpointSettings, NetworkConnectRequest,
-    NetworkCreateRequest, NetworkDisconnectRequest,
+    ContainerCreateBody, ContainerInspectResponse, ContainerState, EndpointSettings,
+    NetworkConnectRequest, NetworkCreateRequest, NetworkDisconnectRequest,
 };
 use bollard::query_parameters::{
     CreateContainerOptions, CreateImageOptions, InspectContainerOptions, InspectNetworkOptions,
@@ -60,22 +60,59 @@ pub async fn inspect_observed(
         .inspect_container(container_id, None::<InspectContainerOptions>)
         .await
     {
-        Ok(info) => {
-            let s = info.state.unwrap_or_default();
-            let status = if s.running.unwrap_or(false) {
-                "running"
-            } else if s.paused.unwrap_or(false) {
-                "paused"
-            } else if s.dead.unwrap_or(false) {
-                "dead"
-            } else {
-                "exited"
-            };
-            Some((status.to_string(), s.exit_code))
-        }
+        Ok(info) => observe_state(
+            &info.state.unwrap_or_default(),
+            info.restart_count.unwrap_or(0),
+            chrono::Utc::now(),
+        ),
         Err(e) if is_not_found(&e) => Some(("not_found".to_string(), None)),
         Err(_) => None,
     }
+}
+
+/// Docker restarts this container over and over: it is between attempts
+/// and has already failed several times.
+pub fn is_crash_looping(state: &ContainerState, restart_count: i64) -> bool {
+    state.restarting.unwrap_or(false) && restart_count >= 3
+}
+
+/// Map docker state to an observed status. `None` means "no verdict yet,
+/// keep the previous observation".
+///
+/// Docker reports `Running: true` while it waits out the restart backoff,
+/// so `restarting` has to win or a crash loop looks healthy. A container
+/// that docker had to restart also needs `SETTLE_SECONDS` of uptime before
+/// it counts as running again; otherwise a loop flips running/exited on
+/// every attempt and alerts each time.
+fn observe_state(
+    s: &ContainerState,
+    restart_count: i64,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<(String, Option<i64>)> {
+    const SETTLE_SECONDS: i64 = 30;
+    if s.restarting.unwrap_or(false) {
+        return Some(match s.exit_code {
+            // A server that keeps exiting cleanly is still down.
+            Some(0) | None => ("dead".into(), s.exit_code),
+            code => ("exited".into(), code),
+        });
+    }
+    if s.running.unwrap_or(false) {
+        let settling = restart_count > 0
+            && s.started_at
+                .as_deref()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                .is_some_and(|t| (now - t.to_utc()).num_seconds() < SETTLE_SECONDS);
+        return (!settling).then(|| ("running".into(), s.exit_code));
+    }
+    let status = if s.paused.unwrap_or(false) {
+        "paused"
+    } else if s.dead.unwrap_or(false) {
+        "dead"
+    } else {
+        "exited"
+    };
+    Some((status.into(), s.exit_code))
 }
 
 /// Extract a user-facing reason string from a Docker API error.
@@ -129,6 +166,11 @@ pub async fn ensure_network(
             let _ = e;
             Ok(())
         }
+        Err(e) if e.to_string().contains("address pools") => Err(anyhow::anyhow!(
+            "Docker has no free network subnets left. Each running deployment uses one; \
+             widen `default-address-pools` in /etc/docker/daemon.json \
+             (docs/self-hosting.md, \"Docker network pools\")"
+        )),
         Err(e) => Err(e.into()),
     }
 }
@@ -565,4 +607,46 @@ pub async fn stats_snapshot(docker: &Docker, container_id: &str) -> Option<Stats
         net_tx: tx,
         pids: s.pids_stats.as_ref().and_then(|p| p.current).unwrap_or(0),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(running: bool, restarting: bool, exit: i64, started_secs_ago: i64) -> ContainerState {
+        ContainerState {
+            running: Some(running),
+            restarting: Some(restarting),
+            exit_code: Some(exit),
+            started_at: Some(
+                (chrono::Utc::now() - chrono::Duration::seconds(started_secs_ago)).to_rfc3339(),
+            ),
+            ..Default::default()
+        }
+    }
+
+    fn observe(s: &ContainerState, restarts: i64) -> Option<String> {
+        observe_state(s, restarts, chrono::Utc::now()).map(|(status, _)| status)
+    }
+
+    #[test]
+    fn restart_loop_is_never_reported_as_running() {
+        // docker sets both flags while it waits out the backoff.
+        assert_eq!(observe(&state(true, true, 2, 1), 9).unwrap(), "exited");
+        assert_eq!(observe(&state(true, true, 0, 1), 9).unwrap(), "dead");
+        // Between attempts: no verdict, the previous observation stands.
+        assert_eq!(observe(&state(true, false, 0, 1), 9), None);
+        // Recovered.
+        assert_eq!(observe(&state(true, false, 0, 90), 9).unwrap(), "running");
+        // First start is running at once.
+        assert_eq!(observe(&state(true, false, 0, 1), 0).unwrap(), "running");
+        assert_eq!(observe(&state(false, false, 1, 90), 0).unwrap(), "exited");
+    }
+
+    #[test]
+    fn crash_loop_needs_repeated_failures() {
+        assert!(!is_crash_looping(&state(true, true, 1, 1), 1));
+        assert!(is_crash_looping(&state(true, true, 1, 1), 3));
+        assert!(!is_crash_looping(&state(true, false, 0, 1), 5));
+    }
 }
