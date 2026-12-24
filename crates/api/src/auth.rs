@@ -95,11 +95,15 @@ impl FromRequestParts<AppState> for AuthUser {
                         .await
                         .map_err(ApiError::from)?;
                 if let Some(key) = key {
-                    sqlx::query("UPDATE api_key SET last_used_at = now() WHERE id = $1")
-                        .bind(&key.id)
-                        .execute(&state.db)
-                        .await
-                        .ok();
+                    sqlx::query(
+                        "UPDATE api_key SET last_used_at = now()
+                 WHERE id = $1
+                   AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')",
+                    )
+                    .bind(&key.id)
+                    .execute(&state.db)
+                    .await
+                    .ok();
                     let user = user_by_id(state, key.user_id).await?;
                     return Ok(Self { user });
                 }
@@ -168,11 +172,15 @@ pub async fn verify_deploy_token(
     let Some(token) = token else {
         return Err(ApiError::unauthorized("invalid deploy token"));
     };
-    sqlx::query("UPDATE deploy_token SET last_used_at = now() WHERE id = $1")
-        .bind(&token.id)
-        .execute(&state.db)
-        .await
-        .ok();
+    sqlx::query(
+        "UPDATE deploy_token SET last_used_at = now()
+                 WHERE id = $1
+                   AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')",
+    )
+    .bind(&token.id)
+    .execute(&state.db)
+    .await
+    .ok();
     Ok(token)
 }
 
