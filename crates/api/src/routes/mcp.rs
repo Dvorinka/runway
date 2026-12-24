@@ -699,39 +699,7 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
         }
         "redeploy_deployment" => {
             let (d, p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
-            let info = runway_core::deploy::CommitInfo {
-                sha: d.commit_sha.clone(),
-                message: d
-                    .commit_meta
-                    .get("message")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                author: d
-                    .commit_meta
-                    .get("author")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                timestamp: None,
-            };
-            let extra = d
-                .config
-                .get("source_archive")
-                .cloned()
-                .map(|a| json!({ "source_archive": a }));
-            let new_dep = runway_core::deploy::create(
-                &state.db,
-                &state.bus,
-                &state.crypto,
-                &p,
-                &d.branch,
-                &info,
-                "api",
-                Some(user_id),
-                extra,
-            )
-            .await?;
+            let new_dep = crate::routes::deployments::redeploy_dep(state, user_id, &d, &p).await?;
             Ok(json!({ "deployment_id": new_dep.id, "status": new_dep.status }))
         }
         "deploy_project" => {
