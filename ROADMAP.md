@@ -599,6 +599,88 @@ framework detection.
       `hook_attributes` automatically whenever `APP_HOSTNAME` is a
       public name (same model as KERN).
 
+## Phase 11 - Airfield Overdrive: Self-Sufficiency, 50%+ Speed, Zero-Slop & Deep Flight-Deck Craft
+
+*Deeper continuation grounded in the 2026-12-25 external dependency audit
+(`docs/external-dependencies.md`) and measured baselines on commit
+`8264017` (10 projects, 60 deployments, 120 `deployment_metric` rows,
+60 `rum_event`, 60 `analytics_event`, 20 `notification`):*
+
+- *Rust tests baseline: 126 passed, 0 failed (`2 + 38 + 83 + 3`).*
+- *Dashboard bundle baseline: `788K` total JS (`index` 68K, `icons` 61K), `96K` CSS, `oxlint` 7 warnings.*
+- *HTTP baseline (20 iters): `projects` 5.80ms / 8990 B, `deployments?limit=500&hours=336` 13.35ms / 55649 B, `notifications` 4.06ms / 6168 B, `speed` 4.56ms, `analytics` 4.92ms, Usage N+1 (`teamUsage` + 10 `projectUsage`, 11 reqs) 28.63ms avg / 66.81ms p95 / 2049 B vs single `teamUsage` 4.12ms / 189 B, `preview` 4.27ms.*
+- *Job queue poll baseline: `POLL_MS = 500` ms.*
+
+- [~] **T-11: Self-sufficiency & external dependency control** *(Bets 1, 5, 6)* -
+      `docs/external-dependencies.md` audit written and linked in `docs/README.md`.
+      Pending: embed it in `crates/api/src/routes/api.rs` `DOC_PAGES`; ship live
+      `GET /api/v1/admin/dependencies`, MCP `get_platform_dependencies`, and CLI
+      `runway doctor --deps` / `runway deps [--json]`; verify Settings
+      `Airspace & deps` Airfield board (UI drafted) and self-hosted `/docs`
+      reader (UI drafted); define concrete migration/mirror path off
+      `ghcr.io/devpushhq/runner-*` and `joseluisq/static-web-server` via
+      `runner-overrides.json` or Runway-owned runner images.
+- [ ] **T-12: Database & API 50%+ speedup** *(Bets 1, 4)* - add
+      `migrations/0032_perf_indexes.sql` (9 composite/partial indexes); add
+      shared pooled `reqwest::Client` (`http`, `http_probe`) and 60s
+      `preview_cache` (512 cap) on `AppState` / `Ctx` plus `LazyLock` client in
+      `crates/core/src/webhook.rs`; parallelize SQL via `tokio::try_join!` in
+      `teams::team_usage` (adding per-project `projects` breakdown to eliminate
+      the `Usage.tsx` N+1 waterfall: 11 reqs / 28.63ms -> 1 req / ~4ms),
+      `projects::list`, `projects::project_usage`, `rum::speed`, and
+      `rum::analytics`; add weak-ETag `304 Not Modified`
+      (`Cache-Control: private, no-cache`) on `projects::list`,
+      `deployments::index`, and `notifications::list`; expose authenticated
+      `GET /api/v1/events/tower` SSE push channel.
+- [ ] **T-13: Worker & build pipeline 50%+ speedup** *(Bets 1, 3)* - replace
+      two-step job claim with single-CTE atomic `WITH claimed AS (...) UPDATE
+      job ... RETURNING ...` plus in-process `Arc<tokio::sync::Notify>` `<5ms`
+      wake (replacing 500ms polling); parallelize per-container Docker inspect,
+      health probe, and stats via `buffer_unordered(8)` in `monitor.rs` and
+      `reconcile.rs`; expand dependency cache mounts (`/root/.local/share/pnpm/store`,
+      `/root/.cache/yarn`, `/go/pkg/mod`, `/root/.cache/go-build`) and build
+      caches (`node_modules/.vite`, `.astro`); eliminate double-copy `/out/.w` +
+      `cp -r` in static publish; skip no-op Traefik YAML writes and parallelize
+      reads; deduplicate `pull_image`.
+- [~] **T-14: Zero-slop & panic-free hardening** *(Bet 4)* - frontend `oxlint`
+      cleaned from 7 warnings to 0 warnings / 0 errors and `/*#__PURE__*/`
+      added to `dashboard/src/components/icons.tsx` (done). Pending: replace
+      `.parse().unwrap()` in `crates/api/src/lib.rs` with
+      `HeaderValue::from_static`; replace non-test `.unwrap()` calls across
+      `auth.rs`, `deployments.rs`, `github.rs`, `projects.rs`,
+      `cli/commands.rs`, `core/mail.rs`, `core/models.rs`; add poisoned-lock
+      recovery (`.unwrap_or_else(|e| e.into_inner())`) in `core/events.rs`,
+      `github.rs`, `git_providers.rs`; audit oversized files for clean
+      decomposition.
+- [~] **T-15: Flight-Deck UI parity for Phase 9/10 APIs** *(Bet 5)* -
+      drafted Deployment `Flight Manifest` card (`GET /deployments/{id}/manifest`,
+      `public_inspect` toggle via `PATCH /deployments/{id}`, `Download source`
+      via `GET /deployments/{id}/source`, log shortcuts `/`, `Escape`, `f`),
+      Team `KERN executor` card (`GET/PUT/DELETE /teams/{id}/kern`), and
+      self-hosted `/docs` + `/docs/:slug` reader with Command Palette entries
+      and internal `CardFooter` links. Pending: embed
+      `docs/external-dependencies.md` in API, review/upgrade drafted UX, and
+      verify end-to-end.
+- [~] **T-16: Frontend transport, caching & bundle diet** *(Bet 3)* -
+      drafted ETag `304` reference preservation in `cache.ts` + `api.ts`,
+      Tower SSE push with 45s idle fallback, and single-call `Usage.tsx`.
+      Pending: wire backend ETag/SSE/`team_usage.projects` and measure final
+      bundle sizes, request counts, and re-render behavior.
+- [ ] **T-17: Creative Airfield craft & deep UX polish** *(Bet 7, `dashboard/DESIGN.md`)* -
+      review and elevate Overview, TrafficStrip, FlightPath (live elapsed stage
+      ticker), Project Cards, Services, Settings (`Airspace & deps`), Team
+      (`KERN executor`), Deployment (`Flight Manifest`), and `/docs` across
+      Night & Day themes, 1440px & 390px viewports, keyboard navigation,
+      accessibility, and `prefers-reduced-motion`.
+- [ ] **T-18: Full-stack verification, before/after benchmarks & visual QA** *(Bet 4)* -
+      add unit tests (`json_etag`, `admin::dependencies`, `traefik` no-op skip,
+      `preview_cache`, `teams::team_usage`), negative auth checks
+      (`401`/`403`/`public_inspect`), run `cargo fmt/clippy/test`,
+      `pnpm build` + `oxlint` + dashboard & `runway-kit` tests, record real
+      before/after benchmarks proving >=50% speedup, smoke-test CLI and MCP,
+      and inspect headless Playwright screenshots (1440x900 & 390x844, Night &
+      Day).
+
 ### Deliberate non-goals (unchanged)
 
 - Serverless function isolation, ISR, edge middleware runtime —

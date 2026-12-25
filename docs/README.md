@@ -15,6 +15,7 @@ Postgres is the only queue; Traefik does edge routing.
 - [Migrating from Vercel](vercel-migration.md) — `vercel.json` mapping and agent prompt
 - [WebMCP recipe](webmcp.md) — exposing `api/` handlers as browser-agent tools
 - [ADR: function isolation](adr-function-isolation.md) — proposed per-function runtime design
+- [External dependencies](external-dependencies.md) — frontend, backend, database, and build/ops dependency audit with exit paths
 - [User docs](user/README.md) — shipped behavior, user POV
 - [Landing changes](agents/landing.md) — verify + PR workflow
 
