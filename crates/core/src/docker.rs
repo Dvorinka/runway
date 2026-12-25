@@ -292,11 +292,18 @@ pub async fn traefik_container_id(docker: &Docker) -> Option<String> {
 /// Pull an image, draining the progress stream. Cheap when cached.
 pub async fn pull_image(docker: &Docker, image: &str) -> Result<()> {
     use futures::StreamExt;
-    let (from, tag) = image.rsplit_once(':').unwrap_or((image, "latest"));
+    // Digest references (`repo:tag@sha256:...` or `repo@sha256:...`) are a
+    // single fromImage value; splitting on ':' would corrupt them.
+    let (from, tag) = if image.contains('@') {
+        (image.to_string(), None)
+    } else {
+        let (from, tag) = image.rsplit_once(':').unwrap_or((image, "latest"));
+        (from.to_string(), Some(tag.to_string()))
+    };
     let mut stream = docker.create_image(
         Some(CreateImageOptions {
-            from_image: Some(from.to_string()),
-            tag: Some(tag.to_string()),
+            from_image: Some(from),
+            tag,
             ..Default::default()
         }),
         None,

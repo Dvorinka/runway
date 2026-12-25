@@ -33,7 +33,8 @@ pub async fn start(ctx: &Ctx, deployment_id: &str) -> anyhow::Result<()> {
     let Some(deployment) = deploy::get(&ctx.db, deployment_id).await? else {
         anyhow::bail!("deployment {deployment_id} not found");
     };
-    if deployment.conclusion.as_deref() == Some("canceled") {
+    if deployment.conclusion.is_some() {
+        // Already finished (canceled, failed by a previous attempt, ...).
         return Ok(());
     }
     let Some(project) = deploy::get_project(&ctx.db, &deployment.project_id).await? else {
@@ -67,7 +68,9 @@ pub async fn start(ctx: &Ctx, deployment_id: &str) -> anyhow::Result<()> {
                 0,
             )
             .await?;
-            Err(e)
+            // fail_deployment owns the terminal state; returning Err would
+            // retry the whole pipeline and duplicate side effects.
+            Ok(())
         }
     }
 }
@@ -443,9 +446,21 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         );
         let build_from = commands.len();
         let cfg_str = |key: &str| config.get(key).and_then(|v| v.as_str()).unwrap_or("");
-        if !cfg_str("build_command").is_empty() {
+        let build_cfg = cfg_str("build_command");
+        if !build_cfg.is_empty() {
             commands.push("echo 'Installing dependencies...'".into());
-            commands.push(config_command("build_command", cfg_str("build_command")));
+            commands.push(config_command("build_command", build_cfg));
+        } else {
+            // Static presets have no default build command, but a repo's
+            // runway.json may still provide one.
+            commands.push(
+                "{ OVERRIDE=$(readcfg build_command); \
+                 if [ -n \"$OVERRIDE\" ]; then \
+                 echo 'Running build command from runway.json...'; \
+                 ( eval \"$OVERRIDE\" ); \
+                 fi; }"
+                    .into(),
+            );
         }
         let pre_deploy = cfg_str("pre_deploy_command");
         // `[ -n ... ]` tests the raw value; the subshell needs a no-op when empty.
@@ -469,7 +484,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ));
         if static_mode {
             commands.push(format!(
-            "test -f /app/.runway-src-ok || {{ printf '\\033[31mError: source acquisition failed - refusing to publish a stale workspace\\033[0m\\n' 1>&2; exit 1; }}; \
+            "( test -f /app/.runway-src-ok || {{ printf '\\033[31mError: source acquisition failed - refusing to publish a stale workspace\\033[0m\\n' 1>&2; exit 1; }}; \
              OUTDIR=$(readcfg output_directory); \
              OUTDIR=${{OUTDIR:-{output_dir}}}; \
              RAWOUT=\"$OUTDIR\"; \
@@ -480,7 +495,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
              tar -cf - --exclude='./.git' --exclude='./.runway-src-ok' --exclude='./.runway-out' -C \"$OUTDIR\" . | tar -xmf - -C /out && \
              test -n \"$(find /out -type f -print -quit)\" || {{ printf '\\033[31mError: build produced no files\\033[0m\\n' 1>&2; exit 1; }} && \
              (cp runway.json /out/.runway.json 2>/dev/null || true) && \
-             echo 'Static output published'"
+             echo 'Static output published' )"
         ));
             // Analytics + speed-insights snippets: injected post-publish into
             // every .html under /out. Passed via env so arbitrary HTML never
@@ -1716,11 +1731,18 @@ pub async fn pull_image(docker: &bollard::Docker, image: &str) -> anyhow::Result
     if docker.inspect_image(image).await.is_ok() {
         return Ok(());
     }
-    let (from, tag) = image.rsplit_once(':').unwrap_or((image, "latest"));
+    // Digest references (`repo:tag@sha256:...` or `repo@sha256:...`) are a
+    // single fromImage value; splitting on ':' would corrupt them.
+    let (from, tag) = if image.contains('@') {
+        (image.to_string(), None)
+    } else {
+        let (from, tag) = image.rsplit_once(':').unwrap_or((image, "latest"));
+        (from.to_string(), Some(tag.to_string()))
+    };
     let mut stream = docker.create_image(
         Some(CreateImageOptions {
-            from_image: Some(from.to_string()),
-            tag: Some(tag.to_string()),
+            from_image: Some(from),
+            tag,
             ..Default::default()
         }),
         None,
@@ -1749,7 +1771,7 @@ fn spawn_log_tailer(ctx: &Ctx, container_id: String, deployment_id: String) {
                 stdout: true,
                 stderr: true,
                 timestamps: false,
-                tail: "0".into(),
+                tail: "all".into(),
                 ..Default::default()
             }),
         );
@@ -1808,7 +1830,8 @@ pub async fn finalize(ctx: &Ctx, deployment_id: &str) -> anyhow::Result<()> {
     let Some(deployment) = deploy::get(&ctx.db, deployment_id).await? else {
         anyhow::bail!("deployment {deployment_id} not found");
     };
-    if deployment.conclusion.as_deref() == Some("canceled") {
+    if deployment.conclusion.is_some() {
+        // Already finished (canceled, failed by a previous attempt, ...).
         return Ok(());
     }
     let Some(project) = deploy::get_project(&ctx.db, &deployment.project_id).await? else {
@@ -2645,7 +2668,7 @@ where
     for c in cmds.iter_mut() {
         if c.contains("Publishing static output") {
             *c = format!(
-                "test -f $GITHUB_WORKSPACE/.runway-src-ok || {{ printf '\\033[31mError: source acquisition failed\\033[0m\\n' 1>&2; exit 1; }}; \
+                "( test -f $GITHUB_WORKSPACE/.runway-src-ok || {{ printf '\\033[31mError: source acquisition failed\\033[0m\\n' 1>&2; exit 1; }}; \
                  OUTDIR=$(readcfg output_directory); \
                  OUTDIR=${{OUTDIR:-{output_dir}}}; \
                  RAWOUT=\"$OUTDIR\"; \
@@ -2658,7 +2681,7 @@ where
                  tar -cf - --exclude='./runway-out' -C \"$OUTDIR\" . | tar -xf - -C \"$GITHUB_WORKSPACE/runway-out\" && \
                  test -n \"$(find \"$GITHUB_WORKSPACE/runway-out\" -type f -print -quit)\" || {{ printf '\\033[31mError: build produced no files\\033[0m\\n' 1>&2; exit 1; }} && \
                  (cp runway.json \"$GITHUB_WORKSPACE/runway-out/.runway.json\" 2>/dev/null || true) && \
-                 echo 'Static output published'"
+                 echo 'Static output published' )"
             );
         }
     }
@@ -4239,5 +4262,17 @@ mod tests {
         assert!(sws_config(&json!({}), true)
             .unwrap()
             .contains("page-fallback"));
+    }
+
+    #[test]
+    fn sanitize_tree_links_rejects_escaping_symlinks() {
+        let root = std::env::temp_dir().join(format!("runway-links-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("ok")).unwrap();
+        std::fs::write(root.join("ok/a.txt"), b"a").unwrap();
+        std::os::unix::fs::symlink("a.txt", root.join("ok/inside")).unwrap();
+        assert!(sanitize_tree_links_blocking(&root).is_ok());
+        std::os::unix::fs::symlink("../../etc/passwd", root.join("ok/escape")).unwrap();
+        assert!(sanitize_tree_links_blocking(&root).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

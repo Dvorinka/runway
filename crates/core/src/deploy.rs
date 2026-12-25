@@ -1075,4 +1075,19 @@ mod tests {
         assert!(!forked.contains_key("SECRET_DB_PASS"));
         assert_eq!(forked.get("RUNWAY").map(String::as_str), Some("true"));
     }
+
+    #[test]
+    fn build_fingerprint_ignores_volatile_config_and_env_order() {
+        let d = deployment("prod", "main");
+        let p = project();
+        let cfg = serde_json::json!({"runner":"node-20","build_command":"npm run build","artifact_bytes":12});
+        let env = vec![("B".into(), "2".into()), ("A".into(), "1".into())];
+        let k1 = build_fingerprint(&d, &p, "node:20", &cfg, &env);
+        let cfg2 = serde_json::json!({"runner":"node-20","build_command":"npm run build","artifact_bytes":999,"build_key":"old","built_image":"x"});
+        let env2 = vec![("A".into(), "1".into()), ("B".into(), "2".into())];
+        assert_eq!(k1, build_fingerprint(&d, &p, "node:20", &cfg2, &env2));
+        let cfg3 = serde_json::json!({"runner":"node-20","build_command":"npm run build 2"});
+        assert_ne!(k1, build_fingerprint(&d, &p, "node:20", &cfg3, &env));
+        assert_ne!(k1, build_fingerprint(&d, &p, "node:24", &cfg, &env));
+    }
 }
