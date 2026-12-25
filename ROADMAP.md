@@ -611,37 +611,89 @@ framework detection.
 - *HTTP baseline (20 iters): `projects` 5.80ms / 8990 B, `deployments?limit=500&hours=336` 13.35ms / 55649 B, `notifications` 4.06ms / 6168 B, `speed` 4.56ms, `analytics` 4.92ms, Usage N+1 (`teamUsage` + 10 `projectUsage`, 11 reqs) 28.63ms avg / 66.81ms p95 / 2049 B vs single `teamUsage` 4.12ms / 189 B, `preview` 4.27ms.*
 - *Job queue poll baseline: `POLL_MS = 500` ms.*
 
+**Critical review of `f1e2d25` and exit-criteria sharpening (2026-12-25):**
+
+- *T-11 was UI-only and could not load live data: `GET /api/v1/admin/dependencies`
+  and MCP `get_platform_dependencies` were absent, `docs/external-dependencies.md`
+  was not in `DOC_PAGES`, and CLI `doctor --deps` / `deps [--json]` did not
+  exist. The endpoint must be superadmin-only (401 without credentials, 403
+  for non-superadmin), measure Postgres/Docker/Traefik latency and runner
+  overrides live, and never fabricate status.*
+- *T-12: ETag must be a weak validator (`W/"..."`), compare safely across
+  comma-separated `If-None-Match` lists, and return `304` with
+  `Cache-Control: private, no-cache` (plus `Vary: Cookie`), never `public`.
+  `team_usage.projects` must include zero-usage projects so the single-call
+  Usage page is a true replacement for the 11-request waterfall. Preview cache
+  entries are bounded and keyed by deployment + prefer mode. `/api/v1/events/tower`
+  must require auth and wake clients on deployment/project/notification changes
+  without carrying tenant data.*
+- *T-13: `monitor.rs` and `reconcile.rs` must keep state-machine semantics
+  (probe deadlines, health counters, missing counts) while bounding concurrent
+  Docker/HTTP work at 8. Job wake must be driven by a shared
+  `Arc<tokio::sync::Notify>` on every in-process enqueue, with a slow safety
+  fallback; the atomic claim must not regress retry/attempt accounting.
+  Traefik no-op skip must compare the final rendered YAML byte-for-byte before
+  writing; `pull_image` coalescing must still surface pull failures.*
+- *T-14: replace every non-test `.unwrap()` in the listed files, recover from
+  poisoned RwLock/Mutex via `into_inner()`, and add focused tests. No new
+  `expect`/`unwrap` in production paths.*
+- *T-15/T-16: the drafted `/docs` reader renders internal Markdown links as
+  plain text and has no heading anchor navigation; `splitLlmsFull` depends on
+  an unescaped `---` delimiter. Replace with robust bounded parsing, clickable
+  internal links/anchors, "On this page" navigation, and pure parser tests.
+  Weak-ETag 304 must preserve the cached object reference (not JSON reparse),
+  fall back cleanly if the cache entry disappeared, and never send stale auth.
+  The icons chunk grew 61K -> 62K; split/shrink it and the entry `index`
+  chunk with measured before/after sizes, not just lazy-route cosmetics.*
+- *T-17: FlightPath must expose a live elapsed ticker for the active stage
+  without forcing re-renders of idle paths; all motion must honor
+  `prefers-reduced-motion`; every touched screen must pass 1440x900 and
+  390x844 with zero horizontal overflow, readable focus rings, 4.5:1 text
+  contrast, and both Night and Day themes. Settings `Airspace & deps` must
+  show honest runner/override counts and link to the embedded audit page.*
+- *T-18: keep the baseline measurements repeatable in a script; the report
+  must record exact test counts, bundle bytes, HTTP latency/body deltas, SSE
+  wake latency, migration/negative-auth probes, CLI/MCP smoke output, and
+  screenshot paths. No checkbox is marked `[x]` without captured evidence.*
+
 - [~] **T-11: Self-sufficiency & external dependency control** *(Bets 1, 5, 6)* -
       `docs/external-dependencies.md` audit written and linked in `docs/README.md`.
       Pending: embed it in `crates/api/src/routes/api.rs` `DOC_PAGES`; ship live
-      `GET /api/v1/admin/dependencies`, MCP `get_platform_dependencies`, and CLI
-      `runway doctor --deps` / `runway deps [--json]`; verify Settings
-      `Airspace & deps` Airfield board (UI drafted) and self-hosted `/docs`
-      reader (UI drafted); define concrete migration/mirror path off
-      `ghcr.io/devpushhq/runner-*` and `joseluisq/static-web-server` via
-      `runner-overrides.json` or Runway-owned runner images.
+      superadmin-only `GET /api/v1/admin/dependencies`, MCP
+      `get_platform_dependencies`, and CLI `runway doctor --deps` /
+      `runway deps [--json]`; live-measure database, Docker, Traefik, and
+      `runner-overrides.json`; verify Settings `Airspace & deps` and
+      self-hosted `/docs` against live data; exercise the documented
+      migration/mirror path off `ghcr.io/devpushhq/runner-*` and
+      `joseluisq/static-web-server` via `runner-overrides.json` (temp copy)
+      and report remaining upstream counts honestly.
 - [ ] **T-12: Database & API 50%+ speedup** *(Bets 1, 4)* - add
-      `migrations/0032_perf_indexes.sql` (9 composite/partial indexes); add
-      shared pooled `reqwest::Client` (`http`, `http_probe`) and 60s
-      `preview_cache` (512 cap) on `AppState` / `Ctx` plus `LazyLock` client in
-      `crates/core/src/webhook.rs`; parallelize SQL via `tokio::try_join!` in
-      `teams::team_usage` (adding per-project `projects` breakdown to eliminate
-      the `Usage.tsx` N+1 waterfall: 11 reqs / 28.63ms -> 1 req / ~4ms),
-      `projects::list`, `projects::project_usage`, `rum::speed`, and
-      `rum::analytics`; add weak-ETag `304 Not Modified`
-      (`Cache-Control: private, no-cache`) on `projects::list`,
-      `deployments::index`, and `notifications::list`; expose authenticated
-      `GET /api/v1/events/tower` SSE push channel.
+      `migrations/0032_perf_indexes.sql` (composite/partial indexes for job
+      claim, notification feed/unread, global deployment index, usage windows,
+      RUM/analytics covering reads, alias/domain routing, project team lookup);
+      add shared pooled `reqwest::Client` (`http`, `http_probe`), 60s
+      `preview_cache` (512 cap, keyed by deployment + prefer) on
+      `AppState`/`Ctx`, and `LazyLock` client in `crates/core/src/webhook.rs`;
+      parallelize SQL via `tokio::try_join!` in `teams::team_usage` (adding
+      per-project `projects` breakdown incl. zero-usage projects to eliminate
+      the Usage N+1: 11 reqs / 28.63ms -> 1 req / ~4ms), `projects::list`,
+      `projects::project_usage`, `rum::speed`, and `rum::analytics`; add
+      weak-ETag `304 Not Modified` (`Cache-Control: private, no-cache`,
+      `Vary: Cookie`) on `projects::list`, `deployments::index`, and
+      `notifications::list`; expose authenticated `GET /api/v1/events/tower`
+      SSE wake channel wired to deployment/project/notification mutations.
 - [ ] **T-13: Worker & build pipeline 50%+ speedup** *(Bets 1, 3)* - replace
       two-step job claim with single-CTE atomic `WITH claimed AS (...) UPDATE
-      job ... RETURNING ...` plus in-process `Arc<tokio::sync::Notify>` `<5ms`
-      wake (replacing 500ms polling); parallelize per-container Docker inspect,
-      health probe, and stats via `buffer_unordered(8)` in `monitor.rs` and
-      `reconcile.rs`; expand dependency cache mounts (`/root/.local/share/pnpm/store`,
-      `/root/.cache/yarn`, `/go/pkg/mod`, `/root/.cache/go-build`) and build
-      caches (`node_modules/.vite`, `.astro`); eliminate double-copy `/out/.w` +
+      job ... RETURNING ...` plus shared `Arc<tokio::sync::Notify>` `<5ms`
+      wake on all in-process enqueues (with slow fallback, replacing 500ms as
+      the primary cadence); parallelize per-container Docker inspect, health
+      probe, and stats via bounded `buffer_unordered(8)` in `monitor.rs` and
+      `reconcile.rs` while preserving state-machine fields; expand dependency
+      cache mounts (`/root/.local/share/pnpm/store`, `/root/.cache/yarn`,
+      `/go/pkg/mod`, `/root/.cache/go-build`) and build caches
+      (`node_modules/.vite`, `.astro`); eliminate double-copy `/out/.w` +
       `cp -r` in static publish; skip no-op Traefik YAML writes and parallelize
-      reads; deduplicate `pull_image`.
+      reads; deduplicate concurrent `pull_image` calls for the same image.
 - [~] **T-14: Zero-slop & panic-free hardening** *(Bet 4)* - frontend `oxlint`
       cleaned from 7 warnings to 0 warnings / 0 errors and `/*#__PURE__*/`
       added to `dashboard/src/components/icons.tsx` (done). Pending: replace
@@ -650,8 +702,8 @@ framework detection.
       `auth.rs`, `deployments.rs`, `github.rs`, `projects.rs`,
       `cli/commands.rs`, `core/mail.rs`, `core/models.rs`; add poisoned-lock
       recovery (`.unwrap_or_else(|e| e.into_inner())`) in `core/events.rs`,
-      `github.rs`, `git_providers.rs`; audit oversized files for clean
-      decomposition.
+      `github.rs`, `git_providers.rs`; add unit tests and audit oversized files
+      for clean decomposition without speculative abstraction.
 - [~] **T-15: Flight-Deck UI parity for Phase 9/10 APIs** *(Bet 5)* -
       drafted Deployment `Flight Manifest` card (`GET /deployments/{id}/manifest`,
       `public_inspect` toggle via `PATCH /deployments/{id}`, `Download source`
@@ -659,27 +711,41 @@ framework detection.
       Team `KERN executor` card (`GET/PUT/DELETE /teams/{id}/kern`), and
       self-hosted `/docs` + `/docs/:slug` reader with Command Palette entries
       and internal `CardFooter` links. Pending: embed
-      `docs/external-dependencies.md` in API, review/upgrade drafted UX, and
-      verify end-to-end.
+      `docs/external-dependencies.md`; fix docs parser to render clickable
+      internal `.md`/anchor links, heading anchors, robust `llms-full.txt`
+      splitting, and pure parser tests; review/elevate Manifest, KERN, and
+      `/docs` UX; verify end-to-end with live API, unauthorized checks, and
+      mobile layout.
 - [~] **T-16: Frontend transport, caching & bundle diet** *(Bet 3)* -
       drafted ETag `304` reference preservation in `cache.ts` + `api.ts`,
-      Tower SSE push with 45s idle fallback, and single-call `Usage.tsx`.
-      Pending: wire backend ETag/SSE/`team_usage.projects` and measure final
-      bundle sizes, request counts, and re-render behavior.
+      Tower SSE push with fallback polling, and single-call `Usage.tsx`.
+      Pending: wire backend ETag/SSE/`team_usage.projects`; fix 304 fallback
+      and cache-key/invalidations; measure final bundle sizes and request
+      counts; split/shrink `icons` and entry `index` chunks (target: lower
+      total JS and initial entry than the `f1e2d25` baseline with measured
+      evidence, not token tweaks).
 - [ ] **T-17: Creative Airfield craft & deep UX polish** *(Bet 7, `dashboard/DESIGN.md`)* -
-      review and elevate Overview, TrafficStrip, FlightPath (live elapsed stage
-      ticker), Project Cards, Services, Settings (`Airspace & deps`), Team
-      (`KERN executor`), Deployment (`Flight Manifest`), and `/docs` across
-      Night & Day themes, 1440px & 390px viewports, keyboard navigation,
-      accessibility, and `prefers-reduced-motion`.
+      review and elevate Overview, TrafficStrip, FlightPath (live elapsed
+      stage ticker; reduced-motion aware), Project Cards, Services, Settings
+      (`Airspace & deps` live runner/override truth), Team (`KERN executor`),
+      Deployment (`Flight Manifest`), and `/docs` across Night & Day themes,
+      1440px & 390px viewports, keyboard navigation, focus visibility,
+      contrast, and `prefers-reduced-motion`; zero horizontal overflow and
+      zero placeholder/dead controls.
 - [ ] **T-18: Full-stack verification, before/after benchmarks & visual QA** *(Bet 4)* -
       add unit tests (`json_etag`, `admin::dependencies`, `traefik` no-op skip,
-      `preview_cache`, `teams::team_usage`), negative auth checks
-      (`401`/`403`/`public_inspect`), run `cargo fmt/clippy/test`,
-      `pnpm build` + `oxlint` + dashboard & `runway-kit` tests, record real
-      before/after benchmarks proving >=50% speedup, smoke-test CLI and MCP,
-      and inspect headless Playwright screenshots (1440x900 & 390x844, Night &
-      Day).
+      `preview_cache`, `teams::team_usage`, docs parser) and negative auth
+      checks (`401`/`403` on admin deps, tower SSE, manifest before/after
+      `public_inspect=true`, zero env values leaked); run
+      `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -j 6 -- -D warnings`,
+      `cargo test --workspace -j 6`, dashboard `pnpm build` + tests + `oxlint`,
+      and `runway-kit` tests; run a repeatable local seeded benchmark proving
+      >=50% speedup on key hot paths (projects, deployments, notifications,
+      speed, analytics, usage, preview, job wake); smoke-test CLI and MCP;
+      inspect headless Playwright screenshots at 1440x900 and 390x844 in Night
+      and Day across `/`, `/usage`, `/deployments/:id`, `/teams/:id`,
+      `/settings`, and `/docs`; clean up throwaway containers and record exact
+      evidence in `ROADMAP.md`.
 
 ### Deliberate non-goals (unchanged)
 
