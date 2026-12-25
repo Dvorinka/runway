@@ -719,6 +719,11 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
     };
 
     let overrides = read_runner_overrides(&state.settings.data_dir).await;
+    let fetch_image = runway_core::presets::fetch_image_resolved(&state.settings.data_dir);
+    let functions_base = runway_core::presets::functions_base_resolved(&state.settings.data_dir);
+    let fetch_custom = fetch_image.as_deref() != Some(runway_core::presets::FETCH_IMAGE);
+    let functions_custom =
+        functions_base.as_deref() != Some(runway_core::presets::FUNCTIONS_BASE_TAG);
     let mut devpush_remaining = 0usize;
     let mut overridden = 0usize;
     let mut disabled = 0usize;
@@ -924,6 +929,45 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
             "{overridden} custom override(s), {disabled} disabled; static-web overridden={static_web_overridden}"
         ),
         "Mirror or rebuild images and map slugs in data_dir/runner-overrides.json",
+    );
+    push(
+        "fetch-image",
+        "Dockerfile source fetch image",
+        "Backend",
+        "self_hosted_third_party",
+        if fetch_image.is_none() {
+            "unavailable"
+        } else if fetch_custom {
+            "overridden"
+        } else {
+            "active"
+        },
+        fetch_image
+            .as_deref()
+            .unwrap_or("disabled in runner-overrides.json"),
+        "Pinned alpine/git digest; overridable with fetch_image",
+        "Set fetch_image in runner-overrides.json to a mirrored digest",
+    );
+    push(
+        "functions-base",
+        "Functions base image (Node + esbuild)",
+        "Backend",
+        "self_hosted_third_party",
+        if functions_base.is_none() {
+            "unavailable"
+        } else if functions_custom {
+            "overridden"
+        } else {
+            "active"
+        },
+        functions_base
+            .as_deref()
+            .unwrap_or("disabled in runner-overrides.json"),
+        &format!(
+            "Pinned node:24-alpine digest with esbuild@{} baked in; built once per daemon",
+            runway_core::presets::ESBUILD_VERSION
+        ),
+        "Set functions_base in runner-overrides.json to a prebuilt mirrored image",
     );
     push(
         "storage-containers",
@@ -1147,7 +1191,10 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
             "traefik_up": traefik_up,
             "devpush_runners_remaining": devpush_remaining,
             "total_runners": total_runners,
-            "overrides_active": overridden + usize::from(static_web_overridden),
+            "overrides_active": overridden
+                + usize::from(static_web_overridden)
+                + usize::from(fetch_custom)
+                + usize::from(functions_custom),
         },
         "items": items,
     })

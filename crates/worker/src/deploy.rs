@@ -19,7 +19,7 @@ use bollard::query_parameters::{
     WaitContainerOptions,
 };
 use futures::StreamExt;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use runway_core::deploy::{self, edge_network_name, workspace_network_name};
 use runway_core::docker as dkr;
@@ -147,6 +147,16 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     .into_iter()
     .map(|(k, v)| format!("{k}={v}"))
     .collect();
+    // Values that must never reach logs/SSE: project env values, the
+    // service token, and git credentials added below.
+    let mut secret_values: Vec<String> = deployment
+        .env_vars(&ctx.crypto)?
+        .into_iter()
+        .map(|v| v.value)
+        .collect();
+    if let Some(t) = service_tokens.as_ref() {
+        secret_values.push(t.secret.clone());
+    }
 
     // -- Dependency cache volume ---------------------------------------
     let mut binds: Vec<String> = vec![];
@@ -193,10 +203,14 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     }
 
     let mut commands: Vec<String> = if let Some(archive) = &source_archive {
-        // Upload deploy: tarball pre-staged by the API under data/uploads,
-        // bind-mounted at /src. No git involved.
+        // Upload deploy: tarball pre-staged by the API under data/uploads.
+        // Mount only this deployment's archive, never the shared uploads
+        // directory (other tenants' source archives would be readable).
         let host_root = docker_host_root(&ctx.settings)?;
-        binds.push(format!("{}:/src:ro", host_root.join("uploads").display()));
+        binds.push(format!(
+            "{}:/src/{archive}:ro",
+            host_root.join("uploads").join(archive).display()
+        ));
         vec![format!(
             "echo 'Extracting uploaded source...' && \
              tar -xzf /src/{archive} -C /app && \
@@ -224,6 +238,9 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                 let token = github
                     .installation_token(&ctx.db, &ctx.crypto, installation_id)
                     .await?;
+                let askpass = b64_askpass("x-access-token", &token);
+                secret_values.push(token.clone());
+                secret_values.push(askpass.clone());
                 // Token lives only inside the askpass file, which is
                 // deleted before user build commands run — env vars
                 // would leak via /proc/1/environ (fork-PR builds run
@@ -238,7 +255,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                      unset GIT_ASKPASS GIT_TERMINAL_PROMPT && \
                      rm -f /tmp/runway-git-askpass && \
                      touch /app/.runway-src-ok",
-                    askpass = b64_askpass("x-access-token", &token),
+                    askpass = askpass,
                     base = deployment.repo_base_url.trim_end_matches('/'),
                     repo = deployment.repo_full_name,
                     sha = deployment.commit_sha,
@@ -267,6 +284,9 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                 } else {
                     "x-access-token".into()
                 };
+                let askpass = b64_askpass(&git_user, &conn.token);
+                secret_values.push(conn.token.clone());
+                secret_values.push(askpass.clone());
                 commands.push(format!(
                     "git init -q && \
                      echo {askpass} | base64 -d > /tmp/runway-git-askpass && \
@@ -277,7 +297,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                      unset GIT_ASKPASS GIT_TERMINAL_PROMPT && \
                      rm -f /tmp/runway-git-askpass && \
                      touch /app/.runway-src-ok",
-                    askpass = b64_askpass(&git_user, &conn.token),
+                    askpass = askpass,
                     base = base,
                     repo = deployment.repo_full_name,
                     sha = deployment.commit_sha,
@@ -290,6 +310,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     // Source acquisition only — reused by dockerfile builds, which stage
     // the repo on the host instead of inside the serve container.
     let source_cmds = commands.clone();
+    ctx.logs.set_redactions(deployment_id, &secret_values);
 
     // Static mode: `output_directory` materializes the build to a host
     // dir served by the `static-web` image instead of a runner process.
@@ -300,6 +321,15 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         .trim()
         .trim_matches('/')
         .to_string();
+    if !output_dir.is_empty()
+        && (output_dir.starts_with('/')
+            || output_dir.split('/').any(|c| c == "..")
+            || !output_dir
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/')))
+    {
+        anyhow::bail!("output_directory must be a relative path inside the project");
+    }
     let static_mode = !output_dir.is_empty();
     // Optional KERN executor: the identical build script runs on a remote
     // KERN runner; static mode imports `runway-out`, server mode imports a
@@ -439,11 +469,14 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ));
         if static_mode {
             commands.push(format!(
-            "test -f /app/.runway-src-ok || {{ printf '\\033[31mError: source acquisition failed — refusing to publish a stale workspace\\033[0m\\n' 1>&2; exit 1; }}; \
+            "test -f /app/.runway-src-ok || {{ printf '\\033[31mError: source acquisition failed - refusing to publish a stale workspace\\033[0m\\n' 1>&2; exit 1; }}; \
              OUTDIR=$(readcfg output_directory); \
              OUTDIR=${{OUTDIR:-{output_dir}}}; \
+             RAWOUT=\"$OUTDIR\"; \
+             case \"$OUTDIR\" in \"\"|/*|*..*) printf '\\033[31mError: output_directory must be a relative path inside the project\\033[0m\\n' 1>&2; exit 1;; esac; \
+             OUTDIR=$(cd \"$OUTDIR\" 2>/dev/null && pwd -P) || {{ printf '\\033[31mError: output directory %s not found\\033[0m\\n' \"$RAWOUT\" 1>&2; exit 1; }}; \
+             case \"$OUTDIR\" in /app|/app/*) ;; *) printf '\\033[31mError: output directory %s escapes the workspace\\033[0m\\n' \"$OUTDIR\" 1>&2; exit 1;; esac; \
              echo \"Publishing static output ($OUTDIR -> /out)...\"; \
-             test -d \"$OUTDIR\" || {{ printf '\\033[31mError: output directory %s not found\\033[0m\\n' \"$OUTDIR\" 1>&2; exit 1; }}; \
              tar -cf - --exclude='./.git' --exclude='./.runway-src-ok' --exclude='./.runway-out' -C \"$OUTDIR\" . | tar -xmf - -C /out && \
              test -n \"$(find /out -type f -print -quit)\" || {{ printf '\\033[31mError: build produced no files\\033[0m\\n' 1>&2; exit 1; }} && \
              (cp runway.json /out/.runway.json 2>/dev/null || true) && \
@@ -721,10 +754,12 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         }
     }
     if docker_build && runner_image.is_none() {
-        // Dockerfile deploys don't need a preset runner — only a fetch
-        // stage with git+tar to stage the repo on the host.
-        // jarvis: floating tag; pin once runner-overrides carry a fetch image.
-        runner_image = Some("alpine/git:latest".into());
+        // Dockerfile deploys don't need a preset runner — only a pinned
+        // fetch stage with git+tar to stage the repo on the host.
+        runner_image = Some(
+            presets::fetch_image_resolved(&ctx.settings.data_dir)
+                .ok_or_else(|| anyhow::anyhow!("fetch_image is disabled in runner-overrides.json; enable it or remove the override"))?,
+        );
     }
     let Some(mut runner_image) = runner_image else {
         anyhow::bail!("runner image not found for deployment");
@@ -761,30 +796,77 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         }
     }
 
+    // Fingerprint the build inputs. A previous succeeded deployment with the
+    // same key can donate its static artifact and/or built image, skipping
+    // source fetch and the whole build phase.
+    let env_pairs: Vec<(String, String)> = deployment
+        .env_vars(&ctx.crypto)?
+        .into_iter()
+        .map(|v| (v.key, v.value))
+        .collect();
+    let build_key = runway_core::deploy::build_fingerprint(
+        deployment,
+        project,
+        &runner_image,
+        config,
+        &env_pairs,
+    );
+    let previous_build: Option<(String, Value)> = sqlx::query_as(
+        "SELECT id, config FROM deployment
+         WHERE project_id = $1 AND id <> $2 AND conclusion = 'succeeded'
+           AND config->>'build_key' = $3
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(&project.id)
+    .bind(deployment_id)
+    .bind(&build_key)
+    .fetch_optional(&ctx.db)
+    .await?;
+
     if docker_build {
-        runner_image = dockerfile_build(
-            ctx,
-            docker,
-            deployment,
-            &log,
-            ImageBuildSpec {
-                dockerfile: dockerfile_path.as_deref().unwrap_or_default(),
-                root_dir: &root_dir,
-                fetch_image: &runner_image,
-                source_cmds: &source_cmds,
-                env: &env,
-            },
-        )
-        .await?;
-        // Usage metering: built image bytes, for the usage endpoint.
-        if let Ok(info) = docker.inspect_image(&runner_image).await {
-            if let Some(bytes) = info.size {
-                let _ =
-                    sqlx::query("UPDATE deployment SET config = config || $1::jsonb WHERE id = $2")
-                        .bind(json!({ "image_bytes": bytes }))
-                        .bind(&deployment.id)
-                        .execute(&ctx.db)
-                        .await;
+        let mut reused_image: Option<String> = None;
+        if let Some((prev_id, prev_cfg)) = &previous_build {
+            if let Some(img) = prev_cfg.get("built_image").and_then(|v| v.as_str()) {
+                if docker.inspect_image(img).await.is_ok() {
+                    log(&format!(
+                        "Unchanged inputs: reusing built image from deployment {}",
+                        &prev_id[..7.min(prev_id.len())]
+                    ))
+                    .await;
+                    reused_image = Some(img.to_string());
+                }
+            }
+        }
+        if let Some(img) = reused_image {
+            runner_image = img;
+            set_build_meta(ctx, deployment_id, &build_key, Some(&runner_image)).await?;
+        } else {
+            runner_image = dockerfile_build(
+                ctx,
+                docker,
+                deployment,
+                &log,
+                ImageBuildSpec {
+                    dockerfile: dockerfile_path.as_deref().unwrap_or_default(),
+                    root_dir: &root_dir,
+                    fetch_image: &runner_image,
+                    source_cmds: &source_cmds,
+                    env: &env,
+                },
+            )
+            .await?;
+            set_build_meta(ctx, deployment_id, &build_key, Some(&runner_image)).await?;
+            // Usage metering: built image bytes, for the usage endpoint.
+            if let Ok(info) = docker.inspect_image(&runner_image).await {
+                if let Some(bytes) = info.size {
+                    let _ = sqlx::query(
+                        "UPDATE deployment SET config = config || $1::jsonb WHERE id = $2",
+                    )
+                    .bind(json!({ "image_bytes": bytes }))
+                    .bind(&deployment.id)
+                    .execute(&ctx.db)
+                    .await;
+                }
             }
         }
     }
@@ -968,8 +1050,59 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         .cloned()
         .collect();
 
+    let mut reused_static = false;
+    let mut reused_fn_image: Option<String> = None;
+    if static_mode {
+        if let Some((prev_id, prev_cfg)) = &previous_build {
+            let data_dir = std::path::Path::new(&ctx.settings.data_dir);
+            let prev_static = data_dir.join("static").join(prev_id);
+            if prev_static.is_dir() {
+                let copy = tokio::process::Command::new("sh")
+                    .arg("-c")
+                    .arg(format!(
+                        "cp -a '{}'/. '{}'/",
+                        prev_static.display(),
+                        static_local_dir.display()
+                    ))
+                    .output()
+                    .await?;
+                if copy.status.success() {
+                    reused_static = true;
+                    let prev_fn = data_dir.join("functions").join(prev_id);
+                    if prev_fn.is_dir() {
+                        let _ = tokio::fs::remove_dir_all(&fn_local_dir).await;
+                        tokio::fs::create_dir_all(&fn_local_dir).await?;
+                        let _ = tokio::process::Command::new("sh")
+                            .arg("-c")
+                            .arg(format!(
+                                "cp -a '{}'/. '{}'/",
+                                prev_fn.display(),
+                                fn_local_dir.display()
+                            ))
+                            .output()
+                            .await;
+                    }
+                    if let Some(img) = prev_cfg.get("built_image").and_then(|v| v.as_str()) {
+                        if docker.inspect_image(img).await.is_ok() {
+                            reused_fn_image = Some(img.to_string());
+                        }
+                    }
+                    log(&format!(
+                        "Unchanged inputs: reusing build artifact from deployment {}",
+                        &prev_id[..7.min(prev_id.len())]
+                    ))
+                    .await;
+                }
+            }
+        }
+    }
+
     let body = if static_mode {
-        if kern_build {
+        if reused_static {
+            // Artifact copied from the previous identical build; skip clone
+            // and build entirely. Functions image is reused when present.
+            log("Skip build (unchanged inputs)").await;
+        } else if kern_build {
             // Phase 1 (KERN): remote runner executes the same script; the
             // uploaded artifact fills static_local_dir. No local container.
             kern_static_build(
@@ -983,10 +1116,21 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                 &log,
             )
             .await?;
+            sanitize_tree_links(&static_local_dir).await?;
         } else {
             // Phase 1: throwaway build container — clones, builds, copies
             // output_directory into the host-mounted /out, then exits.
             let build_name = format!("{container_name}-build");
+            let build_network = deploy::build_network_name(deployment_id);
+            dkr::ensure_network(
+                docker,
+                &build_network,
+                HashMap::from([
+                    ("runway.network_role".into(), "build".into()),
+                    ("runway.deployment_id".into(), deployment_id.clone()),
+                ]),
+            )
+            .await?;
             let build_body = ContainerConfig {
                 image: Some(runner_image.clone()),
                 env: Some(env),
@@ -996,10 +1140,11 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                     ("runway.project_id".into(), project.id.clone()),
                     ("runway.team_id".into(), project.team_id.clone()),
                     ("runway.role".into(), "build".into()),
+                    ("runway.build_network".into(), build_network.clone()),
                 ])),
                 networking_config: Some(NetworkingConfig {
                     endpoints_config: Some(HashMap::from([(
-                        workspace_network.clone(),
+                        build_network.clone(),
                         EndpointSettings::default(),
                     )])),
                 }),
@@ -1026,6 +1171,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                     Ok(id) => id,
                     Err(runway_core::Error::Docker(e)) => {
                         let reason = dkr::create_error_reason(&e);
+                        let _ = dkr::remove_network_if_empty(docker, &build_network).await;
                         deploy::enqueue(
                             &ctx.db,
                             "fail_deployment",
@@ -1061,8 +1207,10 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                     }),
                 )
                 .await;
+            let _ = dkr::remove_network_if_empty(docker, &build_network).await;
             match exit {
                 Ok(0) => {
+                    sanitize_tree_links(&static_local_dir).await?;
                     log("Static build completed").await;
                     // Usage metering: static artifact bytes, recorded on
                     // the deployment for the project usage endpoint.
@@ -1120,31 +1268,39 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
             .await
             .unwrap_or(false);
         let fn_image = if has_functions {
-            log("Bundling api/ functions...").await;
-            let img = functions_shim_build(
-                ctx,
-                docker,
-                deployment_id,
-                &project.id,
-                &fn_local_dir,
-                &static_local_dir,
-                &log,
-            )
-            .await?;
-            // Usage metering: built image bytes, same as dockerfile builds.
-            if let Ok(info) = docker.inspect_image(&img).await {
-                if let Some(bytes) = info.size {
-                    let _ = sqlx::query(
-                        "UPDATE deployment SET config = config || $1::jsonb WHERE id = $2",
-                    )
-                    .bind(json!({ "image_bytes": bytes }))
-                    .bind(&deployment.id)
-                    .execute(&ctx.db)
-                    .await;
+            let img = if let Some(img) = reused_fn_image.clone() {
+                log("Unchanged inputs: reusing functions image").await;
+                img
+            } else {
+                log("Bundling api/ functions...").await;
+                let img = functions_shim_build(
+                    ctx,
+                    docker,
+                    deployment_id,
+                    &project.id,
+                    &fn_local_dir,
+                    &static_local_dir,
+                    &log,
+                )
+                .await?;
+                // Usage metering: built image bytes, same as dockerfile builds.
+                if let Ok(info) = docker.inspect_image(&img).await {
+                    if let Some(bytes) = info.size {
+                        let _ = sqlx::query(
+                            "UPDATE deployment SET config = config || $1::jsonb WHERE id = $2",
+                        )
+                        .bind(json!({ "image_bytes": bytes }))
+                        .bind(&deployment.id)
+                        .execute(&ctx.db)
+                        .await;
+                    }
                 }
-            }
+                img
+            };
+            set_build_meta(ctx, deployment_id, &build_key, Some(&img)).await?;
             Some(img)
         } else {
+            set_build_meta(ctx, deployment_id, &build_key, None).await?;
             None
         };
 
@@ -1885,6 +2041,10 @@ pub async fn fail(
     if deployment.conclusion.is_some() {
         return Ok(());
     }
+    let reason_clean = ctx
+        .logs
+        .redact(deployment_id, reason.unwrap_or("Deployment failed"));
+    let reason = reason_clean.as_str();
 
     deploy::update_status(
         &ctx.db,
@@ -1897,10 +2057,7 @@ pub async fn fail(
     )
     .await?;
     ctx.logs
-        .info(
-            deployment_id,
-            &format!("Error: {}", reason.unwrap_or("deployment failed")),
-        )
+        .info(deployment_id, &format!("Error: {reason}"))
         .await;
 
     if let Some(container_id) = &deployment.container_id {
@@ -1960,19 +2117,12 @@ pub async fn fail(
         deployment_id,
         Some("completed"),
         Some("failed"),
-        Some(json!({ "status": status, "message": reason.unwrap_or("Deployment failed") })),
+        Some(json!({ "status": status, "message": reason })),
         None,
     )
     .await?;
     if let Ok(Some(project)) = deploy::get_project(&ctx.db, &deployment.project_id).await {
-        post_commit_status(
-            ctx,
-            &deployment,
-            &project,
-            "failure",
-            reason.unwrap_or("Deployment failed"),
-        )
-        .await;
+        post_commit_status(ctx, &deployment, &project, "failure", reason).await;
         post_preview_comment(ctx, &deployment, &project, "failed").await;
         if let Ok(Some(dep_now)) = deploy::get(&ctx.db, deployment_id).await {
             runway_core::webhook::send_deployment_webhooks(
@@ -1991,7 +2141,7 @@ pub async fn fail(
             "deployment.failed",
             &format!("Deployment failed: {}", project.name),
             runway_core::audit::Notify {
-                body: Some(reason.unwrap_or("Deployment failed")),
+                body: Some(reason),
                 link: Some(&format!("/deployments/{deployment_id}")),
                 project_id: Some(&project.id),
                 ..Default::default()
@@ -2498,8 +2648,12 @@ where
                 "test -f $GITHUB_WORKSPACE/.runway-src-ok || {{ printf '\\033[31mError: source acquisition failed\\033[0m\\n' 1>&2; exit 1; }}; \
                  OUTDIR=$(readcfg output_directory); \
                  OUTDIR=${{OUTDIR:-{output_dir}}}; \
+                 RAWOUT=\"$OUTDIR\"; \
+                 case \"$OUTDIR\" in \"\"|/*|*..*) printf '\\033[31mError: output_directory must be a relative path inside the project\\033[0m\\n' 1>&2; exit 1;; esac; \
+                 OUTDIR=$(cd \"$OUTDIR\" 2>/dev/null && pwd -P) || {{ printf '\\033[31mError: output directory %s not found\\033[0m\\n' \"$RAWOUT\" 1>&2; exit 1; }}; \
+                 KROOT=$(cd \"$GITHUB_WORKSPACE\" && pwd -P); \
+                 case \"$OUTDIR\" in \"$KROOT\"|\"$KROOT\"/*) ;; *) printf '\\033[31mError: output directory %s escapes the workspace\\033[0m\\n' \"$OUTDIR\" 1>&2; exit 1;; esac; \
                  echo \"Publishing static output ($OUTDIR)...\"; \
-                 test -d \"$OUTDIR\" || {{ printf '\\033[31mError: output directory %s not found\\033[0m\\n' \"$OUTDIR\" 1>&2; exit 1; }}; \
                  mkdir -p \"$GITHUB_WORKSPACE/runway-out\" && \
                  tar -cf - --exclude='./runway-out' -C \"$OUTDIR\" . | tar -xf - -C \"$GITHUB_WORKSPACE/runway-out\" && \
                  test -n \"$(find \"$GITHUB_WORKSPACE/runway-out\" -type f -print -quit)\" || {{ printf '\\033[31mError: build produced no files\\033[0m\\n' 1>&2; exit 1; }} && \
@@ -2669,6 +2823,7 @@ where
             String::from_utf8_lossy(&copy.stderr)
         );
     }
+    sanitize_tree_links(static_local_dir).await?;
     Ok(())
 }
 
@@ -2910,19 +3065,35 @@ where
             .join(deployment_id);
         fetch_binds.push(format!("{}:/app", ctx_host.display()));
         let host_root = docker_host_root(&ctx.settings)?;
-        if deployment
+        if let Some(archive) = deployment
             .config
             .get("source_archive")
             .and_then(|v| v.as_str())
-            .is_some()
+            .filter(|s| {
+                s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+            })
         {
-            fetch_binds.push(format!("{}:/src:ro", host_root.join("uploads").display()));
+            fetch_binds.push(format!(
+                "{}:/src/{archive}:ro",
+                host_root.join("uploads").join(archive).display()
+            ));
         }
     }
     let fetch_name = format!(
         "runner-{}-fetch",
         &deployment_id[..7.min(deployment_id.len())]
     );
+    let build_network = runway_core::deploy::build_network_name(deployment_id);
+    dkr::ensure_network(
+        docker,
+        &build_network,
+        HashMap::from([
+            ("runway.network_role".into(), "build".into()),
+            ("runway.deployment_id".into(), deployment_id.clone()),
+        ]),
+    )
+    .await?;
     let fetch_body = ContainerConfig {
         image: Some(fetch_image.to_string()),
         env: Some(env.to_vec()),
@@ -2931,7 +3102,14 @@ where
             ("runway.deployment_id".into(), deployment_id.clone()),
             ("runway.project_id".into(), deployment.project_id.clone()),
             ("runway.role".into(), "fetch".into()),
+            ("runway.build_network".into(), build_network.clone()),
         ])),
+        networking_config: Some(NetworkingConfig {
+            endpoints_config: Some(HashMap::from([(
+                build_network.clone(),
+                EndpointSettings::default(),
+            )])),
+        }),
         host_config: Some(HostConfig {
             binds: Some(fetch_binds),
             security_opt: Some(vec!["no-new-privileges:true".into()]),
@@ -2977,10 +3155,14 @@ where
             }),
         )
         .await;
-    match exit {
-        Ok(0) => {}
-        Ok(code) => anyhow::bail!("source fetch failed (exit code {code})"),
-        Err(e) => anyhow::bail!("source fetch failed: {e}"),
+    let fetch_error = match exit {
+        Ok(0) => None,
+        Ok(code) => Some(anyhow::anyhow!("source fetch failed (exit code {code})")),
+        Err(e) => Some(anyhow::anyhow!("source fetch failed: {e}")),
+    };
+    if let Some(e) = fetch_error {
+        let _ = dkr::remove_network_if_empty(docker, &build_network).await;
+        return Err(e);
     }
 
     // `root_directory` selects the context root — a monorepo app builds
@@ -3011,7 +3193,7 @@ where
         })
         .unwrap_or_default();
     let tar = tar_context(&context_dir).await?;
-    run_image_build(
+    let build_result = run_image_build(
         docker,
         dockerfile_path,
         &tag,
@@ -3021,8 +3203,11 @@ where
         tar,
         &log,
         ctx.settings.deployment_timeout_seconds,
+        &build_network,
     )
-    .await?;
+    .await;
+    let _ = dkr::remove_network_if_empty(docker, &build_network).await;
+    build_result?;
 
     let _ = tokio::fs::remove_dir_all(&ctx_local).await;
     log(&format!("Image built ({tag})")).await;
@@ -3046,6 +3231,7 @@ async fn run_image_build<F, Fut>(
     tar: Vec<u8>,
     log: &F,
     timeout_secs: u64,
+    build_network: &str,
 ) -> anyhow::Result<()>
 where
     F: Fn(&str) -> Fut,
@@ -3058,6 +3244,7 @@ where
             rm: true,
             forcerm: true,
             buildargs: Some(buildargs),
+            networkmode: Some(build_network.to_string()),
             labels: Some(HashMap::from([
                 ("runway.deployment_id".into(), deployment_id.to_string()),
                 ("runway.project_id".into(), project_id.to_string()),
@@ -3135,12 +3322,38 @@ where
     F: Fn(&str) -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
+    let build_network = runway_core::deploy::build_network_name(deployment_id);
+    dkr::ensure_network(
+        docker,
+        &build_network,
+        HashMap::from([
+            ("runway.network_role".into(), "build".into()),
+            ("runway.deployment_id".into(), deployment_id.to_string()),
+        ]),
+    )
+    .await?;
+    let base_image = match ensure_functions_base_image(
+        ctx,
+        docker,
+        deployment_id,
+        project_id,
+        log,
+        &build_network,
+    )
+    .await
+    {
+        Ok(img) => img,
+        Err(e) => {
+            let _ = dkr::remove_network_if_empty(docker, &build_network).await;
+            return Err(e);
+        }
+    };
     let ctx_dir = std::path::PathBuf::from(&ctx.settings.data_dir)
         .join("buildctx")
         .join(deployment_id);
     let _ = tokio::fs::remove_dir_all(&ctx_dir).await;
     tokio::fs::create_dir_all(&ctx_dir).await?;
-    tokio::fs::write(ctx_dir.join("Dockerfile"), SHIM_DOCKERFILE).await?;
+    tokio::fs::write(ctx_dir.join("Dockerfile"), shim_dockerfile(&base_image)).await?;
     tokio::fs::write(ctx_dir.join("server.mjs"), SHIM_SERVER).await?;
     for (src, dst) in [
         (fn_dir, ctx_dir.join("api")),
@@ -3164,7 +3377,7 @@ where
         "runway-dep-{}:latest",
         &deployment_id[..12.min(deployment_id.len())]
     );
-    run_image_build(
+    let build_result = run_image_build(
         docker,
         "Dockerfile",
         &tag,
@@ -3174,28 +3387,91 @@ where
         tar,
         log,
         ctx.settings.deployment_timeout_seconds,
+        &build_network,
     )
-    .await?;
+    .await;
+    let _ = dkr::remove_network_if_empty(docker, &build_network).await;
     let _ = tokio::fs::remove_dir_all(&ctx_dir).await;
+    build_result?;
     log(&format!("Functions image built ({tag})")).await;
     Ok(tag)
 }
 
+/// Ensure the functions base image (Node + esbuild) exists locally. The
+/// default tag is built once per daemon from the pinned Node digest and
+/// cached; `functions_base` in runner-overrides.json can point at a
+/// mirrored/prebuilt image instead.
+async fn ensure_functions_base_image<F, Fut>(
+    ctx: &Ctx,
+    docker: &bollard::Docker,
+    deployment_id: &str,
+    project_id: &str,
+    log: &F,
+    build_network: &str,
+) -> anyhow::Result<String>
+where
+    F: Fn(&str) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let img = presets::functions_base_resolved(&ctx.settings.data_dir).ok_or_else(|| {
+        anyhow::anyhow!(
+            "functions_base is disabled in runner-overrides.json; enable it or remove the override"
+        )
+    })?;
+    if docker.inspect_image(&img).await.is_ok() {
+        return Ok(img);
+    }
+    if img == presets::FUNCTIONS_BASE_TAG {
+        log("Building functions base image (esbuild baked in)...").await;
+        let dir = std::path::PathBuf::from(&ctx.settings.data_dir)
+            .join("buildctx")
+            .join(format!("fnbase-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await?;
+        let dockerfile = format!(
+            "FROM {}\nRUN npm install -g esbuild@{} && npm cache clean --force\n",
+            presets::FUNCTIONS_NODE_IMAGE,
+            presets::ESBUILD_VERSION
+        );
+        tokio::fs::write(dir.join("Dockerfile"), dockerfile).await?;
+        let tar = tar_context(&dir).await?;
+        let res = run_image_build(
+            docker,
+            "Dockerfile",
+            &img,
+            deployment_id,
+            project_id,
+            HashMap::new(),
+            tar,
+            log,
+            ctx.settings.deployment_timeout_seconds,
+            build_network,
+        )
+        .await;
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        res?;
+    } else {
+        log(&format!("Pulling functions base image ({img})...")).await;
+        pull_image(docker, &img).await?;
+    }
+    Ok(img)
+}
+
 /// Generated Dockerfile for the functions shim. Stage 1 bundles every
-/// `api/*.{js,ts,mjs,cjs}` handler to CJS with esbuild — project npm
-/// deps inline (Vercel behavior: api/ uses the root package.json).
-/// Stage 2 is the slim serve image: dispatcher + static output +
-/// bundles, zero runtime npm install.
-const SHIM_DOCKERFILE: &str = r#"FROM node:24-alpine AS fnsrc
+/// `api/*.{js,ts,mjs,cjs}` handler to CJS with the esbuild baked into
+/// the base image — no `npx` fetch at deploy time. Stage 2 serves the
+/// dispatcher + static output + bundles with zero runtime install.
+fn shim_dockerfile(base_image: &str) -> String {
+    format!(
+        r#"FROM {base_image} AS fnsrc
 WORKDIR /w
 COPY api/ /w/
 RUN (npm ci --omit=dev || npm install --omit=dev || true) \
  && files=$(find . -path ./node_modules -prune -o -type f \
       \( -name '*.ts' -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print) \
  && [ -z "$files" ] \
- || npx -y esbuild@0.25.10 $files --bundle --platform=node --format=cjs \
+ || esbuild $files --bundle --platform=node --format=cjs \
       --outbase=. --outdir=/fn-dist --out-extension:.js=.cjs --log-level=warning
-FROM node:24-alpine
+FROM {base_image}
 WORKDIR /srv
 COPY public/ /srv/public/
 COPY server.mjs /srv/server.mjs
@@ -3203,7 +3479,9 @@ COPY --from=fnsrc /fn-dist/ /srv/fn/
 ENV PORT=3000 SERVER_ROOT=/srv/public RUNWAY_FN_DIR=/srv/fn
 EXPOSE 3000
 CMD ["node","/srv/server.mjs"]
-"#;
+"#
+    )
+}
 
 /// Zero-dependency dispatcher baked into the shim image. Implements the
 /// Vercel function contract on plain `node:http`: `api/foo.ts` →
@@ -3374,6 +3652,73 @@ http.createServer(async (req, res) => {
 }).listen(PORT, () => console.log(`runway fn shim :${PORT} (${routes.length} routes)`));
 "##;
 
+/// Reject symlinks that would resolve outside `root` after an artifact is
+/// extracted or copied. Protects static output, remote artifacts, and
+/// KERN bundles from path escape through links (including dangling ones).
+async fn sanitize_tree_links(root: &std::path::Path) -> anyhow::Result<()> {
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || sanitize_tree_links_blocking(&root)).await??;
+    Ok(())
+}
+
+fn sanitize_tree_links_blocking(root: &std::path::Path) -> anyhow::Result<()> {
+    use std::path::Component;
+    let Ok(canon_root) = std::fs::canonicalize(root) else {
+        return Ok(());
+    };
+    fn normalize(base: &std::path::Path, target: &std::path::Path) -> Option<std::path::PathBuf> {
+        let mut out = std::path::PathBuf::new();
+        for c in base.join(target).components() {
+            match c {
+                Component::Prefix(p) => out.push(p.as_os_str()),
+                Component::RootDir => out.push("/"),
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    if !out.pop() {
+                        return None;
+                    }
+                }
+                Component::Normal(s) => out.push(s),
+            }
+        }
+        Some(out)
+    }
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let path = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                let link = std::fs::read_link(&path)?;
+                let parent = path.parent().unwrap_or(root);
+                let parent_real =
+                    std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
+                let escaped = link.is_absolute()
+                    || normalize(&parent_real, &link)
+                        .is_none_or(|resolved| !resolved.starts_with(&canon_root))
+                    || std::fs::canonicalize(&path)
+                        .map(|canon| !canon.starts_with(&canon_root))
+                        .unwrap_or(false);
+                if escaped {
+                    anyhow::bail!(
+                        "artifact contains a symlink escaping its directory: {} -> {}",
+                        path.strip_prefix(root).unwrap_or(&path).display(),
+                        link.display()
+                    );
+                }
+            } else if meta.is_dir() {
+                stack.push(path);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Tar a directory for `docker build` context. `.git` is excluded.
 // jarvis: .dockerignore not honored — ceiling until a real ignore parser.
 async fn tar_context(dir: &std::path::Path) -> anyhow::Result<Vec<u8>> {
@@ -3431,12 +3776,33 @@ fn safe_rel_path(p: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_)))
 }
 
+/// Persist the build fingerprint (and reusable image tag, when built)
+/// so later deployments can skip an identical build.
+async fn set_build_meta(
+    ctx: &Ctx,
+    deployment_id: &str,
+    build_key: &str,
+    built_image: Option<&str>,
+) -> anyhow::Result<()> {
+    let meta = match built_image {
+        Some(img) => json!({ "build_key": build_key, "built_image": img }),
+        None => json!({ "build_key": build_key }),
+    };
+    sqlx::query("UPDATE deployment SET config = config || $1::jsonb WHERE id = $2")
+        .bind(meta)
+        .bind(deployment_id)
+        .execute(&ctx.db)
+        .await?;
+    Ok(())
+}
+
 /// Remove host-side deployment artifacts: static output dir, upload
 /// tarball, dockerfile build context + built image.
 /// The upload tarball is retained until this point because `redeploy` of an
 /// upload deployment re-extracts it, and stays for as long as any other live
 /// deployment was created from the same archive.
 async fn drop_artifacts(ctx: &Ctx, dep: &Deployment) {
+    ctx.logs.clear_redactions(&dep.id);
     let data = std::path::Path::new(&ctx.settings.data_dir);
     let _ = tokio::fs::remove_dir_all(data.join("static").join(&dep.id)).await;
     let _ = tokio::fs::remove_dir_all(data.join("functions").join(&dep.id)).await;
@@ -3637,6 +4003,7 @@ async fn download_container_dir(
             String::from_utf8_lossy(&cp.stderr)
         );
     }
+    sanitize_tree_links(dest).await?;
     Ok(())
 }
 
@@ -3701,6 +4068,7 @@ async fn download_static_out(
             String::from_utf8_lossy(&cp.stderr)
         );
     }
+    sanitize_tree_links(dest).await?;
     Ok(())
 }
 
