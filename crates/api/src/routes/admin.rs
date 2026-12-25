@@ -888,7 +888,7 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
         "Backend",
         "self_hosted_third_party",
         "active",
-        "tecnativa/docker-socket-proxy",
+        "tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774",
         "Compose privilege boundary so Runway never mounts the raw socket",
         "Mirror image internally",
     );

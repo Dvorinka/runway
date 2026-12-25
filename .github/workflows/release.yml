@@ -59,8 +59,8 @@ jobs:
           if [ -n "${KERN:-}" ] || [ -d /kern ]; then
             arm_runner=linux-arm64
           fi
-          binary_matrix="[{\"target\":\"x86_64-unknown-linux-gnu\",\"name\":\"linux-x64\",\"runner\":\"ubuntu-24.04\"},{\"target\":\"aarch64-unknown-linux-gnu\",\"name\":\"linux-arm64\",\"runner\":\"$arm_runner\"},{\"target\":\"x86_64-apple-darwin\",\"name\":\"darwin-x64\",\"runner\":\"macos-15-intel\"},{\"target\":\"aarch64-apple-darwin\",\"name\":\"darwin-arm64\",\"runner\":\"macos-15\"}]"
-          image_matrix="[{\"platform\":\"amd64\",\"runner\":\"ubuntu-24.04\"},{\"platform\":\"arm64\",\"runner\":\"$arm_runner\"}]"
+          binary_matrix="{\"include\":[{\"target\":\"x86_64-unknown-linux-gnu\",\"name\":\"linux-x64\",\"runner\":\"ubuntu-24.04\"},{\"target\":\"aarch64-unknown-linux-gnu\",\"name\":\"linux-arm64\",\"runner\":\"$arm_runner\"},{\"target\":\"x86_64-apple-darwin\",\"name\":\"darwin-x64\",\"runner\":\"macos-15-intel\"},{\"target\":\"aarch64-apple-darwin\",\"name\":\"darwin-arm64\",\"runner\":\"macos-15\"}]}"
+          image_matrix="{\"include\":[{\"platform\":\"amd64\",\"runner\":\"ubuntu-24.04\"},{\"platform\":\"arm64\",\"runner\":\"$arm_runner\"}]}"
           { echo "tag=$tag"; echo "major_minor=$mm"; echo "release=$release"; \
             echo "binary_matrix=$binary_matrix"; echo "image_matrix=$image_matrix"; } >> "$GITHUB_OUTPUT"
 

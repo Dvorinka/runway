@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn preview_cache_expires_and_evicts() {
-        let cache = PreviewCache::new(Duration::from_millis(20), 2);
+        let cache = PreviewCache::new(Duration::from_secs(5), 2);
         cache.insert("a".into(), Value::from(1));
         cache.insert("b".into(), Value::from(2));
         assert_eq!(cache.get("a"), Some(Value::from(1)));

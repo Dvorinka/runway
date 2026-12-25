@@ -28,7 +28,7 @@ jobs:
         with:
           fail-on: critical
           upload: ${{ secrets.HEXU_TOKEN != '' }}
-          url: https://hexu.tdvorak.dev
+          url: https://parcelot.tdvorak.dev
           token: ${{ secrets.HEXU_TOKEN }}
           sarif: .cache/hexu.sarif
           sbom: .cache/hexu.cdx.json
