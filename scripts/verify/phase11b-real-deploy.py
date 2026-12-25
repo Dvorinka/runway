@@ -278,7 +278,15 @@ def main():
     _, _, cd = c.req("POST", f"/api/v1/deployments/{did}/cancel")
     d = wait(c, did)
     assert d["conclusion"] == "canceled", (d, get_logs(c, did))
-    print("    canceled mid-build")
+    if shutil.which("docker"):
+        import subprocess
+        time.sleep(1)
+        left = subprocess.run(
+            ["docker", "ps", "-aq", "--filter", f"label=runway.deployment_id={did}"],
+            capture_output=True, text=True,
+        ).stdout.strip()
+        assert left == "", f"build container still running after cancel: {left}"
+    print("    canceled mid-build and stopped its build container")
 
     # 7. secret redaction
     print("== secret redaction in build logs")

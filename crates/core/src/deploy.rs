@@ -734,6 +734,28 @@ pub async fn cancel(
     )
     .await?;
 
+    // Stop the serve container plus any throwaway build/fetch container
+    // (tagged with the deployment label) so cancel works mid-build.
+    let filters = HashMap::from([(
+        "label".to_string(),
+        vec![format!("runway.deployment_id={}", deployment.id)],
+    )]);
+    if let Ok(list) = docker
+        .list_containers(Some(bollard::query_parameters::ListContainersOptions {
+            all: false,
+            filters: Some(filters),
+            ..Default::default()
+        }))
+        .await
+    {
+        for c in list {
+            if let Some(id) = c.id {
+                let _ = docker
+                    .stop_container(&id, None::<bollard::query_parameters::StopContainerOptions>)
+                    .await;
+            }
+        }
+    }
     if let Some(container_id) = &deployment.container_id {
         let _ = docker.stop_container(container_id, None).await;
         update_status(db, bus, &deployment.id, None, None, None, Some("stopped")).await?;
@@ -744,8 +766,8 @@ pub async fn cancel(
             settings.container_delete_grace_seconds as i64,
         )
         .await?;
-        let _ = dkr::remove_network_if_empty(docker, &edge_network_name(&deployment.id)).await;
     }
+    let _ = cleanup_edge_network(docker, &deployment.id).await;
     Ok(())
 }
 
@@ -911,6 +933,7 @@ pub async fn cleanup_edge_network(docker: &Docker, deployment_id: &str) -> Resul
     let traefik_id = dkr::service_container_id(docker, "traefik").await;
     dkr::disconnect_from_network(docker, traefik_id.as_deref(), Some(&edge)).await?;
     let _ = dkr::remove_network_if_empty(docker, &edge).await;
+    let _ = dkr::remove_network_if_empty(docker, &build_network_name(deployment_id)).await;
     Ok(())
 }
 
