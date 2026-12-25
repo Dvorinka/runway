@@ -14,7 +14,7 @@ redesign from memory.
 - `docs/service-plane.md` — managed app services spec (`/_runway/*`, Bet 8).
 - `scripts/verify/up.sh` runs a seeded, sign-in-able dashboard for this
   checkout. Verify UI changes in a browser with the `verify-dashboard`
-  skill. `RESTRUCTURE.md` — the Ployz-parity plan and its phases.
+  skill.
 
 ## Principles
 
