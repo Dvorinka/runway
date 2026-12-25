@@ -43,6 +43,15 @@ jobs:
             fi
           fi
           mm=$(echo "$tag" | sed -E 's/^v([0-9]+\.[0-9]+).*/\1/')
+          if [ "$release" = true ]; then
+            want="${tag#v}"
+            npm_ver=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' npm/runway/package.json | head -1)
+            brew_ver=$(sed -n 's/^  version "\(.*\)"/\1/p' homebrew/runway.rb | head -1)
+            if [ "$npm_ver" != "$want" ] || [ "$brew_ver" != "$want" ]; then
+              echo "::error::distribution metadata out of sync: release $tag, npm/runway $npm_ver, homebrew/runway.rb $brew_ver"
+              exit 1
+            fi
+          fi
           # The arm64 runner label differs by scheduler: KERN advertises
           # `linux-arm64`; GitHub-hosted runners use `ubuntu-24.04-arm`.
           # KERN sets KERN in every job container, GitHub never does.
