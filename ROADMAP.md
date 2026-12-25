@@ -775,3 +775,32 @@ framework detection.
   auth/guests). Needs a runtime contract we don't ship; Phase 10's
   managed primitives are the scoped version. Revisit only if a
   "managed app" product is argued as a DESIGN.md bet
+
+## Phase 11b - Continuation: Real Deploy Proof, Isolation, Deploy Speed & Craft
+
+*Added 2026-12-25 from the continuation brief and the adversarial audit of the Phase 11 commits. Each item has explicit exit criteria; no item is checked without captured evidence.*
+
+### P0 - land and prove
+- [ ] **R-01 Real deployments on local Docker** - deploy a static site, a Node server app, a Dockerfile app, and a static app with `api/` functions on a fresh local stack; then redeploy, roll back, fail one build on purpose, and cancel one mid-build. Exit: each app reaches live and serves its expected response; rollback restores the prior deployment; failed and canceled rows end in the right state with readable logs; throwaway containers removed and evidence recorded below.
+- [ ] **R-02 Release workflow repair** - diagnose KERN `release` failures and the GitHub `release` run queued 30+ hours. Make publish idempotent when the release already exists, and remove matrix legs that only run on a label GitHub-hosted runners do not provide (arm64 Linux binary/image must build on a runner both GitHub and KERN can schedule). Exit: workflow YAML inspected, build commands exercised locally where possible, evidence recorded; no release tag/rerun performed.
+
+### P1 - correctness and isolation
+- [ ] **R-03 Build container isolation** - build/fetch containers must not mount the whole shared `uploads/` directory (only the deployment's own archive), must not join the team workspace network, must not reach the Docker socket/proxy or host network, and must not reach other projects. Exit: negative probes from inside a build container fail; cross-project upload read is impossible; unit tests at the boundary.
+- [ ] **R-04 Static publish path escape** - `output_directory` from `runway.json` is untrusted: refuse absolute paths, `..`, or symlinks that resolve outside `/app`; artifact extraction from remote/KERN must reject traversal and symlinks escaping the destination. Exit: hostile `runway.json` cannot publish container files (/proc, env) or write outside the static dir; tests cover it.
+- [ ] **R-05 Secrets in build logs** - redact deployment secrets, service tokens, and git tokens from stored/streamed build logs; keep tokens out of container argv where practical. Exit: a build that prints its full environment stores redacted lines; no secret value appears in log files, API responses, or `docker inspect` output.
+- [ ] **R-06 Atomic job claim and notify proof** - prove no lost or double-run jobs with several concurrent workers, a killed worker mid-job, and in-process notify wake. Exit: test(s) demonstrate single claim, orphan requeue, retry accounting, and wake latency; evidence recorded.
+- [ ] **R-07 Split `deploy.rs` by stage** - extract fetch, build, release/route stages into modules with tests at each boundary while preserving behavior. Exit: `deploy.rs` drops materially below 2,000 lines, every extracted stage has tests, full test suite passes.
+
+### P1 - speed (baseline first)
+- [ ] **R-08 Deploy time (git push / deploy trigger to live URL)** - measure cold and warm for the four app types, record baseline, then cut the felt deploy time as far as possible (target 50% on warm deploys). Exit: repeatable script + before/after table at realistic and larger input.
+- [ ] **R-09 Unchanged redeploy skips build** - when inputs (commit/source archive + config + env key digest) match the previous successful deployment of the project/environment, reuse the artifact/image instead of rebuilding. Exit: test + live measurement showing near-zero build phase on warm unchanged redeploy.
+- [ ] **R-10 Dashboard first-load bundle** - audit `vendor-react` (214-218 KB) and entry chunks for what is actually inside; shrink first load where real duplication exists or document the measured floor. Exit: measured before/after JS bytes and an explanation of the chunk contents.
+
+### P2 - Airfield craft and features
+- [ ] **R-11 Deployment page as a live flight** - per-stage elapsed time against the project's usual time, a live ticker for the active stage that does not re-render idle paths, and the failing log line shown first when a build fails. Exit: implemented, unit/type tests, screenshots at 1440px and 390px in Night and Day.
+- [ ] **R-12 One-click rollback preview** - rollback confirmation shows what will change (commit, env key diff, routes/alias) before confirming, reusing the diff endpoint. Exit: UI fetches and renders the diff; confirm and cancel work; screenshot evidence.
+- [ ] **R-13 Import by pasting a repository URL** - New Project accepts a repository URL, resolves provider/owner/repo/branch, explains the detected preset, and lets the user edit it before creating. Exit: REST/UI support + tests; works for a public-style URL and shows clear errors for unsupported URLs.
+- [ ] **R-14 Split oversized touched files** - `crates/cli/src/commands.rs`, `crates/api/src/routes/projects.rs`, `dashboard/src/pages/Settings.tsx` split where touched. Exit: sizes reduced, behavior unchanged.
+
+### External dependencies
+- [ ] **R-15 Pin and override every build-time image/tool** - digest-pin `alpine/git`, `node:24-alpine`, `tecnativa/docker-socket-proxy`; bundle esbuild inside the functions shim base image instead of `npx -y` at build time; make the Dockerfile fetch image, functions base image, and esbuild overridable; provide own Dockerfiles or official-image fallbacks for the 10 `ghcr.io/devpushhq/runner-*` presets; update `docs/external-dependencies.md` and the live dependency report. Exit: no floating runtime tags in code/compose; override tests; docs match code.
