@@ -128,7 +128,7 @@ Every outbound internet API degrades cleanly when unconfigured:
 - **Container build base images (`Dockerfile`)**: `node:22-bookworm-slim`, `rust:1-bookworm`, `debian:bookworm-slim`, plus Debian `apt` repositories and Corepack/pnpm (`pnpm@12.24.0`).
 - **Executor node bootstrap (`scripts/node-install.sh`)**: fetches `https://get.docker.com` only if Docker is not already installed on the target host.
 - **Distribution and updates**: `scripts/install.sh` and `scripts/update.sh` fetch the source from `github.com/Dvorinka/runway` and rebuild with `docker compose --build`; there is no autoupdate cron in the repository. The release workflow publishes binaries and `ghcr.io/dvorinka/runway` images for npm/Homebrew consumers. Exit path: mirror the source and build locally (base images and package registries are still needed).
-- **CI and supply-chain scanning (`.github/workflows/`)**: GitHub Actions, self-hosted KERN runners, Trivy (`v0.76.2`), OSV-Scanner (`v2.7.1`), Gitleaks (`v8.30.1`), and HEXU (`https://hexu.tdvorak.dev`).
+- **CI and supply-chain scanning (`.github/workflows/`)**: GitHub Actions, self-hosted KERN runners, Trivy (`v0.76.2`), OSV-Scanner (`v2.7.1`), Gitleaks (`v8.30.1`), and HEXU/Parcelot (`https://parcelot.tdvorak.dev`).
 - **Compile-time registries**: `crates.io` (Cargo), `registry.npmjs.org` (pnpm), and user-project package registries during app builds.
 
 ## Live Inspection
