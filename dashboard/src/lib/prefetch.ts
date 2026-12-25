@@ -10,6 +10,7 @@ const TAB_LOADERS: Record<string, () => Promise<unknown>> = {
   environment: () => import("@/pages/project/environment"),
   redirects: () => import("@/pages/project/redirects"),
   cron: () => import("@/pages/project/cron"),
+  services: () => import("@/pages/project/services"),
   webhooks: () => import("@/pages/project/webhooks"),
   settings: () => import("@/pages/project/settings"),
 };
@@ -22,12 +23,7 @@ export function prefetchRoute(to: string): void {
   const [rawPath, rawSearch] = to.split("?");
   const path = rawPath || "/";
 
-  if (path === "/") {
-    void fetchCached("/api/v1/projects", () => api.projects(), { ttl: 15_000 }).catch(() => {});
-    void fetchCached("/api/v1/deployments?limit=500&hours=336", () => api.deploymentsIndex({ hours: 336, limit: 500 }), { ttl: 10_000 }).catch(() => {});
-    return;
-  }
-  if (path === "/projects") {
+  if (path === "/" || path === "/projects") {
     void import("@/pages/Projects").catch(() => {});
     void fetchCached("/api/v1/projects", () => api.projects(), { ttl: 15_000 }).catch(() => {});
     return;

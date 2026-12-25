@@ -3,8 +3,7 @@ import { useCached } from "@/lib/cache";
 import { Lamp, type Tone } from "@/components/brand";
 import { toast } from "@/components/Toast";
 import { Sparkline } from "@/components/viz/Sparkline";
-import { Card, SectionHead, Segmented, Skeleton } from "@/components/ui";
-import { Gauge } from "@/components/icons";
+import { Card, SectionHead, Segmented, Skeleton, Switch } from "@/components/ui";
 import { useEffect, useState } from "react";
 import { Err } from "./shared";
 
@@ -77,11 +76,10 @@ export function Speed({ id, project: parentProject }: { id: string; project?: Pr
   const peakLcp = data?.paths.length ? Math.max(2500, ...data.paths.map((p) => p.lcp ?? 0)) : 4000;
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <Card className="p-5">
         <SectionHead
-          icon={Gauge}
-          title="Speed insights"
+          title="Measured by visitors"
           action={
             <div className="flex items-center gap-3">
               <Segmented
@@ -94,22 +92,7 @@ export function Speed({ id, project: parentProject }: { id: string; project?: Pr
                   { value: "90", label: "90 days" },
                 ]}
               />
-              <button
-                type="button"
-                onClick={toggle}
-                role="switch"
-                aria-checked={enabled}
-                aria-label="Enable speed insights"
-                className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-                  enabled ? "bg-go" : "bg-muted"
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
-                    enabled ? "left-[18px]" : "left-0.5"
-                  }`}
-                />
-              </button>
+              <Switch label="Enable speed insights" checked={enabled} onChange={toggle} />
             </div>
           }
         >
@@ -147,7 +130,7 @@ export function Speed({ id, project: parentProject }: { id: string; project?: Pr
                       <span className={rating.cls}>{rating.word}</span>
                     </span>
                   </div>
-                  <p className={`designator mt-3 text-[30px] ${rating.cls}`}>
+                  <p className={`figure mt-3 text-[30px] ${rating.cls}`}>
                     {val == null ? "–" : v.fmt(val)}
                   </p>
                   <div className="relative mt-3 h-1.5 w-full overflow-visible rounded-full bg-sunken">

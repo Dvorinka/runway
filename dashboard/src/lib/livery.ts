@@ -20,17 +20,7 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-export interface Livery {
-  /** Flat paint for avatars; white text on it passes 4.5:1. */
-  paint: string;
-  /** The same hue, dark and quiet, for the field behind a cover. */
-  field: string;
-}
-
-export function livery(id: string | number): Livery {
-  const hue = HUES[hash(String(id)) % HUES.length];
-  return {
-    paint: `oklch(0.52 0.14 ${hue})`,
-    field: `oklch(0.34 0.07 ${hue})`,
-  };
+/** Flat paint for avatars; white text on it passes 4.5:1. */
+export function livery(id: string | number): string {
+  return `oklch(0.53 0.115 ${HUES[hash(String(id)) % HUES.length]})`;
 }

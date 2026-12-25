@@ -50,7 +50,7 @@ export function Cron({ id }: { id: string }) {
   const failed = (err: unknown) => toast(err instanceof Error ? err.message : "failed", "stop");
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       <form onSubmit={add} className="surface grid gap-3 rounded-panel p-3.5">
         <Segmented
           label="What the job does"

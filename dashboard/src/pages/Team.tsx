@@ -11,12 +11,11 @@ import {
   type TeamKernStatus,
   type TeamWebhook,
 } from "@/lib/api";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Field, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Field, Input, SectionHead, Skeleton, Page } from "@/components/ui";
 import { Lamp } from "@/components/brand";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { AuditFeed } from "@/components/AuditFeed";
-import { ScrollText, Users, Webhook } from "@/components/icons";
-import { Cloud, Database, Hammer, MailPlus, SlidersHorizontal, Trash2 } from "@/components/icons-extra";
+import { Users } from "@/components/icons";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -35,7 +34,7 @@ function Members({ team, myRole, me, reload }: {
   const act = (p: Promise<unknown>) => p.then(reload).catch((e) => setError(e.message));
   return (
     <Card className="p-5">
-      <SectionHead icon={Users} title="Members">
+      <SectionHead title="Members">
         {team.members.length} {team.members.length === 1 ? "person" : "people"} with access to this team's projects.
       </SectionHead>
       <Err msg={error} />
@@ -108,7 +107,7 @@ function Invites({ teamId, admin }: { teamId: string; admin: boolean }) {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={MailPlus} title="Invites">
+      <SectionHead title="Invites">
         Emailed invite links expire after 30 days; the recipient's account email must match.
       </SectionHead>
       {admin && (
@@ -130,7 +129,7 @@ function Invites({ teamId, admin }: { teamId: string; admin: boolean }) {
             ]}
             placeholder="role…"
           />
-          <Button type="submit" size="sm">
+          <Button type="submit">
             Invite
           </Button>
         </form>
@@ -140,15 +139,15 @@ function Invites({ teamId, admin }: { teamId: string; admin: boolean }) {
         {invites.map((i) => (
           <div
             key={i.id}
-            className="flex items-center justify-between rounded-md border border-border px-3 py-2"
+            className="flex items-center justify-between gap-3 rounded-control border border-border px-3 py-2"
           >
-            <div className="text-sm">
-              {i.email}
-              <span className="ml-2 text-xs text-muted-foreground">
-                {i.role} · expires {new Date(i.expires_at).toLocaleDateString()}
+            <div className="min-w-0 text-[14px]">
+              <span className="block truncate">{i.email}</span>
+              <span className="text-[12.5px] text-muted-foreground">
+                Joins as {i.role}, expires {new Date(i.expires_at).toLocaleDateString()}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <Badge variant={i.status === "pending" ? "warning" : "secondary"}>{i.status}</Badge>
               {admin && i.status === "pending" && (
                 <Button
@@ -232,7 +231,7 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={Database} title="Storage">
+      <SectionHead title="Storage">
         Team-scoped databases, volumes, and key-value stores. Linked storages are mounted at
         /data and reachable on a private network from deployments.
       </SectionHead>
@@ -268,7 +267,7 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
           ) : (
             <span />
           )}
-          <Button type="submit" size="sm">
+          <Button type="submit">
             Create
           </Button>
         </form>
@@ -411,7 +410,7 @@ function Webhooks({ teamId, admin }: { teamId: string; admin: boolean }) {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={Webhook} title="Team webhooks">
+      <SectionHead title="Team webhooks">
         Deployment events for every project in this team, signed with X-Runway-Signature.
       </SectionHead>
       {admin && (
@@ -431,7 +430,7 @@ function Webhooks({ teamId, admin }: { teamId: string; admin: boolean }) {
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
           />
-          <Button type="submit" size="sm">
+          <Button type="submit">
             Add
           </Button>
         </form>
@@ -498,10 +497,10 @@ function Cloudflare({ teamId, admin }: { teamId: string; admin: boolean }) {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={Cloud} title="Cloudflare">
+      <SectionHead title="Cloudflare">
         One-token setup: DNS records are created automatically when you assign a domain. When
         the instance sits behind CGNAT or a private IP, a cloudflared tunnel is created and
-        hostnames route through it — no inbound ports needed.
+        hostnames route through it, so no inbound ports needed.
       </SectionHead>
       {status?.connected ? (
         <div className="flex items-center justify-between">
@@ -537,7 +536,7 @@ function Cloudflare({ teamId, admin }: { teamId: string; admin: boolean }) {
               onChange={(e) => setToken(e.target.value)}
               required
             />
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy ? "Connecting…" : "Connect"}
             </Button>
           </form>
@@ -633,7 +632,6 @@ function KernExecutor({ teamId, admin }: { teamId: string; admin: boolean }) {
   return (
     <Card className="p-5" data-testid="team-kern-card">
       <SectionHead
-        icon={Hammer}
         title="KERN executor"
         action={
           <span className="inline-flex items-center gap-2 text-[12.5px] font-medium">
@@ -736,7 +734,7 @@ function Audit({ teamId }: { teamId: string }) {
   }, [teamId]);
   return (
     <Card className="p-5">
-      <SectionHead icon={ScrollText} title="Audit log" />
+      <SectionHead title="Audit log" />
       <Err msg={error} />
       {entries.length === 0 && !error ? (
         <p className="text-xs text-muted-foreground">No entries.</p>
@@ -766,7 +764,7 @@ export default function TeamPage({ me }: { me: Me }) {
 
   if (!team) {
     return (
-      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <Page>
         {error ? (
           <EmptyState icon={Users} title="Team unavailable" hint={error} />
         ) : (
@@ -776,7 +774,7 @@ export default function TeamPage({ me }: { me: Me }) {
             ))}
           </div>
         )}
-      </div>
+      </Page>
     );
   }
 
@@ -795,18 +793,17 @@ export default function TeamPage({ me }: { me: Me }) {
   }
 
   const groups: SettingsGroup[] = [
-    { id: "members", title: "Members", icon: Users, bare: true, body: <Members team={team} myRole={myRole} me={me} reload={load} /> },
-    { id: "invites", title: "Invites", icon: MailPlus, bare: true, body: <Invites teamId={team.id} admin={admin} /> },
+    { id: "members", title: "Members", bare: true, body: <Members team={team} myRole={myRole} me={me} reload={load} /> },
+    { id: "invites", title: "Invites", bare: true, body: <Invites teamId={team.id} admin={admin} /> },
   ];
   if (admin)
     groups.push({
       id: "general",
       title: "General",
-      icon: SlidersHorizontal,
       bare: true,
       body: (
         <Card className="p-5">
-          <SectionHead icon={SlidersHorizontal} title="General">
+          <SectionHead title="General">
             The team's name and avatar, as members see them.
           </SectionHead>
           <AvatarRow kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} onChanged={load} />
@@ -824,31 +821,29 @@ export default function TeamPage({ me }: { me: Me }) {
       ),
     });
   groups.push(
-    { id: "storage", title: "Storage", icon: Database, section: "Integrations", bare: true, body: <StorageSection teamId={team.id} admin={admin} /> },
-    { id: "cloudflare", title: "Cloudflare", icon: Cloud, bare: true, body: <Cloudflare teamId={team.id} admin={admin} /> },
-    { id: "kern", title: "KERN executor", icon: Hammer, bare: true, body: <KernExecutor teamId={team.id} admin={admin} /> },
-    { id: "webhooks", title: "Webhooks", icon: Webhook, bare: true, body: <Webhooks teamId={team.id} admin={admin} /> },
+    { id: "storage", title: "Storage", section: "Integrations", bare: true, body: <StorageSection teamId={team.id} admin={admin} /> },
+    { id: "cloudflare", title: "Cloudflare", bare: true, body: <Cloudflare teamId={team.id} admin={admin} /> },
+    { id: "kern", title: "KERN executor", bare: true, body: <KernExecutor teamId={team.id} admin={admin} /> },
+    { id: "webhooks", title: "Webhooks", bare: true, body: <Webhooks teamId={team.id} admin={admin} /> },
   );
-  if (admin) groups.push({ id: "audit", title: "Audit log", icon: ScrollText, bare: true, body: <Audit teamId={team.id} /> });
+  if (admin) groups.push({ id: "audit", title: "Audit log", bare: true, body: <Audit teamId={team.id} /> });
   if (myRole === "owner")
     groups.push({
       id: "danger",
       title: "Delete team",
-      icon: Trash2,
       danger: true,
       bare: true,
       body: <DeleteTeam team={team} onError={setError} />,
     });
 
   return (
-    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
-      <div className="surface relative mb-10 overflow-hidden rounded-panel" data-testid="team-header">
-        <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
-          <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-16 w-16 rounded-[16px] text-[22px] ring-4 ring-card" />
+    <Page>
+      <div className="mb-8 border-b border-border pb-7" data-testid="team-header">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-4">
+          <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-12 w-12 text-[17px]" />
           <div className="min-w-0 flex-1">
-            <h1 className="title-condensed break-words text-[24px] leading-[1.08] sm:text-[28px]">{team.name}</h1>
-            <p className="mt-1 flex flex-wrap gap-x-3 text-[13.5px] text-muted-foreground">
-              {team.slug && <span className="font-mono text-[12.5px] leading-[1.6]">{team.slug}</span>}
+            <h1 className="page-title break-words text-[24px] leading-8">{team.name}</h1>
+            <p className="text-[13.5px] text-muted-foreground">
               <span>
                 {team.members.length} {team.members.length === 1 ? "member" : "members"}
               </span>
@@ -861,7 +856,7 @@ export default function TeamPage({ me }: { me: Me }) {
       </div>
       <Err msg={error} />
       <SettingsShell groups={groups} prefix="team" />
-    </div>
+    </Page>
   );
 }
 
@@ -870,7 +865,7 @@ function DeleteTeam({ team, onError }: { team: TeamDetail; onError: (m: string) 
   const [confirm, setConfirm] = useState("");
   return (
     <Card className="surface-danger p-5">
-      <SectionHead icon={Trash2} title="Delete team" danger>
+      <SectionHead title="Delete team" danger>
         Removes the team, its members' access and its settings. Type{" "}
         <span className="font-mono text-foreground">{team.name}</span> to confirm.
       </SectionHead>

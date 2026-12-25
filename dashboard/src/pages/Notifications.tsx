@@ -1,7 +1,7 @@
 import { api, type AppNotification } from "@/lib/api";
 import { useTowerData } from "@/lib/tower";
 import { toast } from "@/components/Toast";
-import { Avatar, Button, EmptyState, PageHeader, Segmented, Skeleton, TimeAgo } from "@/components/ui";
+import { Avatar, Button, EmptyState, PageHeader, Segmented, Skeleton, TimeAgo, Page } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { Bell } from "@/components/icons";
 import { CheckCheck, CircleCheck, CircleX, HeartCrack, Mail } from "@/components/icons-extra";
@@ -106,7 +106,7 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-[860px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
+    <Page className="max-w-[860px]">
       <PageHeader
         title="Notifications"
         description={unread > 0 ? `${unread} unread. Deploy results and alerts for every team you belong to.` : "Deploy results and alerts for every team you belong to."}
@@ -168,6 +168,6 @@ export default function NotificationsPage() {
           </section>
         ))}
       </div>
-    </div>
+    </Page>
   );
 }

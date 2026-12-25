@@ -1,11 +1,11 @@
 import { api } from "@/lib/api";
 import { useTowerData } from "@/lib/tower";
 import { useTheme } from "@/lib/theme";
-import { cn } from "@/lib/utils";
+import { cn, envName } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
 import { toast } from "@/components/Toast";
 import { Avatar, Kbd, deployTone } from "@/components/ui";
-import { Bell, BookOpen, Copy, FolderKanban, LayoutDashboard, Moon, PanelLeftClose, PieChart, Plus, Rocket, ScrollText, Search, Settings, Sun, Users } from "@/components/icons";
+import { Bell, BookOpen, Copy, FolderKanban, Moon, PanelLeftClose, PieChart, Plus, Rocket, ScrollText, Search, Settings, Sun, Users } from "@/components/icons";
 import { CornerDownLeft, ExternalLink, HardDrive } from "@/components/icons-extra";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -20,8 +20,7 @@ interface Item {
 }
 
 const PAGES: Item[] = [
-  { id: "nav:overview", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, to: "/" },
-  { id: "nav:projects", label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/projects" },
+  { id: "nav:projects", label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/" },
   { id: "nav:deployments", label: "Deployments", icon: <Rocket className="h-4 w-4" />, to: "/deployments" },
   { id: "nav:activity", label: "Activity", hint: "audit log", icon: <ScrollText className="h-4 w-4" />, to: "/activity" },
   { id: "nav:usage", label: "Usage", hint: "build minutes, bandwidth", icon: <PieChart className="h-4 w-4" />, to: "/usage" },
@@ -233,7 +232,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
       .map((d) => ({
         id: `dep:${d.id}`,
         label: `${d.project_name ?? "deployment"} ${d.commit_sha.slice(0, 7)}`,
-        hint: d.environment_id === "prod" ? "production" : d.environment_id,
+        hint: envName(d.environment_id),
         icon: (
           <span className="flex h-4 w-4 items-center justify-center">
             <Lamp tone={deployTone(d)} size={7} />
@@ -250,7 +249,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
         label: "New project",
         hint: "create",
         icon: <Plus className="h-4 w-4" />,
-        to: "/projects?new=1",
+        to: "/?new=1",
       },
       {
         id: "act:theme",

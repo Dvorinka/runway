@@ -35,7 +35,7 @@ export function Webhooks({ id }: { id: string }) {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       <form onSubmit={add} className="surface grid grid-cols-1 gap-2 rounded-panel p-3 sm:grid-cols-[1fr_2fr_1fr_auto]">
         <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
         <Input
@@ -52,7 +52,7 @@ export function Webhooks({ id }: { id: string }) {
           type="password"
           autoComplete="new-password"
         />
-        <Button type="submit" size="sm">
+        <Button type="submit">
           Add
         </Button>
       </form>

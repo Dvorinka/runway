@@ -2,7 +2,7 @@ import { api, type Deployment, type Project, type Team } from "@/lib/api";
 import { useTowerData } from "@/lib/tower";
 import { prefetchRoute } from "@/lib/prefetch";
 import { Lamp } from "@/components/brand";
-import { Avatar, Button, EmptyState, Input, PageHeader, Skeleton, deployTone, isRunning } from "@/components/ui";
+import { Avatar, Button, EmptyState, Input, PageHeader, Skeleton, deployTone, isRunning, Page } from "@/components/ui";
 import { Chip } from "@/components/SettingsShell";
 import { toast } from "@/components/Toast";
 import { ChevronRight, Plus, Users } from "@/components/icons";
@@ -48,7 +48,7 @@ function TeamCard({ t, projects, light }: { t: Team; projects: Project[]; light:
           {projects.length > 0 && (
             <span className="flex shrink-0 -space-x-1.5">
               {projects.slice(0, 4).map((p) => (
-                <Avatar key={p.id} kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-6 w-6 rounded-[6px] text-[10px] ring-2 ring-card" />
+                <Avatar key={p.id} kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-6 w-6 text-[10px] ring-2 ring-card" />
               ))}
             </span>
           )}
@@ -58,7 +58,7 @@ function TeamCard({ t, projects, light }: { t: Team; projects: Project[]; light:
           {deploying > 0 ? (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-brand-ink">
               <Lamp tone="intent" size={6} pulse />
-              {deploying} rolling
+              {deploying} deploying
             </span>
           ) : ready > 0 ? (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted-foreground">
@@ -110,7 +110,7 @@ export default function TeamsPage() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
+    <Page>
       <PageHeader
         title="Teams"
         description="Projects belong to a team. Members share its storage, Cloudflare account and webhooks."
@@ -124,7 +124,7 @@ export default function TeamsPage() {
               disabled={busy}
               className="w-[200px]"
             />
-            <Button type="submit" size="sm" className="h-9 shrink-0" disabled={busy || !name.trim()}>
+            <Button type="submit" disabled={busy || !name.trim()}>
               <Plus className="h-4 w-4" />
               {busy ? "Creating…" : "Create team"}
             </Button>
@@ -147,6 +147,6 @@ export default function TeamsPage() {
           ))}
         </div>
       )}
-    </div>
+    </Page>
   );
 }

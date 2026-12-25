@@ -1,8 +1,8 @@
-import { api, type Deployment, type Me, type Project } from "@/lib/api";
+import { api, type Deployment, type Me } from "@/lib/api";
 import { useCached } from "@/lib/cache";
 import { prefetchRoute } from "@/lib/prefetch";
 import { TowerProvider, useTowerData, type TowerData } from "@/lib/tower";
-import { ApproachLights, Lamp, RunwayMark, Wordmark } from "@/components/brand";
+import { Lamp, RunwayMark, Wordmark } from "@/components/brand";
 import { Avatar, Kbd, deployTone, isRunning } from "@/components/ui";
 import { GO_TO } from "@/lib/shortcuts";
 import { Popover, PopoverItem } from "@/components/Popover";
@@ -10,7 +10,8 @@ import { Toaster } from "@/components/Toast";
 import { StageBar, stageLabel } from "@/components/viz/StageBar";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { cn, elapsed } from "@/lib/utils";
-import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, BookOpen, Check, ChevronRight, ChevronsUpDown, Clock, FolderKanban, Gauge, Globe, Keyboard, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PieChart, Plus, Rocket, ScrollText, Search, Settings, SquareTerminal, Sun, UserRound, Users, Webhook, X } from "@/components/icons";
+import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, BookOpen, Check, ChevronsUpDown, Clock, FolderKanban, Gauge, Globe, Keyboard, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PieChart, Plus, Rocket, ScrollText, Search, Settings, SquareTerminal, Sun, UserRound, Users, Webhook, X } from "@/components/icons";
+import { Database } from "@/components/icons-extra";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -60,7 +61,6 @@ function RailLink({
   active,
   collapsed,
   badge,
-  badgeTone = "taxi",
   hint,
 }: {
   to: string;
@@ -69,7 +69,6 @@ function RailLink({
   active: boolean;
   collapsed: boolean;
   badge?: number;
-  badgeTone?: "taxi" | "intent";
   hint?: string;
 }) {
   return (
@@ -80,26 +79,20 @@ function RailLink({
       aria-current={active ? "page" : undefined}
       aria-label={collapsed ? label : undefined}
       className={cn(
-        "group relative flex h-[34px] items-center gap-3 rounded-[9px] text-[13.5px] outline-none transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-brand/60",
-        collapsed ? "mx-auto w-[38px] justify-center" : "px-2.5",
+        "group relative flex h-8 items-center gap-2.5 rounded-control text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/60",
+        collapsed ? "mx-auto w-9 justify-center" : "px-2",
         active
-          ? "bg-card font-medium text-foreground shadow-card"
-          : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+          ? "bg-foreground/[0.07] font-medium text-foreground"
+          : "text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground",
       )}
     >
-      <Icon
-        className={cn(
-          "h-[18px] w-[18px] shrink-0 group-hover:[--ic-accent:var(--rw-intent)]",
-          active && "[--ic-accent:var(--rw-intent)]",
-        )}
-      />
+      <Icon className="h-[17px] w-[17px] shrink-0" />
       {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
       {badge !== undefined && badge > 0 && (
         <span
           className={cn(
-            "rounded-full px-1.5 font-mono text-[10.5px] font-semibold leading-[17px] tabular",
-            badgeTone === "intent" ? "bg-brand text-brand-foreground" : "bg-taxi text-white",
-            collapsed && "absolute -right-1 -top-1 px-1 text-[9.5px] leading-[15px] ring-2 ring-canvas",
+            "text-[12px] tabular text-muted-foreground",
+            collapsed && "absolute right-1 top-1 h-2 w-2 overflow-hidden rounded-full bg-brand text-transparent ring-2 ring-canvas",
           )}
         >
           {badge}
@@ -131,7 +124,7 @@ function RailTip({ children }: { children: React.ReactNode }) {
 function GroupLabel({ children, collapsed, action }: { children: React.ReactNode; collapsed: boolean; action?: React.ReactNode }) {
   if (collapsed) return <div className="mx-auto my-2 h-px w-6 bg-border" aria-hidden />;
   return (
-    <div className="flex h-7 items-center justify-between px-2.5 pt-2 text-[12px] font-medium text-faint">
+    <div className="mb-0.5 mt-4 flex h-6 items-center justify-between px-2 text-[12.5px] text-faint">
       <span>{children}</span>
       {action}
     </div>
@@ -146,7 +139,7 @@ function FindButton({ collapsed }: { collapsed: boolean }) {
         type="button"
         onClick={open}
         aria-label="Find"
-        className="group surface relative mx-auto flex h-[34px] w-[38px] items-center justify-center rounded-[9px] text-muted-foreground transition-colors hover:text-foreground"
+        className="group surface relative mx-auto flex h-8 w-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:text-foreground"
       >
         <Search className="h-4 w-4" />
         <RailTip>Find</RailTip>
@@ -157,7 +150,7 @@ function FindButton({ collapsed }: { collapsed: boolean }) {
     <button
       type="button"
       onClick={open}
-      className="surface flex h-[34px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+      className="surface flex h-8 w-full items-center gap-2 rounded-control px-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
     >
       <Search className="h-4 w-4" />
       <span className="flex-1 text-left">Find</span>
@@ -166,12 +159,14 @@ function FindButton({ collapsed }: { collapsed: boolean }) {
   );
 }
 
+/** A project's lamp, shown only when it says something: a healthy
+ *  project needs no mark. */
 function ProjectLight({ d }: { d?: Deployment }) {
-  if (!d) return <Lamp tone="off" size={6} />;
+  if (!d || ["go", "off"].includes(deployTone(d))) return null;
   return <Lamp tone={deployTone(d)} size={6} pulse={isRunning(d.status, d.conclusion)} />;
 }
 
-/** Every project with its colour and its lamp. */
+/** Projects, one click away from anywhere. */
 function RailProjects({ tower, collapsed, activeId }: { tower: TowerData; collapsed: boolean; activeId?: string }) {
   const { projects, light } = tower;
   if (!projects || projects.length === 0) return null;
@@ -182,8 +177,8 @@ function RailProjects({ tower, collapsed, activeId }: { tower: TowerData; collap
         collapsed={collapsed}
         action={
           <Link
-            to="/projects?new=1"
-            onPointerEnter={() => prefetchRoute("/projects")}
+            to="/?new=1"
+            onPointerEnter={() => prefetchRoute("/")}
             aria-label="New project"
             title="New project"
             className="flex h-5 w-5 items-center justify-center rounded-[5px] text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
@@ -207,8 +202,8 @@ function RailProjects({ tower, collapsed, activeId }: { tower: TowerData; collap
                 aria-label={collapsed ? p.name : undefined}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group relative flex h-[32px] items-center gap-2.5 rounded-[9px] text-[13px] transition-colors",
-                  collapsed ? "mx-auto w-[38px] justify-center" : "px-2.5",
+                  "group relative flex h-8 items-center gap-2.5 rounded-control text-[13.5px] transition-colors",
+                  collapsed ? "mx-auto w-9 justify-center" : "px-2",
                   active ? "bg-foreground/[0.06] text-foreground" : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
                 )}
               >
@@ -234,9 +229,9 @@ function RailProjects({ tower, collapsed, activeId }: { tower: TowerData; collap
       </ul>
       {!collapsed && projects.length > shown.length && (
         <Link
-          to="/projects"
-          onPointerEnter={() => prefetchRoute("/projects")}
-          className="mt-0.5 flex h-[30px] items-center px-2.5 text-[12.5px] text-faint transition-colors hover:text-foreground"
+          to="/"
+          onPointerEnter={() => prefetchRoute("/")}
+          className="mt-0.5 flex h-8 items-center px-2 text-[12.5px] text-faint transition-colors hover:text-foreground"
         >
           All {projects.length} projects
         </Link>
@@ -245,8 +240,9 @@ function RailProjects({ tower, collapsed, activeId }: { tower: TowerData; collap
   );
 }
 
-/** What is deploying right now, with a stage bar each. */
-function InFlight({ running, collapsed, brief }: { running: Deployment[]; collapsed: boolean; brief?: boolean }) {
+/** What is deploying right now. The one place it is shown outside the
+ *  lists themselves. */
+function InFlight({ running, collapsed }: { running: Deployment[]; collapsed: boolean }) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (running.length === 0) return;
@@ -260,50 +256,43 @@ function InFlight({ running, collapsed, brief }: { running: Deployment[]; collap
         to="/deployments?status=running"
         onPointerEnter={() => prefetchRoute("/deployments")}
         aria-label={`${running.length} deploying`}
-        className="group surface relative mx-auto mb-2 flex h-[38px] w-[38px] items-center justify-center rounded-[10px]"
+        className="group surface relative mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-control"
       >
         <Lamp tone="intent" size={8} pulse />
-        <span className="absolute -right-1 -top-1 rounded-full bg-brand px-1 font-mono text-[9.5px] font-semibold leading-[15px] text-brand-foreground ring-2 ring-canvas">
-          {running.length}
-        </span>
         <RailTip>{running.length} deploying</RailTip>
       </Link>
     );
   }
   return (
-    <div className={cn("surface mb-2 rounded-card", brief ? "p-1" : "p-2")} data-testid="in-flight">
-      <Link
-        to="/deployments?status=running"
-        onPointerEnter={() => prefetchRoute("/deployments")}
-        className={cn("flex items-center justify-between rounded-[7px] px-1.5 py-1 transition-colors hover:bg-foreground/[0.05]", !brief && "mb-0.5")}
-      >
-        <span className="flex items-center gap-2 text-[12px] font-semibold">
-          <Lamp tone="intent" size={7} />
-          {running.length} deploying
-        </span>
-        <ApproachLights count={4} size={4} />
-      </Link>
-      <ul className={cn(brief && "hidden")}>
+    <div className="mb-3" data-testid="in-flight">
+      <ul className="space-y-1">
         {running.slice(0, 2).map((d) => (
           <li key={d.id}>
             <Link
               to={`/deployments/${d.id}`}
               onPointerEnter={() => prefetchRoute(`/deployments/${d.id}`)}
-              className="block rounded-[8px] px-1.5 py-1.5 transition-colors hover:bg-foreground/[0.05]"
+              className="surface surface-lift block rounded-control px-2.5 py-2"
             >
-              <span className="flex items-center gap-2 text-[12.5px]">
-                <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-4 w-4 text-[8.5px]" />
+              <span className="flex items-baseline gap-2 text-[13px]">
                 <span className="min-w-0 flex-1 truncate font-medium">{d.project_name ?? d.commit_sha.slice(0, 7)}</span>
-                <span className="font-mono text-[11px] text-muted-foreground tabular">{elapsed(d.created_at)}</span>
+                <span className="text-[12px] text-muted-foreground tabular">
+                  {stageLabel(d.status)} {elapsed(d.created_at)}
+                </span>
               </span>
-              <span className="mt-1.5 flex items-center gap-2">
-                <StageBar status={d.status} className="flex-1" />
-                <span className="w-[60px] text-right text-[10.5px] text-muted-foreground">{stageLabel(d.status)}</span>
-              </span>
+              <StageBar status={d.status} className="mt-2" />
             </Link>
           </li>
         ))}
       </ul>
+      {running.length > 2 && (
+        <Link
+          to="/deployments?status=running"
+          onPointerEnter={() => prefetchRoute("/deployments")}
+          className="mt-1 block px-2 py-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {running.length - 2} more deploying
+        </Link>
+      )}
     </div>
   );
 }
@@ -342,21 +331,10 @@ function ThemeRow() {
   );
 }
 
-function VersionLine({ compact = false }: { compact?: boolean }) {
+function VersionLine() {
   const { data: health } = useCached("/health", api.health, { ttl: 300_000 });
-  const version = health?.version;
-  if (compact) {
-    return version ? (
-      <span title={`Runway ${version}`} className="max-w-full truncate rounded-chip border border-border px-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
-        v{version}
-      </span>
-    ) : null;
-  }
   return (
-    <div className="flex items-center gap-2 px-2.5 pb-1 pt-2 text-[11.5px] text-faint">
-      <RunwayMark className="h-3.5 w-3.5" />
-      Runway{version ? ` ${version}` : ""}
-    </div>
+    <div className="px-2.5 pb-1 pt-2 text-[12px] text-faint">Runway{health?.version ? ` ${health.version}` : ""}</div>
   );
 }
 
@@ -373,19 +351,16 @@ function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
       trigger={(open) => (
         <span
           className={cn(
-            "group relative flex items-center gap-2.5 rounded-[10px] transition-colors",
-            collapsed ? "mx-auto h-[40px] w-[40px] justify-center" : "px-2 py-1.5",
+            "group relative flex items-center gap-2.5 rounded-control transition-colors",
+            collapsed ? "mx-auto h-9 w-9 justify-center" : "h-9 px-2",
             open ? "bg-foreground/[0.06]" : "hover:bg-foreground/[0.05]",
           )}
         >
-          <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-8 w-8 text-[12px]" />
+          <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-[22px] w-[22px] text-[10.5px]" />
           {!collapsed && (
             <>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{name}</span>
-                <span className="block truncate text-[11.5px] text-muted-foreground">{me.email}</span>
-              </span>
-              <ChevronsUpDown className="h-4 w-4 shrink-0 text-faint" />
+              <span className="min-w-0 flex-1 truncate text-[13.5px]">{name}</span>
+              <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-faint" />
             </>
           )}
         </span>
@@ -483,6 +458,7 @@ const PROJECT_NAV: { group: string | null; items: [string, string, Icon][] }[] =
       ["Environment", "environment", KeyRound],
       ["Redirects", "redirects", ArrowRightLeft],
       ["Cron", "cron", Clock],
+      ["Services", "services", Database],
       ["Webhooks", "webhooks", Webhook],
       ["Settings", "settings", Settings],
     ],
@@ -510,21 +486,16 @@ function ProjectSwitcher({ id, tower, collapsed, tab }: { id: string; tower: Tow
       trigger={(open) => (
         <span
           className={cn(
-            "group relative flex items-center gap-2.5 rounded-[10px] transition-[background-color,box-shadow]",
-            collapsed ? "mx-auto h-[40px] w-[40px] justify-center" : "surface px-2.5 py-2",
+            "group relative flex items-center gap-2.5 rounded-control transition-[background-color,box-shadow]",
+            collapsed ? "mx-auto h-9 w-9 justify-center" : "surface h-10 px-2",
             open && !collapsed && "shadow-lift",
           )}
         >
-          <Avatar kind="project" id={id} name={cur?.name ?? "?"} hasAvatar={cur?.has_avatar} className="h-8 w-8 text-[12px]" />
+          <Avatar kind="project" id={id} name={cur?.name ?? "?"} hasAvatar={cur?.has_avatar} className="h-6 w-6 text-[11px]" />
           {!collapsed && (
             <>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-semibold">{cur?.name ?? "Project"}</span>
-                <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                  {cur?.url?.replace(/^https?:\/\//, "") ?? " "}
-                </span>
-              </span>
-              <ChevronsUpDown className="h-4 w-4 shrink-0 text-faint" />
+              <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{cur?.name ?? "Project"}</span>
+              <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-faint" />
             </>
           )}
           {collapsed && <RailTip>{cur?.name ?? "Project"}</RailTip>}
@@ -574,10 +545,10 @@ function ProjectSwitcher({ id, tower, collapsed, tab }: { id: string; tower: Tow
             {list.length === 0 && <li className="px-2.5 py-2 text-[12.5px] text-faint">No match.</li>}
           </ul>
           <div className="my-1 h-px bg-border" />
-          <PopoverItem icon={<FolderKanban />} onClick={() => nav("/projects")}>
+          <PopoverItem icon={<FolderKanban />} onClick={() => nav("/")}>
             All projects
           </PopoverItem>
-          <PopoverItem icon={<Plus />} onClick={() => nav("/projects?new=1")}>
+          <PopoverItem icon={<Plus />} onClick={() => nav("/?new=1")}>
             New project
           </PopoverItem>
         </>
@@ -592,12 +563,12 @@ function ProjectRailNav({ id, tower, collapsed, onDeployment }: { id: string; to
   return (
     <>
       <Link
-        to="/projects"
-        onPointerEnter={() => prefetchRoute("/projects")}
+        to="/"
+        onPointerEnter={() => prefetchRoute("/")}
         aria-label={collapsed ? "All projects" : undefined}
         className={cn(
-          "group relative mb-2 flex h-7 items-center gap-1.5 rounded-[8px] text-[12.5px] text-muted-foreground transition-colors hover:text-foreground",
-          collapsed ? "mx-auto w-[38px] justify-center" : "px-2.5",
+          "group relative mb-1.5 flex h-7 items-center gap-1.5 rounded-control text-[13px] text-muted-foreground transition-colors hover:text-foreground",
+          collapsed ? "mx-auto w-9 justify-center" : "px-2",
         )}
       >
         <ArrowLeft className="h-3.5 w-3.5" />
@@ -628,18 +599,17 @@ function ProjectRailNav({ id, tower, collapsed, onDeployment }: { id: string; to
 
 function MainRailNav({ tower, collapsed }: { tower: TowerData; collapsed: boolean }) {
   const { pathname } = useLocation();
-  const at = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
-  const items: [string, string, Icon, number?][] = [
-    ["Overview", "/", LayoutDashboard],
-    ["Projects", "/projects", FolderKanban],
-    ["Deployments", "/deployments", Rocket, tower.running.length],
+  const at = (to: string) => (to === "/" ? pathname === "/" || pathname === "/projects" : pathname.startsWith(to));
+  const items: [string, string, Icon][] = [
+    ["Projects", "/", FolderKanban],
+    ["Deployments", "/deployments", Rocket],
     ["Activity", "/activity", ScrollText],
     ["Usage", "/usage", PieChart],
   ];
   return (
     <>
       <div className="space-y-px">
-        {items.map(([label, to, I, badge]) => (
+        {items.map(([label, to, I]) => (
           <RailLink
             key={to}
             to={to}
@@ -647,8 +617,6 @@ function MainRailNav({ tower, collapsed }: { tower: TowerData; collapsed: boolea
             label={label}
             active={at(to)}
             collapsed={collapsed}
-            badge={badge}
-            badgeTone="intent"
             hint={KEY_FOR[to]}
           />
         ))}
@@ -665,26 +633,36 @@ function Rail({
   tower,
   scope,
   collapsed,
+  onToggle,
 }: {
   me: Me;
   tower: TowerData;
   scope: Scope;
   collapsed: boolean;
+  /** Absent in the phone drawer, which has nothing to collapse. */
+  onToggle?: () => void;
 }) {
   const { pathname, projectId, deploymentId, dep } = scope;
   const scoped = projectId ?? dep?.project_id;
   const at = (to: string) => pathname.startsWith(to);
   return (
     <div className="flex h-full flex-col">
-      <div className={cn("flex h-14 shrink-0 items-center", collapsed ? "flex-col justify-center gap-0.5" : "gap-2.5 px-4")}>
-        <Link to="/" onPointerEnter={() => prefetchRoute("/")} aria-label="Runway overview" className="flex text-[17px]">
-          {collapsed ? (
-            <RunwayMark className="h-6 w-6" rolling={tower.running.length > 0} />
-          ) : (
-            <Wordmark rolling={tower.running.length > 0} />
-          )}
+      <div className={cn("flex shrink-0 items-center", collapsed ? "flex-col gap-2 pb-2 pt-4" : "h-14 justify-between pl-5 pr-3")}>
+        <Link to="/" onPointerEnter={() => prefetchRoute("/")} aria-label="Runway, all projects" className="flex text-[18px]">
+          {collapsed ? <RunwayMark className="h-[22px] w-[22px]" /> : <Wordmark />}
         </Link>
-        <VersionLine compact />
+        {onToggle && (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar  [" : "Collapse sidebar  ["}
+            data-testid="rail-toggle"
+            className="flex h-8 w-8 items-center justify-center rounded-control text-faint transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
+          >
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          </button>
+        )}
       </div>
       <div className={cn("pb-3", collapsed ? "px-0" : "px-3")}>
         <FindButton collapsed={collapsed} />
@@ -700,92 +678,14 @@ function Rail({
         )}
       </nav>
       <div className={cn("shrink-0 pb-3", collapsed ? "px-0" : "px-3")}>
-        <InFlight running={tower.running} collapsed={collapsed} brief={Boolean(scoped)} />
+        <InFlight running={tower.running} collapsed={collapsed} />
         <div className="space-y-px">
           <RailLink to="/notifications" icon={Bell} label="Notifications" active={at("/notifications")} collapsed={collapsed} badge={tower.unread} hint="n" />
-          <RailLink to="/teams" icon={Users} label="Teams" active={at("/teams")} collapsed={collapsed} hint="t" />
           <RailLink to="/settings" icon={Settings} label="Settings" active={at("/settings")} collapsed={collapsed} hint="s" />
-        </div>
-        <div className="mt-2 border-t border-border pt-2">
           <UserMenu me={me} collapsed={collapsed} />
         </div>
       </div>
     </div>
-  );
-}
-
-/* ---------- Top bar -------------------------------------------------- */
-
-const SECTION: [RegExp, string, string][] = [
-  [/^\/projects/, "Projects", "/projects"],
-  [/^\/deployments/, "Deployments", "/deployments"],
-  [/^\/activity/, "Activity", "/activity"],
-  [/^\/usage/, "Usage", "/usage"],
-  [/^\/notifications/, "Notifications", "/notifications"],
-  [/^\/teams/, "Teams", "/teams"],
-  [/^\/settings/, "Settings", "/settings"],
-  [/^\/invites/, "Invite", "/teams"],
-];
-
-function Breadcrumbs({ scope, projects }: { scope: Scope; projects: Project[] | null }) {
-  const { pathname, projectId, deploymentId, dep } = scope;
-  const pid = projectId ?? dep?.project_id;
-  const known = pid ? projects?.find((p) => p.id === pid) : undefined;
-  const { data: fetched } = useCached(
-    pid && !known ? `/api/v1/projects/${pid}` : null,
-    () => api.project(pid!),
-    { ttl: 15_000 },
-  );
-  const project = known ?? fetched ?? null;
-
-  const crumbs: { label: string; to?: string; mono?: boolean; avatar?: string; hasAvatar?: boolean }[] = [];
-  if (pathname === "/") crumbs.push({ label: "Overview" });
-  else {
-    const sec = SECTION.find(([re]) => re.test(pathname));
-    if (pid) {
-      crumbs.push({ label: "Projects", to: "/projects" });
-      crumbs.push({
-        label: project?.name ?? dep?.project_name ?? "…",
-        to: deploymentId ? `/projects/${pid}` : undefined,
-        avatar: pid,
-        hasAvatar: project?.has_avatar,
-      });
-      if (deploymentId) crumbs.push({ label: dep?.commit_sha.slice(0, 7) ?? deploymentId.slice(0, 7), mono: true });
-    } else if (sec) {
-      crumbs.push({ label: sec[1], to: pathname === sec[2] ? undefined : sec[2] });
-      if (deploymentId) crumbs.push({ label: deploymentId.slice(0, 7), mono: true });
-    }
-  }
-  return (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
-      {crumbs.map((c, i) => (
-        <span key={i} className="flex min-w-0 items-center gap-1.5">
-          {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-faint" />}
-          {c.avatar && (
-            <Avatar
-              kind="project"
-              id={c.avatar}
-              name={c.label}
-              hasAvatar={c.hasAvatar}
-              className="h-4 w-4 text-[8px]"
-            />
-          )}
-          {c.to ? (
-            <Link
-              to={c.to}
-              onPointerEnter={() => prefetchRoute(c.to!)}
-              className={cn("truncate text-muted-foreground transition-colors hover:text-foreground", c.mono && "font-mono")}
-            >
-              {c.label}
-            </Link>
-          ) : (
-            <span aria-current="page" className={cn("truncate font-medium text-foreground", c.mono && "font-mono")}>
-              {c.label}
-            </span>
-          )}
-        </span>
-      ))}
-    </nav>
   );
 }
 
@@ -896,7 +796,7 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
   }, []);
 
   useEffect(() => setMenu(false), [pathname, search]);
-  // Pages scroll inside the panel on desktop; start each page at its top.
+  // Pages scroll inside the main column on desktop; start each page at its top.
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.scrollTo(0, 0);
@@ -906,19 +806,19 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
     <div className="flex min-h-screen bg-canvas lg:h-screen lg:overflow-hidden">
       <aside
         className={cn(
-          "relative z-20 hidden h-screen shrink-0 bg-canvas transition-[width] duration-200 ease-out lg:block",
-          collapsed ? "w-[64px]" : "w-[252px]",
+          "relative z-20 hidden h-screen shrink-0 border-r border-border bg-canvas transition-[width] duration-200 ease-out lg:block",
+          collapsed ? "w-[60px]" : "w-[244px]",
         )}
         data-testid="rail"
         data-collapsed={collapsed || undefined}
       >
-        <Rail me={me} tower={tower} scope={scope} collapsed={collapsed} />
+        <Rail me={me} tower={tower} scope={scope} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
       </aside>
 
-      <div className="min-w-0 flex-1 bg-panel lg:my-2 lg:mr-2 lg:flex lg:flex-col lg:overflow-hidden lg:rounded-[14px] lg:shadow-panel">
+      <div className="min-w-0 flex-1 bg-panel lg:flex lg:flex-col lg:overflow-hidden">
         <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b border-border bg-panel/85 px-4 backdrop-blur-md lg:hidden">
-          <Link to="/" aria-label="Runway overview" className="flex text-[17px]">
-            <Wordmark rolling={tower.running.length > 0} />
+          <Link to="/" aria-label="Runway, all projects" className="flex text-[18px]">
+            <Wordmark />
           </Link>
           <div className="flex items-center gap-1">
             <button
@@ -960,42 +860,6 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
           </>
         )}
 
-        <div className="hidden h-11 shrink-0 items-center justify-between gap-4 border-b border-border pl-3 pr-4 lg:flex">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCollapsed(!collapsed)}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar  [" : "Collapse sidebar  ["}
-              data-testid="rail-toggle"
-              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
-            >
-              {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-            </button>
-            <span className="h-4 w-px bg-border" aria-hidden />
-            <div className="min-w-0 pl-1">
-              <Breadcrumbs scope={scope} projects={tower.projects} />
-            </div>
-          </div>
-          <div className="flex items-center gap-1">
-            <Link
-              to="/notifications"
-              onPointerEnter={() => prefetchRoute("/notifications")}
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
-              aria-label={tower.unread ? `Notifications, ${tower.unread} unread` : "Notifications"}
-            >
-              <Bell className="h-4 w-4" />
-              {tower.unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-panel" />}
-            </Link>
-            <Link
-              to="/docs"
-              onPointerEnter={() => prefetchRoute("/docs")}
-              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
-            >
-              Docs
-            </Link>
-          </div>
-        </div>
         <main ref={panel} className="min-w-0 lg:flex-1 lg:overflow-y-auto">
           {children}
         </main>

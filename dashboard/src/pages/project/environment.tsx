@@ -80,7 +80,7 @@ export function Environment({ id, project: parentProject }: { id: string; projec
     : vars;
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       {bulk ? (
         <form onSubmit={addBulk} className="surface grid grid-cols-1 gap-2 rounded-panel p-3.5">
           <textarea
@@ -113,10 +113,10 @@ export function Environment({ id, project: parentProject }: { id: string; projec
             ]}
             placeholder="scope…"
           />
-          <Button type="submit" size="sm">
+          <Button type="submit">
             Add
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setBulk(true)}>
+          <Button type="button" variant="outline" onClick={() => setBulk(true)}>
             Paste .env
           </Button>
         </form>

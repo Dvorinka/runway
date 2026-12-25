@@ -4,7 +4,7 @@ import { Lamp } from "@/components/brand";
 import { Chip } from "@/components/SettingsShell";
 import { toast } from "@/components/Toast";
 import { Badge, Button, CopyButton, EmptyState, Input, SectionHead } from "@/components/ui";
-import { ArrowUpRight, Globe } from "@/components/icons";
+import { ArrowUpRight } from "@/components/icons";
 import { Link2 } from "@/components/icons-extra";
 import { useEffect, useState } from "react";
 import { Err } from "./shared";
@@ -88,10 +88,10 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       {auto.length > 0 && (
         <section>
-          <SectionHead icon={Globe} title="Automatic">
+          <SectionHead title="Automatic">
             Issued for every deployment: environment, branch previews, and the immutable build URL.
           </SectionHead>
           <ul className="surface divide-y divide-border overflow-hidden rounded-panel">
@@ -116,7 +116,7 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
       )}
 
       <section>
-        <SectionHead icon={Link2} title="Custom domains">
+        <SectionHead title="Custom domains">
           Point DNS at this instance (or assign via Cloudflare), then verify.
         </SectionHead>
         <form onSubmit={add} className="surface mb-4 flex gap-2 rounded-panel p-3">
@@ -126,7 +126,7 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
             onChange={(e) => setHostname(e.target.value)}
             required
           />
-          <Button type="submit" size="sm" className="shrink-0">
+          <Button type="submit">
             Add domain
           </Button>
         </form>
@@ -249,7 +249,7 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
         )}
       </section>
       <section>
-        <SectionHead icon={Link2} title="Runway site toolbar">
+        <SectionHead title="Runway site toolbar">
           Floating management overlay on your live site for signed-in team members: live stats, recent deployments, logs, redeploy, and rollback. Static deploys inject it automatically.
         </SectionHead>
         <div className="surface space-y-3 rounded-panel p-4">

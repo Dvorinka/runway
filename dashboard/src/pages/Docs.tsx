@@ -218,7 +218,7 @@ function MarkdownView({ body, currentPath, knownPaths }: { body: string; current
         );
         if (level === 1) {
           out.push(
-            <h2 key={key++} id={id} className="title-condensed group mt-1 mb-3 scroll-mt-24 text-[24px] leading-tight text-foreground">
+            <h2 key={key++} id={id} className="page-title group mt-1 mb-3 scroll-mt-24 text-[24px] leading-tight text-foreground">
               {renderInline(text, `h${key}`, ctx)}
               {anchor}
             </h2>,
@@ -447,12 +447,12 @@ export default function DocsPage() {
 
   return (
     <div
-      className="page-enter mx-auto max-w-[1240px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8"
+      className="page-enter mx-auto max-w-[1120px] px-4 pb-20 pt-6 sm:px-8 sm:pt-9"
       data-testid="docs-page"
     >
       <PageHeader
         title="Documentation"
-        description="Served straight from this Runway instance. Zero external docs dependency."
+        description="The docs for the version running on this instance."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <a

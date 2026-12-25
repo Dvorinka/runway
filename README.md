@@ -15,7 +15,7 @@ Runway is an open-source, self-hosted alternative to Vercel. Connect a repositor
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
-  <img src="docs/assets/overview-light.webp" alt="The Runway overview: deployments over the last 24 hours for six projects, one of them deploying">
+  <img src="docs/assets/overview-light.webp" alt="The Runway dashboard: six projects with their latest commit, recent deployments and status, one of them deploying">
 </picture>
 
 ## What it does
@@ -31,7 +31,7 @@ Follow a deployment from push to live, and see which stage took the time:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/deployment-dark.webp">
-  <img src="docs/assets/deployment-light.webp" alt="A deployment in progress: queued and building are done, deploying is running, finalizing and ready are next">
+  <img src="docs/assets/deployment-light.webp" alt="A deployment in progress: queued and building are done, deploying is running, with its build log below and the commit, author and runtime beside it">
 </picture>
 
 ## Install

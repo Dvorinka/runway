@@ -58,7 +58,7 @@ export default function InvitePage() {
           {preview === undefined && <Skeleton className="mx-auto h-28 w-full" />}
           {preview === null && (
             <>
-              <h1 className="title-condensed mb-2 text-[22px]">Invite unavailable</h1>
+              <h1 className="page-title mb-2 text-[22px]">Invite unavailable</h1>
               <p className="text-[13.5px] text-muted-foreground">
                 This invite was revoked, already used, or never existed. Ask the team for a new link.
               </p>
@@ -66,7 +66,7 @@ export default function InvitePage() {
           )}
           {preview && (
             <>
-              <h1 className="title-condensed mb-2 text-[24px]">Join {preview.team_name}</h1>
+              <h1 className="page-title mb-2 text-[24px]">Join {preview.team_name}</h1>
               <p className="mb-5 text-[13.5px] text-muted-foreground">
                 {preview.inviter ? `${preview.inviter} invited you` : "You have been invited"} to join as{" "}
                 <span className="font-medium text-foreground">{preview.role}</span>. This invite is bound to{" "}

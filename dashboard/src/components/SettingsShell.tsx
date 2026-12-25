@@ -4,12 +4,9 @@ import { cn, scrollIntoViewRespectingMotion } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
-type Icon = React.ComponentType<{ className?: string }>;
-
 export type SettingsGroup = {
   id: string;
   title: string;
-  icon: Icon;
   /** One line under the group heading. */
   hint?: React.ReactNode;
   /** Index label shown above this group, e.g. "Instance". */
@@ -90,30 +87,27 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
   };
 
   return (
-    <div className="xl:grid xl:grid-cols-[196px_minmax(0,1fr)] xl:gap-12">
+    <div className="xl:grid xl:grid-cols-[176px_minmax(0,1fr)] xl:gap-14">
       <nav aria-label="Settings sections" className="hidden xl:block">
-        <ul className="sticky top-8 space-y-px">
+        <ul className="sticky top-9 space-y-0.5">
           {groups.map((g) => {
             const id = anchor(prefix, g.id);
             const on = active === id;
             return (
               <li key={g.id}>
-                {g.section && <div className="px-2.5 pb-1.5 pt-5 text-[12px] font-medium text-faint">{g.section}</div>}
+                {g.section && <div className="pb-1.5 pt-5 text-[12.5px] text-faint">{g.section}</div>}
                 <button
                   type="button"
                   onClick={() => go(id)}
                   aria-current={on ? "location" : undefined}
                   className={cn(
-                    "flex h-[32px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13px] transition-[background-color,color,box-shadow] duration-150",
+                    "-ml-2.5 flex h-8 w-full items-center rounded-control px-2.5 text-left text-[13.5px] transition-colors",
                     on
-                      ? "bg-card font-medium text-foreground shadow-card"
+                      ? "bg-foreground/[0.06] font-medium text-foreground"
                       : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
                     g.danger && !on && "hover:text-stop",
                   )}
                 >
-                  <g.icon
-                    className={cn("h-[17px] w-[17px] shrink-0", on && (g.danger ? "[--ic-accent:var(--rw-stop)]" : "[--ic-accent:var(--rw-intent)]"))}
-                  />
                   <span className="truncate">{g.title}</span>
                 </button>
               </li>
@@ -138,11 +132,10 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
                     onClick={() => go(id)}
                     aria-current={on ? "location" : undefined}
                     className={cn(
-                      "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12.5px] transition-colors",
+                      "flex h-8 items-center whitespace-nowrap rounded-full px-3 text-[12.5px] transition-colors",
                       on ? "bg-primary font-medium text-primary-foreground" : "bg-foreground/[0.05] text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <g.icon className="h-3.5 w-3.5" />
                     {g.title}
                   </button>
                 </li>
@@ -159,7 +152,7 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
                 {g.section && <div className="mb-4 h-px bg-border xl:hidden" aria-hidden />}
                 {!g.bare && (
                   <header className="mb-4">
-                    <h2 id={`${id}-h`} className={cn("text-[17px] font-semibold tracking-[-0.01em]", g.danger && "text-stop")}>
+                    <h2 id={`${id}-h`} className={cn("text-[16px] font-semibold tracking-[-0.015em]", g.danger && "text-stop")}>
                       {g.title}
                     </h2>
                     {g.hint && <p className="mt-1 text-[13px] text-muted-foreground">{g.hint}</p>}
@@ -179,7 +172,7 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
 export function Chip({ tone, children }: { tone: "go" | "hold" | "stop" | "intent" | "off"; children: React.ReactNode }) {
   const dot = { go: "bg-go", hold: "bg-hold", stop: "bg-stop", intent: "bg-brand", off: "bg-faint" }[tone];
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-foreground/[0.05] px-2.5 text-[12px] font-medium text-foreground/85">
+    <span className="inline-flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-foreground ring-1 ring-border ring-inset">
       <span className={cn("h-1.5 w-1.5 rounded-full", dot)} />
       {children}
     </span>

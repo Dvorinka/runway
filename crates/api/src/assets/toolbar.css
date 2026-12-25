@@ -1,6 +1,6 @@
 :host {
   all: initial;
-  font-family: "Ubuntu Sans", system-ui, -apple-system, sans-serif;
+  font-family: "Onest", system-ui, -apple-system, sans-serif;
   color-scheme: dark;
 }
 
@@ -39,7 +39,7 @@
   background: rgba(10, 14, 19, 0.94);
   backdrop-filter: blur(12px);
   color: #efefed;
-  font: 600 12px/1 "Ubuntu Sans", system-ui, -apple-system, sans-serif;
+  font: 600 12px/1 "Onest", system-ui, -apple-system, sans-serif;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   cursor: pointer;
   transition: border-color 140ms ease, transform 120ms ease;
@@ -94,7 +94,7 @@
 }
 
 .rw-mono {
-  font-family: "Ubuntu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .rw-muted {
@@ -208,7 +208,7 @@
   background: transparent;
   color: #a3a39e;
   padding: 7px 6px 8px;
-  font: 600 11.5px/1 "Ubuntu Sans", system-ui, sans-serif;
+  font: 600 11.5px/1 "Onest", system-ui, sans-serif;
   cursor: pointer;
 }
 
@@ -287,7 +287,7 @@
   border: 1px solid #373733;
   background: #20201f;
   color: #efefed;
-  font: 600 11.5px/1 "Ubuntu Sans", system-ui, sans-serif;
+  font: 600 11.5px/1 "Onest", system-ui, sans-serif;
   text-decoration: none;
   cursor: pointer;
 }
@@ -424,7 +424,7 @@
   border: 1px solid #2b2b29;
   background: #121211;
   color: #c8d2e0;
-  font: 400 10.5px/1.45 "Ubuntu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 400 10.5px/1.45 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;

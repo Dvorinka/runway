@@ -5,9 +5,7 @@ import { ApproachLights } from "@/components/brand";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
-// Overview ships in the entry chunk; Login and every secondary route
-// load on demand so signed-in sessions paint fast.
-const Overview = lazy(() => import("@/pages/Overview"));
+// Every route loads on demand so signed-in sessions paint fast.
 const Login = lazy(() => import("@/pages/Login"));
 const Projects = lazy(() => import("@/pages/Projects"));
 const DeploymentsPage = lazy(() => import("@/pages/Deployments"));
@@ -26,13 +24,13 @@ const DocsPage = lazy(() => import("@/pages/Docs"));
 
 const pageFallback = (
   <div className="flex min-h-[50vh] items-center justify-center">
-    <ApproachLights count={5} label="Loading" />
+    <ApproachLights label="Loading" />
   </div>
 );
 
 const fullFallback = (
   <div className="flex min-h-screen items-center justify-center">
-    <ApproachLights count={7} label="Loading Runway" />
+    <ApproachLights size={7} label="Loading Runway" />
   </div>
 );
 
@@ -90,7 +88,7 @@ function Authed({ me, loading }: { me: Me | null; loading: boolean }) {
   return (
     <Routes>
       <Route element={<AuthedShell me={me} />}>
-        <Route path="/" element={<Overview />} />
+        <Route path="/" element={<Projects />} />
         <Route path="/projects" element={<Projects />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/deployments" element={<DeploymentsPage />} />

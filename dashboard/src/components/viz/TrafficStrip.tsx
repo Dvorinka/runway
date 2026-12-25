@@ -1,11 +1,11 @@
-// Overview hero: every project is a lane, every deployment a lamp at the
+// Timeline: every project is a lane, every deployment a lamp at the
 // moment it started, "now" is the right edge. Dashes mean motion: a
 // deployment still rolling draws its centreline from start to now.
 import type { Deployment } from "@/lib/api";
 import { prefetchRoute } from "@/lib/prefetch";
 import { Lamp } from "@/components/brand";
 import { Avatar, deployTone, displayStatus, isRunning } from "@/components/ui";
-import { cn, firstLine, timeAgo } from "@/lib/utils";
+import { cn, envName, firstLine, timeAgo } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -67,7 +67,6 @@ export function TrafficStrip({
     const t = new Date(d.created_at).getTime();
     return t >= start || isRunning(d.status, d.conclusion);
   });
-  const runningCount = inWindow.filter((d) => isRunning(d.status, d.conclusion)).length;
   const lanes = lanesOf(inWindow);
   const pos = (iso: string) =>
     Math.min(100, Math.max(0, ((new Date(iso).getTime() - start) / span) * 100));
@@ -102,20 +101,6 @@ export function TrafficStrip({
 
   return (
     <div className="surface relative rounded-panel">
-      <div className="relative flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-[12px] sm:px-4">
-        <span className="flex items-center gap-2 font-medium">
-          <Lamp tone={runningCount > 0 ? "intent" : "off"} size={7} pulse={runningCount > 0} />
-          <span>{runningCount > 0 ? `${runningCount} deploying` : "Nothing deploying"}</span>
-        </span>
-        <div className="flex items-center gap-3 font-mono text-[11px] tabular">
-          {cursorPct !== null && (
-            <span className="text-foreground">{formatCursor(start + (cursorPct / 100) * span, hours <= 24)}</span>
-          )}
-          <span className="text-muted-foreground">
-            {inWindow.length} {inWindow.length === 1 ? "deployment" : "deployments"}
-          </span>
-        </div>
-      </div>
       <div className="relative px-3 pb-2.5 pt-3 sm:px-4">
         {lanes.length === 0 && (
           <div className="flex h-[120px] items-center justify-center text-[13px] text-muted-foreground">
@@ -132,7 +117,11 @@ export function TrafficStrip({
                   <span
                     className="absolute inset-y-0 w-px bg-foreground/25"
                     style={{ left: `${cursorPct}%` }}
-                  />
+                  >
+                    <span className="absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-chip bg-primary px-1.5 py-0.5 text-[11.5px] text-primary-foreground tabular">
+                      {formatCursor(start + (cursorPct / 100) * span, hours <= 24)}
+                    </span>
+                  </span>
                 )}
               </div>
             </div>
@@ -219,7 +208,7 @@ export function TrafficStrip({
                                 </p>
                               )}
                               <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
-                                {d.branch} to {d.environment_id === "prod" ? "production" : d.environment_id},{" "}
+                                {d.branch} to {envName(d.environment_id)},{" "}
                                 {timeAgo(d.created_at)}
                               </p>
                             </div>

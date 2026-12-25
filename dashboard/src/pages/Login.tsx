@@ -1,37 +1,46 @@
 import { api } from "@/lib/api";
 import { Button, Input, Segmented } from "@/components/ui";
-import { Wordmark } from "@/components/brand";
+import { MARK, Wordmark } from "@/components/brand";
 import { KeyRound } from "@/components/icons";
 import { Eye, EyeOff, GitBranch, Mail } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
 
-// The mark, close enough to stand on: a field of lamp orange with the
-// runway cut out of it. Dash k spans [far, near] along the taper, and
-// each rolls into the place of the next one.
-const HORIZON = 330;
-const WEDGE = 560;
-const DASHES = Array.from({ length: 10 }, (_, k) => {
-  const t = 0.012 * 1.72 ** k;
-  const y0 = HORIZON + WEDGE * t;
-  const y1 = HORIZON + WEDGE * t * 1.36;
-  const half = (y: number) => (y - HORIZON) * 0.034;
-  return `M${400 - half(y0)} ${y0}H${400 + half(y0)}L${400 + half(y1)} ${y1}H${400 - half(y1)}Z`;
+// The mark at full size, and its runway in use. Both edges of the cut meet
+// at VP, so scaling the dashes about that point rolls each one into the
+// place of the next.
+const VP = [207.7, -85.8];
+const LEFT = [-145.9, 299.1];
+const RIGHT = [-66.2, 320.9];
+const at = (u: number, t: number) =>
+  [0, 1].map((i) => (VP[i] + t * (LEFT[i] * (1 - u) + RIGHT[i] * u)).toFixed(2)).join(" ");
+const DASHES = Array.from({ length: 8 }, (_, k) => {
+  const near = 1.35 / 1.3 ** k;
+  const far = near / 1.13;
+  return `M${at(0.46, far)}L${at(0.54, far)}L${at(0.54, near)}L${at(0.46, near)}Z`;
 });
 
 function SignInRunway() {
   return (
-    <div className="relative hidden overflow-hidden bg-brand text-brand-foreground lg:block" aria-hidden>
-      <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
-        <path d={`M390 ${HORIZON}H410L700 900H100Z`} fill="#171716" />
-        <g fill="#ff4d00" className="runway-roll" style={{ transformOrigin: `400px ${HORIZON}px` }}>
-          {DASHES.map((d) => (
-            <path key={d} d={d} />
-          ))}
+    <div className="relative hidden overflow-hidden bg-[#161615] text-white lg:block" aria-hidden>
+      <svg
+        viewBox="20 20 216 216"
+        className="absolute left-[-7%] top-[36%] h-[104%] w-auto max-w-none overflow-visible"
+      >
+        <clipPath id="lamp">
+          <circle cx="128" cy="128" r="108" />
+        </clipPath>
+        <path d={MARK} className="fill-brand" />
+        <g clipPath="url(#lamp)">
+          <g className="runway-roll fill-brand" style={{ transformOrigin: `${VP[0]}px ${VP[1]}px` }}>
+            {DASHES.map((d) => (
+              <path key={d} d={d} />
+            ))}
+          </g>
         </g>
       </svg>
       <div className="absolute left-10 right-10 top-10">
-        <p className="text-[24px] font-[700] leading-none tracking-[-0.03em]">runway</p>
-        <h2 className="title-condensed mt-6 max-w-[11ch] text-[clamp(44px,5vw,72px)] leading-[0.98]">
+        <Wordmark className="text-[20px] text-white" />
+        <h2 className="page-title mt-10 max-w-[13ch] text-[clamp(36px,3.9vw,56px)] leading-[1.04]">
           Push to git. Live on your own server.
         </h2>
       </div>
@@ -112,7 +121,7 @@ export default function Login() {
             <Wordmark />
           </div>
 
-          <h1 className="title-condensed text-[30px] leading-tight">
+          <h1 className="page-title text-[30px] leading-tight">
             {pending ? "Two-factor check" : mode === "login" ? "Sign in" : "Create your account"}
           </h1>
           <p className="mb-7 mt-1.5 text-[14px] text-muted-foreground">
