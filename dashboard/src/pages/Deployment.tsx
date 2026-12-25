@@ -1,4 +1,4 @@
-import { api, deploymentLogsStream, type Deployment, type KeyDiff, type PromotionDiff } from "@/lib/api";
+import { api, deploymentLogsStream, type Deployment, type DeploymentManifest, type KeyDiff, type PromotionDiff } from "@/lib/api";
 import { setCache, useCached } from "@/lib/cache";
 import { useTowerData } from "@/lib/tower";
 import { toast } from "@/components/Toast";
@@ -18,7 +18,8 @@ import {
 import { FlightPath, type Stage } from "@/components/viz/FlightPath";
 import { livery } from "@/lib/livery";
 import { LivePreview } from "@/components/LivePreview";
-import { Ansi } from "@/lib/ansi";
+import { Ansi, stripAnsi } from "@/lib/ansi";
+import { Lamp } from "@/components/brand";
 import { cn, duration, elapsed, firstLine, fmtBytes } from "@/lib/utils";
 import {
   ArrowDown,
@@ -534,6 +535,87 @@ function DeploymentDetail({ id }: { id: string }) {
   }, [promoteConfirm, id]);
   const [, setTick] = useState(0);
   const logRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLInputElement>(null);
+  const [manifest, setManifest] = useState<DeploymentManifest | null>(null);
+  const [publicBusy, setPublicBusy] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    let gone = false;
+    api
+      .deploymentManifest(id)
+      .then((m) => {
+        if (!gone) setManifest(m);
+      })
+      .catch(() => {
+        if (!gone) setManifest(null);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [id, dep?.conclusion]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        filterRef.current?.focus();
+      } else if (e.key === "Escape" && document.activeElement === filterRef.current) {
+        setFilter("");
+        filterRef.current?.blur();
+      } else if (e.key === "f" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setFollowing((prev) => {
+          const next = !prev;
+          toast(next ? "Following live logs" : "Log follow paused", next ? "go" : "off");
+          return next;
+        });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  async function togglePublicInspect() {
+    if (!dep) return;
+    setPublicBusy(true);
+    const nextVal = !dep.public_inspect;
+    try {
+      const updated = await api.patchDeployment(dep.id, { public_inspect: nextVal });
+      setDep(updated);
+      toast(nextVal ? "Manifest is now public" : "Manifest restricted to project members", nextVal ? "go" : "off");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Failed to update manifest visibility", "stop");
+    } finally {
+      setPublicBusy(false);
+    }
+  }
+
+  async function downloadSource() {
+    if (!dep) return;
+    try {
+      const res = await fetch(api.deploymentSourceUrl(dep.id), { credentials: "include" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body as { error?: string }).error || `HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `source-${dep.id.slice(0, 8)}.tar.gz`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast("Source archive downloaded", "go");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Source archive unavailable", "stop");
+    }
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -974,6 +1056,89 @@ function DeploymentDetail({ id }: { id: string }) {
         )}
       </section>
 
+      {/* Flight manifest & source pull (Bet 4 / Bet 5) */}
+      {dep && (
+        <section className="surface rounded-panel p-5 sm:px-8" aria-label="Flight manifest">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="text-[14px] font-semibold">Flight manifest</h2>
+              <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+                Runtime metadata, usage totals, and env key names. Secret values are never exposed.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={publicBusy}
+                onClick={togglePublicInspect}
+                data-testid="toggle-public-inspect"
+                className="inline-flex h-8 items-center gap-2 rounded-control border border-border bg-card px-3 text-[12.5px] font-medium transition-colors hover:bg-raised disabled:opacity-60"
+              >
+                <Lamp tone={dep.public_inspect ? "go" : "off"} size={7} />
+                {dep.public_inspect ? "Public inspect on" : "Public inspect off"}
+              </button>
+              {dep.repo_provider === "upload" && (
+                <Button variant="outline" size="sm" onClick={downloadSource}>
+                  <Download /> Download source
+                </Button>
+              )}
+            </div>
+          </div>
+          {manifest ? (
+            <div className="mt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
+                  <div className="text-[11.5px] text-muted-foreground">Preset</div>
+                  <div className="mt-0.5 truncate font-mono text-[12.5px]">{manifest.preset ?? "custom"}</div>
+                </div>
+                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
+                  <div className="text-[11.5px] text-muted-foreground">Runtime</div>
+                  <div className="mt-0.5 font-mono text-[12.5px]">{manifest.runtime}</div>
+                </div>
+                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
+                  <div className="text-[11.5px] text-muted-foreground">Build</div>
+                  <div className="mt-0.5 font-mono text-[12.5px] tabular">{manifest.usage.build_seconds}s</div>
+                </div>
+                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
+                  <div className="text-[11.5px] text-muted-foreground">Artifact</div>
+                  <div className="mt-0.5 font-mono text-[12.5px] tabular">{fmtBytes(manifest.usage.artifact_bytes)}</div>
+                </div>
+                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
+                  <div className="text-[11.5px] text-muted-foreground">Logs</div>
+                  <div className="mt-0.5 font-mono text-[12.5px] tabular">{fmtBytes(manifest.usage.log_bytes)}</div>
+                </div>
+              </div>
+              {manifest.env_keys.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-[12px] text-muted-foreground">Env keys:</span>
+                  {manifest.env_keys.map((k) => (
+                    <code key={k} className="rounded-chip border border-border bg-raised px-2 py-0.5 font-mono text-[11.5px]">
+                      {k}
+                    </code>
+                  ))}
+                </div>
+              )}
+              {dep.public_inspect && (
+                <div className="flex flex-wrap items-center gap-2 rounded-control border border-go/30 bg-go/10 px-3 py-2">
+                  <Lamp tone="go" size={7} />
+                  <span className="text-[12px] text-foreground">Public manifest URL</span>
+                  <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground">
+                    {`${window.location.origin}/api/v1/deployments/${dep.id}/manifest`}
+                  </code>
+                  <CopyButton
+                    value={`${window.location.origin}/api/v1/deployments/${dep.id}/manifest`}
+                    label="Copy public manifest URL"
+                    className="h-6 w-6 shrink-0"
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-3 text-[12.5px] text-muted-foreground">Loading manifest...</div>
+          )}
+        </section>
+      )}
+
       {/* Logs are always read at night. */}
       <section ref={logSectionRef} className="terminal relative flex h-[56vh] min-h-72 flex-col overflow-hidden rounded-panel" aria-label="Logs">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--t-rule)] px-3 py-2">
@@ -1026,9 +1191,10 @@ function DeploymentDetail({ id }: { id: string }) {
             <label className="flex h-7 items-center gap-1.5 rounded-[6px] bg-white/[0.06] px-2">
               <Search className="h-3.5 w-3.5 text-[var(--t-muted)]" />
               <input
+                ref={filterRef}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter"
+                placeholder="Filter (/)"
                 aria-label="Filter log lines"
                 className="w-20 bg-transparent text-[12.5px] text-white placeholder:text-[var(--t-muted)] focus:outline-none sm:w-36"
               />
@@ -1058,8 +1224,7 @@ function DeploymentDetail({ id }: { id: string }) {
           ) : filter ? (
             viewLines.map((l, i) =>
               logStream(l) === "step" ||
-              !logText(l)
-                .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
+              !stripAnsi(logText(l))
                 .toLowerCase()
                 .includes(filter.toLowerCase()) ? null : (
                 <div key={i} className={cn("flex gap-3", wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre")}>

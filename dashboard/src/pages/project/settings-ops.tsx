@@ -53,7 +53,7 @@ export function Environments({ id, project }: { id: string; project: Project | n
             setError("");
             try {
               await api.patchProject(id, {
-                config: { ...(project?.config ?? {}), preview_environments: e.target.checked },
+                config: { ...project?.config, preview_environments: e.target.checked },
               });
               setMsg(e.target.checked ? "Preview environments enabled." : "Preview environments disabled.");
             } catch (err) {

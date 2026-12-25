@@ -7,10 +7,12 @@ import { toast } from "@/components/Toast";
 import { Avatar, Kbd, deployTone } from "@/components/ui";
 import {
   Bell,
+  BookOpen,
   Copy,
   CornerDownLeft,
   ExternalLink,
   FolderKanban,
+  HardDrive,
   LayoutDashboard,
   Moon,
   PanelLeftClose,
@@ -44,6 +46,8 @@ const PAGES: Item[] = [
   { id: "nav:teams", label: "Teams", icon: <Users className="h-4 w-4" />, to: "/teams" },
   { id: "nav:notifications", label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/notifications" },
   { id: "nav:settings", label: "Settings", icon: <Settings className="h-4 w-4" />, to: "/settings" },
+  { id: "nav:dependencies", label: "Airspace and dependencies", hint: "external services, latency", icon: <HardDrive className="h-4 w-4" />, to: "/settings#account-dependencies" },
+  { id: "nav:docs", label: "Documentation", hint: "self-hosted guides", icon: <BookOpen className="h-4 w-4" />, to: "/docs" },
 ];
 
 const PROJECT_TABS: [string, string][] = [
@@ -56,6 +60,7 @@ const PROJECT_TABS: [string, string][] = [
   ["Environment", "environment"],
   ["Redirects", "redirects"],
   ["Cron", "cron"],
+  ["Services", "services"],
   ["Webhooks", "webhooks"],
   ["Settings", "settings"],
 ];

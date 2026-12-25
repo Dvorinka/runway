@@ -1,4 +1,4 @@
-import { dedupe, fetchCached, invalidate } from "@/lib/cache";
+import { dedupe, fetchCached, getEtag, invalidate, peek, setEtag } from "@/lib/cache";
 
 export interface Project {
   id: string;
@@ -73,7 +73,9 @@ export interface Deployment {
   status: string;
   conclusion: string | null;
   computed_status?: string | null;
+  container_id?: string | null;
   container_status: string | null;
+  public_inspect?: boolean;
   trigger?: string;
   error?: string | { message?: string; status?: string } | null;
   url?: string;
@@ -303,6 +305,10 @@ export interface TeamWebhook {
   status: string;
 }
 
+export interface UsageProject extends Omit<Usage, "days" | "projects"> {
+  project_id: string;
+}
+
 export interface Usage {
   days: number;
   deployments: number;
@@ -312,6 +318,63 @@ export interface Usage {
   artifact_bytes: number;
   image_bytes: number;
   bandwidth_bytes: number;
+  projects?: UsageProject[];
+}
+
+export interface DeploymentManifest {
+  id: string;
+  project_id: string;
+  environment_id: string;
+  branch: string;
+  commit_sha: string;
+  preset: string | null;
+  runtime: string;
+  status: string;
+  computed_status: string;
+  conclusion: string | null;
+  aliases: Record<string, string>;
+  env_keys: string[];
+  usage: { build_seconds: number; artifact_bytes: number; log_bytes: number };
+  created_at: string;
+  concluded_at: string | null;
+}
+
+export interface TeamKernStatus {
+  configured: boolean;
+  has_token: boolean;
+  url?: string;
+  project?: string;
+  updated_at?: string;
+}
+
+export interface DependencyItem {
+  id: string;
+  name: string;
+  layer: string;
+  control: "owned" | "self_hosted_third_party" | "external_saas" | "external_registry";
+  status: "active" | "dormant" | "overridden" | "unavailable";
+  target: string;
+  note: string;
+  replacement: string;
+}
+
+export interface PlatformDependencies {
+  summary: {
+    self_sufficiency_pct: number;
+    owned_count: number;
+    self_hosted_third_party_count: number;
+    external_active_count: number;
+    external_optional_off_count: number;
+    postgres_ms: number;
+    postgres_version: string;
+    docker_ms: number | null;
+    docker_version: string | null;
+    traefik_up: boolean;
+    devpush_runners_remaining: number;
+    total_runners: number;
+    overrides_active: number;
+  };
+  items: DependencyItem[];
 }
 
 export interface DeployHook {
@@ -371,11 +434,28 @@ function invalidateFor(path: string) {
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const run = async (): Promise<T> => {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (init?.headers) {
+      const h = new Headers(init.headers);
+      h.forEach((v, k) => {
+        headers[k] = v;
+      });
+    }
+    if (method === "GET") {
+      const cachedTag = getEtag(path);
+      if (cachedTag && peek(path) !== undefined) {
+        headers["if-none-match"] = cachedTag;
+      }
+    }
     const res = await fetch(path, {
       credentials: "include",
-      headers: { "content-type": "application/json" },
       ...init,
+      headers,
     });
+    if (res.status === 304 && method === "GET") {
+      const existing = peek<T>(path);
+      if (existing !== undefined) return existing;
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       const err = body as {
@@ -393,6 +473,10 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 204) {
       if (method !== "GET") invalidateFor(path);
       return undefined as T;
+    }
+    if (method === "GET") {
+      const etag = res.headers.get("etag");
+      if (etag) setEtag(path, etag);
     }
     const data = (await res.json()) as T;
     if (method !== "GET") invalidateFor(path);
@@ -562,6 +646,14 @@ export const api = {
       body: JSON.stringify(body),
     }),
   deployment: (id: string) => req<Deployment>(`/api/v1/deployments/${id}`),
+  patchDeployment: (id: string, body: { public_inspect: boolean }) =>
+    req<Deployment>(`/api/v1/deployments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deploymentManifest: (id: string) =>
+    req<DeploymentManifest>(`/api/v1/deployments/${id}/manifest`),
+  deploymentSourceUrl: (id: string) => `/api/v1/deployments/${id}/source`,
   updateMe: (body: { name?: string; username?: string; email?: string }) =>
     req<Me>("/api/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
   changePassword: (current_password: string, new_password: string) =>
@@ -823,6 +915,7 @@ export const api = {
     req<Record<"images" | "containers" | "volumes" | "build_cache", { count: number; size: number }>>(
       "/api/v1/admin/system",
     ),
+  adminDependencies: () => req<PlatformDependencies>("/api/v1/admin/dependencies"),
 
   nodes: () => req<{ nodes: RemoteNode[] }>("/api/v1/admin/nodes"),
   createNode: (body: { name: string; host: string; docker_url: string }) =>
@@ -921,6 +1014,15 @@ export const api = {
   deleteTeamWebhook: (teamId: string, webhookId: string) =>
     req<void>(`/api/v1/teams/${teamId}/webhooks/${webhookId}`, { method: "DELETE" }),
 
+  teamKern: (teamId: string) => req<TeamKernStatus>(`/api/v1/teams/${teamId}/kern`),
+  putTeamKern: (teamId: string, body: { url: string; token: string; project: string }) =>
+    req<TeamKernStatus>(`/api/v1/teams/${teamId}/kern`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteTeamKern: (teamId: string) =>
+    req<void>(`/api/v1/teams/${teamId}/kern`, { method: "DELETE" }),
+
   storage: (teamId: string) =>
     req<{ storage: Storage[] }>(`/api/v1/teams/${teamId}/storage`),
   createStorage: (teamId: string, body: { name: string; type: string; engine?: string }) =>
@@ -1005,4 +1107,8 @@ export function deploymentLogsStream(id: string): EventSource {
 
 export function projectEventsStream(projectId: string): EventSource {
   return new EventSource(`/api/v1/projects/${projectId}/events`);
+}
+
+export function towerEventsStream(): EventSource {
+  return new EventSource("/api/v1/events/tower");
 }

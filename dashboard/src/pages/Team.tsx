@@ -8,12 +8,14 @@ import {
   type Storage,
   type TeamDetail,
   type TeamInvite,
+  type TeamKernStatus,
   type TeamWebhook,
 } from "@/lib/api";
 import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyState, Field, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Lamp } from "@/components/brand";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { AuditFeed } from "@/components/AuditFeed";
-import { Cloud, Database, MailPlus, ScrollText, SlidersHorizontal, Trash2, Users, Webhook } from "@/components/icons";
+import { Cloud, Database, Hammer, MailPlus, ScrollText, SlidersHorizontal, Trash2, Users, Webhook } from "@/components/icons";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -548,6 +550,137 @@ function Cloudflare({ teamId, admin }: { teamId: string; admin: boolean }) {
   );
 }
 
+function KernExecutor({ teamId, admin }: { teamId: string; admin: boolean }) {
+  const [status, setStatus] = useState<TeamKernStatus | null>(null);
+  const [url, setUrl] = useState("");
+  const [project, setProject] = useState("");
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+
+  const load = useCallback(() => {
+    api
+      .teamKern(teamId)
+      .then((s) => {
+        setStatus(s);
+        if (s.url) setUrl(s.url);
+        if (s.project) setProject(s.project);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load KERN status"));
+  }, [teamId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setMsg("");
+    setBusy(true);
+    try {
+      const next = await api.putTeamKern(teamId, {
+        url: url.trim(),
+        project: project.trim(),
+        token: token.trim(),
+      });
+      setStatus(next);
+      setToken("");
+      setMsg("KERN executor credentials saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnect() {
+    setError("");
+    setMsg("");
+    setBusy(true);
+    try {
+      await api.deleteTeamKern(teamId);
+      setToken("");
+      setMsg("Team KERN credentials removed. Projects fall back to instance env.");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Disconnect failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="p-5">
+      <SectionHead
+        icon={Hammer}
+        title="KERN executor"
+        action={
+          <span className="inline-flex items-center gap-2 text-[12.5px] font-medium">
+            <Lamp tone={status?.configured ? "go" : "off"} size={7} />
+            {status?.configured ? "Configured" : "Instance default"}
+          </span>
+        }
+      >
+        Team-scoped credentials for offloading static and server builds to a KERN control plane.
+        Tokens are encrypted at rest and never returned.
+      </SectionHead>
+      {status?.configured && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-raised/50 px-3 py-2.5 text-[13px]">
+          <div className="min-w-0">
+            <div className="truncate font-mono text-[12.5px] text-foreground">{status.url}</div>
+            <div className="mt-0.5 text-[12px] text-muted-foreground">
+              Project <span className="font-mono">{status.project}</span>
+              {status.updated_at ? ` - updated ${new Date(status.updated_at).toLocaleDateString()}` : ""}
+            </div>
+          </div>
+          {admin && (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={disconnect}>
+              Disconnect
+            </Button>
+          )}
+        </div>
+      )}
+      {admin ? (
+        <form onSubmit={save} className="grid grid-cols-1 gap-2 sm:grid-cols-[1.4fr_0.9fr_1.1fr_auto]">
+          <Input
+            type="url"
+            placeholder="https://kern.example.com"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            required
+          />
+          <Input
+            placeholder="project slug"
+            value={project}
+            onChange={(e) => setProject(e.target.value)}
+            className="font-mono"
+            required
+          />
+          <Input
+            type="password"
+            autoComplete="new-password"
+            placeholder={status?.configured ? "New token to rotate" : "KERN API token"}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            required
+          />
+          <Button type="submit" size="sm" disabled={busy}>
+            {busy ? "Saving..." : "Save"}
+          </Button>
+        </form>
+      ) : (
+        !status?.configured && (
+          <p className="text-xs text-muted-foreground">No team KERN credentials configured.</p>
+        )
+      )}
+      {msg && <p className="mt-2 text-xs text-go">{msg}</p>}
+      <Err msg={error} />
+    </Card>
+  );
+}
+
 function Audit({ teamId }: { teamId: string }) {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [error, setError] = useState("");
@@ -646,6 +779,7 @@ export default function TeamPage({ me }: { me: Me }) {
   groups.push(
     { id: "storage", title: "Storage", icon: Database, section: "Integrations", bare: true, body: <StorageSection teamId={team.id} admin={admin} /> },
     { id: "cloudflare", title: "Cloudflare", icon: Cloud, bare: true, body: <Cloudflare teamId={team.id} admin={admin} /> },
+    { id: "kern", title: "KERN executor", icon: Hammer, bare: true, body: <KernExecutor teamId={team.id} admin={admin} /> },
     { id: "webhooks", title: "Webhooks", icon: Webhook, bare: true, body: <Webhooks teamId={team.id} admin={admin} /> },
   );
   if (admin) groups.push({ id: "audit", title: "Audit log", icon: ScrollText, bare: true, body: <Audit teamId={team.id} /> });

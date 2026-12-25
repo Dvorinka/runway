@@ -62,6 +62,10 @@ export function prefetchRoute(to: string): void {
     void import("@/pages/Settings").catch(() => {});
     return;
   }
+  if (path === "/docs" || path.startsWith("/docs/")) {
+    void import("@/pages/Docs").catch(() => {});
+    return;
+  }
 
   const teamMatch = path.match(/^\/teams\/([^/]+)$/);
   if (teamMatch) {

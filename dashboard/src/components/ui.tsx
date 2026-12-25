@@ -854,8 +854,8 @@ export function CardFooter({
       {doc ? (
         <a
           href={doc}
-          target="_blank"
-          rel="noreferrer"
+          target={doc.startsWith("http") ? "_blank" : undefined}
+          rel={doc.startsWith("http") ? "noreferrer" : undefined}
           className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
         >
           {docLabel ?? "Learn more"}

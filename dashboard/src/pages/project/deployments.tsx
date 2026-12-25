@@ -3,7 +3,7 @@ import { EmptyState, Segmented, Skeleton, isFailed } from "@/components/ui";
 import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { DeployButton } from "@/components/DeployButton";
 import { Preflight } from "@/components/Preflight";
-import { cn, groupByDay } from "@/lib/utils";
+import { groupByDay } from "@/lib/utils";
 import { Rocket, Upload } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";

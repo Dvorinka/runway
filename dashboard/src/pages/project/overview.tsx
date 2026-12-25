@@ -5,7 +5,7 @@ import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { DeployButton } from "@/components/DeployButton";
 import { LivePreview } from "@/components/LivePreview";
 import { Preflight } from "@/components/Preflight";
-import { cn, duration, firstLine, fmtBytes } from "@/lib/utils";
+import { duration, firstLine, fmtBytes } from "@/lib/utils";
 import { useCached } from "@/lib/cache";
 import { GitBranch, GitCommitHorizontal, History, Rocket, ScrollText } from "@/components/icons";
 import { useEffect, useState } from "react";

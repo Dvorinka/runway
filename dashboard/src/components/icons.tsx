@@ -51,7 +51,7 @@ const GEAR =
 /* ---------- Airfield: the product's own nouns ------------------------ */
 
 /** Deploy: the logo's route, leaving the runway and climbing. */
-export const Rocket = icon(
+export const Rocket = /*#__PURE__*/ icon(
   "Rocket",
   <>
     <path d="M2.5 19.5H9Q16 19.5 19.5 5" />
@@ -62,7 +62,7 @@ export const Rocket = icon(
 export const Takeoff = Rocket;
 
 /** Overview: the apron from above, one stand lit. */
-export const LayoutDashboard = icon(
+export const LayoutDashboard = /*#__PURE__*/ icon(
   "LayoutDashboard",
   <>
     <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
@@ -73,7 +73,7 @@ export const LayoutDashboard = icon(
 );
 
 /** Projects: a hangar with its door light on. */
-export const FolderKanban = icon(
+export const FolderKanban = /*#__PURE__*/ icon(
   "FolderKanban",
   <>
     <path d="M2.5 20h19" />
@@ -86,7 +86,7 @@ export const Hangar = FolderKanban;
 export const FolderGit2 = FolderKanban;
 
 /** Activity: the logbook, latest entry lit. */
-export const ScrollText = icon(
+export const ScrollText = /*#__PURE__*/ icon(
   "ScrollText",
   <>
     <rect x="5" y="3.5" width="14" height="17" rx="2.5" />
@@ -96,7 +96,7 @@ export const ScrollText = icon(
 );
 
 /** Usage: a pie with its largest share pulled out. */
-export const PieChart = icon(
+export const PieChart = /*#__PURE__*/ icon(
   "PieChart",
   <>
     <path d="M19 13A8 8 0 1 1 11 5" />
@@ -106,7 +106,7 @@ export const PieChart = icon(
 );
 
 /** Analytics: traffic climbing, latest point lit. */
-export const BarChart3 = icon(
+export const BarChart3 = /*#__PURE__*/ icon(
   "BarChart3",
   <>
     <path d="M3.5 3.5v14a3 3 0 0 0 3 3h14" />
@@ -116,7 +116,7 @@ export const BarChart3 = icon(
 );
 
 /** Speed: an airspeed dial. */
-export const Gauge = icon(
+export const Gauge = /*#__PURE__*/ icon(
   "Gauge",
   <>
     <path d="M4.5 17.5a8.5 8.5 0 1 1 15 0" />
@@ -127,7 +127,7 @@ export const Gauge = icon(
 );
 
 /** Notifications: the beacon. */
-export const Bell = icon(
+export const Bell = /*#__PURE__*/ icon(
   "Bell",
   <>
     <path d="M12 3.5v1.5" />
@@ -137,7 +137,7 @@ export const Bell = icon(
 );
 
 /** Teams: crew, the second member lit. */
-export const Users = icon(
+export const Users = /*#__PURE__*/ icon(
   "Users",
   <>
     <circle cx="9" cy="8.5" r="3.2" />
@@ -147,7 +147,7 @@ export const Users = icon(
   </>,
 );
 
-export const User = icon(
+export const User = /*#__PURE__*/ icon(
   "User",
   <>
     <circle className="ic-a" cx="12" cy="8.5" r="3.3" />
@@ -156,7 +156,7 @@ export const User = icon(
 );
 export const UserRound = User;
 
-export const UserCog = icon(
+export const UserCog = /*#__PURE__*/ icon(
   "UserCog",
   <>
     <circle cx="10" cy="8.5" r="3.2" />
@@ -166,7 +166,7 @@ export const UserCog = icon(
   </>,
 );
 
-export const UserMinus = icon(
+export const UserMinus = /*#__PURE__*/ icon(
   "UserMinus",
   <>
     <circle cx="10" cy="8.5" r="3.2" />
@@ -176,7 +176,7 @@ export const UserMinus = icon(
 );
 
 /** Settings: a gear with a lit hub. */
-export const Settings = icon(
+export const Settings = /*#__PURE__*/ icon(
   "Settings",
   <>
     <path d={GEAR} />
@@ -184,7 +184,7 @@ export const Settings = icon(
   </>,
 );
 
-export const SlidersHorizontal = icon(
+export const SlidersHorizontal = /*#__PURE__*/ icon(
   "SlidersHorizontal",
   <>
     <path d="M4 7h6M14 7h6M4 12h10M18 12h2M4 17h3M11 17h9" />
@@ -195,7 +195,7 @@ export const SlidersHorizontal = icon(
 );
 
 /** Logs: the terminal, cursor lit. */
-export const SquareTerminal = icon(
+export const SquareTerminal = /*#__PURE__*/ icon(
   "SquareTerminal",
   <>
     <rect x="3.5" y="4" width="17" height="16" rx="3" />
@@ -205,7 +205,7 @@ export const SquareTerminal = icon(
 );
 
 /** Domains. */
-export const Globe = icon(
+export const Globe = /*#__PURE__*/ icon(
   "Globe",
   <>
     <circle cx="12" cy="12" r="8.5" />
@@ -215,7 +215,7 @@ export const Globe = icon(
 );
 
 /** Environment variables and passwords. */
-export const KeyRound = icon(
+export const KeyRound = /*#__PURE__*/ icon(
   "KeyRound",
   <>
     <circle cx="8.5" cy="15.5" r="4" />
@@ -225,7 +225,7 @@ export const KeyRound = icon(
 );
 
 /** Redirects: two lanes, the new one lit. */
-export const ArrowRightLeft = icon(
+export const ArrowRightLeft = /*#__PURE__*/ icon(
   "ArrowRightLeft",
   <>
     <path className="ic-as" d="M4 8h15M15.5 4.5 19 8l-3.5 3.5" />
@@ -234,7 +234,7 @@ export const ArrowRightLeft = icon(
 );
 
 /** Cron. */
-export const Clock = icon(
+export const Clock = /*#__PURE__*/ icon(
   "Clock",
   <>
     <circle cx="12" cy="12" r="8.5" />
@@ -244,7 +244,7 @@ export const Clock = icon(
 );
 
 /** Webhooks: one signal fanned out to two endpoints. */
-export const Webhook = icon(
+export const Webhook = /*#__PURE__*/ icon(
   "Webhook",
   <>
     <circle cx="6" cy="17.5" r="2.3" />
@@ -254,7 +254,7 @@ export const Webhook = icon(
   </>,
 );
 
-export const GitBranch = icon(
+export const GitBranch = /*#__PURE__*/ icon(
   "GitBranch",
   <>
     <circle cx="7" cy="5.5" r="2" />
@@ -264,7 +264,7 @@ export const GitBranch = icon(
   </>,
 );
 
-export const GitCommitHorizontal = icon(
+export const GitCommitHorizontal = /*#__PURE__*/ icon(
   "GitCommitHorizontal",
   <>
     <path d="M3.5 12h5M15.5 12h5" />
@@ -273,7 +273,7 @@ export const GitCommitHorizontal = icon(
   </>,
 );
 
-export const Database = icon(
+export const Database = /*#__PURE__*/ icon(
   "Database",
   <>
     <ellipse cx="12" cy="6.5" rx="7" ry="2.8" />
@@ -283,7 +283,7 @@ export const Database = icon(
   </>,
 );
 
-export const Server = icon(
+export const Server = /*#__PURE__*/ icon(
   "Server",
   <>
     <rect x="3.5" y="4" width="17" height="7" rx="2" />
@@ -294,7 +294,7 @@ export const Server = icon(
   </>,
 );
 
-export const HardDrive = icon(
+export const HardDrive = /*#__PURE__*/ icon(
   "HardDrive",
   <>
     <rect x="3.5" y="13" width="17" height="6.5" rx="2" />
@@ -303,9 +303,9 @@ export const HardDrive = icon(
   </>,
 );
 
-export const Cloud = icon("Cloud", <path d="M7.5 18.5a4.5 4.5 0 0 1-.7-8.95 6 6 0 0 1 11.5 1.55 3.75 3.75 0 0 1-1.05 7.4z" />);
+export const Cloud = /*#__PURE__*/ icon("Cloud", <path d="M7.5 18.5a4.5 4.5 0 0 1-.7-8.95 6 6 0 0 1 11.5 1.55 3.75 3.75 0 0 1-1.05 7.4z" />);
 
-export const AppWindow = icon(
+export const AppWindow = /*#__PURE__*/ icon(
   "AppWindow",
   <>
     <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
@@ -315,7 +315,7 @@ export const AppWindow = icon(
   </>,
 );
 
-export const Shield = icon(
+export const Shield = /*#__PURE__*/ icon(
   "Shield",
   <>
     <path d={SHIELD} />
@@ -323,7 +323,7 @@ export const Shield = icon(
   </>,
 );
 
-export const ShieldCheck = icon(
+export const ShieldCheck = /*#__PURE__*/ icon(
   "ShieldCheck",
   <>
     <path d={SHIELD} />
@@ -331,7 +331,7 @@ export const ShieldCheck = icon(
   </>,
 );
 
-export const Smartphone = icon(
+export const Smartphone = /*#__PURE__*/ icon(
   "Smartphone",
   <>
     <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
@@ -340,7 +340,7 @@ export const Smartphone = icon(
 );
 
 /** Build: a hammer. */
-export const Hammer = icon(
+export const Hammer = /*#__PURE__*/ icon(
   "Hammer",
   <>
     <path d="M11.3 10.3 19.6 18.6" />
@@ -348,7 +348,7 @@ export const Hammer = icon(
   </>,
 );
 
-export const Mail = icon(
+export const Mail = /*#__PURE__*/ icon(
   "Mail",
   <>
     <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" />
@@ -356,7 +356,7 @@ export const Mail = icon(
   </>,
 );
 
-export const MailPlus = icon(
+export const MailPlus = /*#__PURE__*/ icon(
   "MailPlus",
   <>
     <path d="M20.5 12V8a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 8v8A2.5 2.5 0 0 0 6 18.5h7" />
@@ -365,7 +365,7 @@ export const MailPlus = icon(
   </>,
 );
 
-export const BookOpen = icon(
+export const BookOpen = /*#__PURE__*/ icon(
   "BookOpen",
   <>
     <path d="M12 7c-1.8-1.5-4.3-2.2-8.5-2.2v13c4.2 0 6.7.7 8.5 2.2 1.8-1.5 4.3-2.2 8.5-2.2v-13c-4.2 0-6.7.7-8.5 2.2zM12 7v13" />
@@ -373,7 +373,7 @@ export const BookOpen = icon(
   </>,
 );
 
-export const Keyboard = icon(
+export const Keyboard = /*#__PURE__*/ icon(
   "Keyboard",
   <>
     <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
@@ -385,7 +385,7 @@ export const Keyboard = icon(
   </>,
 );
 
-export const History = icon(
+export const History = /*#__PURE__*/ icon(
   "History",
   <>
     <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" />
@@ -396,9 +396,9 @@ export const History = icon(
 
 /* ---------- Status ---------------------------------------------------- */
 
-export const Circle = icon("Circle", <circle cx="12" cy="12" r="8.5" />);
+export const Circle = /*#__PURE__*/ icon("Circle", <circle cx="12" cy="12" r="8.5" />);
 
-export const CheckCircle2 = icon(
+export const CheckCircle2 = /*#__PURE__*/ icon(
   "CheckCircle2",
   <>
     <circle cx="12" cy="12" r="8.5" />
@@ -407,7 +407,7 @@ export const CheckCircle2 = icon(
 );
 export const CircleCheck = CheckCircle2;
 
-export const CircleX = icon(
+export const CircleX = /*#__PURE__*/ icon(
   "CircleX",
   <>
     <circle cx="12" cy="12" r="8.5" />
@@ -415,7 +415,7 @@ export const CircleX = icon(
   </>,
 );
 
-export const AlertTriangle = icon(
+export const AlertTriangle = /*#__PURE__*/ icon(
   "AlertTriangle",
   <>
     <path d={TRIANGLE} />
@@ -426,7 +426,7 @@ export const AlertTriangle = icon(
 export const TriangleAlert = AlertTriangle;
 
 /** App down: a heart with a crack through it. */
-export const HeartCrack = icon(
+export const HeartCrack = /*#__PURE__*/ icon(
   "HeartCrack",
   <>
     <path d="M12 19.5s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10z" />
@@ -436,7 +436,7 @@ export const HeartCrack = icon(
 
 /* ---------- Folders and files ---------------------------------------- */
 
-export const FolderPlus = icon(
+export const FolderPlus = /*#__PURE__*/ icon(
   "FolderPlus",
   <>
     <path d={FOLDER} />
@@ -444,7 +444,7 @@ export const FolderPlus = icon(
   </>,
 );
 
-export const FolderUp = icon(
+export const FolderUp = /*#__PURE__*/ icon(
   "FolderUp",
   <>
     <path d={FOLDER} />
@@ -452,7 +452,7 @@ export const FolderUp = icon(
   </>,
 );
 
-export const FolderX = icon(
+export const FolderX = /*#__PURE__*/ icon(
   "FolderX",
   <>
     <path d={FOLDER} />
@@ -460,7 +460,7 @@ export const FolderX = icon(
   </>,
 );
 
-export const FolderTree = icon(
+export const FolderTree = /*#__PURE__*/ icon(
   "FolderTree",
   <>
     <path d="M5 4v12a1.5 1.5 0 0 0 1.5 1.5H10M5 8.5h5" />
@@ -469,7 +469,7 @@ export const FolderTree = icon(
   </>,
 );
 
-export const Copy = icon(
+export const Copy = /*#__PURE__*/ icon(
   "Copy",
   <>
     <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
@@ -477,7 +477,7 @@ export const Copy = icon(
   </>,
 );
 
-export const Trash2 = icon(
+export const Trash2 = /*#__PURE__*/ icon(
   "Trash2",
   <>
     <path d="M4.5 7h15M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7" />
@@ -486,7 +486,7 @@ export const Trash2 = icon(
   </>,
 );
 
-export const Link2 = icon(
+export const Link2 = /*#__PURE__*/ icon(
   "Link2",
   <>
     <path d="M9.5 16H8a4 4 0 0 1 0-8h1.5M14.5 8H16a4 4 0 0 1 0 8h-1.5" />
@@ -494,7 +494,7 @@ export const Link2 = icon(
   </>,
 );
 
-export const Upload = icon(
+export const Upload = /*#__PURE__*/ icon(
   "Upload",
   <>
     <path className="ic-as" d="M12 15.5v-11M7.5 9 12 4.5 16.5 9" />
@@ -502,7 +502,7 @@ export const Upload = icon(
   </>,
 );
 
-export const Download = icon(
+export const Download = /*#__PURE__*/ icon(
   "Download",
   <>
     <path className="ic-as" d="M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5" />
@@ -512,7 +512,7 @@ export const Download = icon(
 
 /* ---------- Lists ------------------------------------------------------ */
 
-export const List = icon(
+export const List = /*#__PURE__*/ icon(
   "List",
   <>
     <path d="M9 6.5h11M9 12h11M9 17.5h11" />
@@ -522,7 +522,7 @@ export const List = icon(
   </>,
 );
 
-export const LayoutGrid = icon(
+export const LayoutGrid = /*#__PURE__*/ icon(
   "LayoutGrid",
   <>
     <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
@@ -532,9 +532,9 @@ export const LayoutGrid = icon(
   </>,
 );
 
-export const ListFilter = icon("ListFilter", <path d="M4 7h16M7 12h10M10 17h4" />);
+export const ListFilter = /*#__PURE__*/ icon("ListFilter", <path d="M4 7h16M7 12h10M10 17h4" />);
 
-export const ListPlus = icon(
+export const ListPlus = /*#__PURE__*/ icon(
   "ListPlus",
   <>
     <path d="M4 7h12M4 12h12M4 17h7" />
@@ -542,7 +542,7 @@ export const ListPlus = icon(
   </>,
 );
 
-export const ListChecks = icon(
+export const ListChecks = /*#__PURE__*/ icon(
   "ListChecks",
   <>
     <path d="M11.5 7h8.5M11.5 12h8.5M11.5 17h8.5" />
@@ -551,7 +551,7 @@ export const ListChecks = icon(
   </>,
 );
 
-export const ListOrdered = icon(
+export const ListOrdered = /*#__PURE__*/ icon(
   "ListOrdered",
   <>
     <path d="M10.5 6.5h9.5M10.5 12h9.5M10.5 17.5h9.5" />
@@ -562,24 +562,24 @@ export const ListOrdered = icon(
 
 /* ---------- Plain utility glyphs -------------------------------------- */
 
-export const Plus = icon("Plus", <path d="M12 5v14M5 12h14" />);
-export const X = icon("X", <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />);
-export const Check = icon("Check", <path d="M5 12.5l4.5 4.5L19 7.5" />);
-export const CheckCheck = icon("CheckCheck", <path d="M2.5 12.5l4 4L15 8M11.5 16l.5.5L20.5 8" />);
-export const ChevronRight = icon("ChevronRight", <path d="M9.5 6l6 6-6 6" />);
-export const ChevronsUpDown = icon("ChevronsUpDown", <path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4" />);
-export const ArrowLeft = icon("ArrowLeft", <path d="M19 12H5M11 6l-6 6 6 6" />);
-export const ArrowDown = icon("ArrowDown", <path d="M12 5v14M6 13l6 6 6-6" />);
-export const ArrowUpRight = icon("ArrowUpRight", <path d="M7 17 17 7M9 7h8v8" />);
-export const ArrowDownRight = icon("ArrowDownRight", <path d="M7 7l10 10M17 9v8H9" />);
-export const ArrowUpToLine = icon("ArrowUpToLine", <path d="M5 4.5h14M12 20V9M7.5 13.5 12 9l4.5 4.5" />);
-export const CornerDownLeft = icon("CornerDownLeft", <path d="M19 5v6.5a3 3 0 0 1-3 3H5M9 10.5l-4 4 4 4" />);
-export const ExternalLink = icon(
+export const Plus = /*#__PURE__*/ icon("Plus", <path d="M12 5v14M5 12h14" />);
+export const X = /*#__PURE__*/ icon("X", <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />);
+export const Check = /*#__PURE__*/ icon("Check", <path d="M5 12.5l4.5 4.5L19 7.5" />);
+export const CheckCheck = /*#__PURE__*/ icon("CheckCheck", <path d="M2.5 12.5l4 4L15 8M11.5 16l.5.5L20.5 8" />);
+export const ChevronRight = /*#__PURE__*/ icon("ChevronRight", <path d="M9.5 6l6 6-6 6" />);
+export const ChevronsUpDown = /*#__PURE__*/ icon("ChevronsUpDown", <path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4" />);
+export const ArrowLeft = /*#__PURE__*/ icon("ArrowLeft", <path d="M19 12H5M11 6l-6 6 6 6" />);
+export const ArrowDown = /*#__PURE__*/ icon("ArrowDown", <path d="M12 5v14M6 13l6 6 6-6" />);
+export const ArrowUpRight = /*#__PURE__*/ icon("ArrowUpRight", <path d="M7 17 17 7M9 7h8v8" />);
+export const ArrowDownRight = /*#__PURE__*/ icon("ArrowDownRight", <path d="M7 7l10 10M17 9v8H9" />);
+export const ArrowUpToLine = /*#__PURE__*/ icon("ArrowUpToLine", <path d="M5 4.5h14M12 20V9M7.5 13.5 12 9l4.5 4.5" />);
+export const CornerDownLeft = /*#__PURE__*/ icon("CornerDownLeft", <path d="M19 5v6.5a3 3 0 0 1-3 3H5M9 10.5l-4 4 4 4" />);
+export const ExternalLink = /*#__PURE__*/ icon(
   "ExternalLink",
   <path d="M13.5 4.5h6v6M19.5 4.5 11 13M17.5 14v3.5a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2H10" />,
 );
-export const Menu = icon("Menu", <path d="M4 7h16M4 12h16M4 17h9" />);
-export const MoreHorizontal = icon(
+export const Menu = /*#__PURE__*/ icon("Menu", <path d="M4 7h16M4 12h16M4 17h9" />);
+export const MoreHorizontal = /*#__PURE__*/ icon(
   "MoreHorizontal",
   <>
     <Pip x={6} y={12} r={1.4} />
@@ -587,7 +587,7 @@ export const MoreHorizontal = icon(
     <Pip x={18} y={12} r={1.4} />
   </>,
 );
-export const Search = icon(
+export const Search = /*#__PURE__*/ icon(
   "Search",
   <>
     <circle cx="10.5" cy="10.5" r="6.5" />
@@ -595,14 +595,14 @@ export const Search = icon(
     <path className="ic-as" d="M7.6 9.6a3 3 0 0 1 2-2" />
   </>,
 );
-export const Eye = icon(
+export const Eye = /*#__PURE__*/ icon(
   "Eye",
   <>
     <path d={EYE} />
     <circle className="ic-a" cx="12" cy="12" r="2.6" />
   </>,
 );
-export const EyeOff = icon(
+export const EyeOff = /*#__PURE__*/ icon(
   "EyeOff",
   <>
     <path d={EYE} />
@@ -610,49 +610,49 @@ export const EyeOff = icon(
     <path d="M4 4l16 16" />
   </>,
 );
-export const RefreshCw = icon(
+export const RefreshCw = /*#__PURE__*/ icon(
   "RefreshCw",
   <path d="M19.5 9A8 8 0 0 0 5.6 7.2L4 9M4 4.5V9h4.5M4.5 15a8 8 0 0 0 13.9 1.8L20 15M20 19.5V15h-4.5" />,
 );
-export const Repeat = icon(
+export const Repeat = /*#__PURE__*/ icon(
   "Repeat",
   <path d="M4.5 11V9.5a3 3 0 0 1 3-3H19M16 3.5l3 3-3 3M19.5 13v1.5a3 3 0 0 1-3 3H5M8 20.5l-3-3 3-3" />,
 );
-export const Play = icon("Play", <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.3-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z" />);
-export const Pause = icon("Pause", <path d="M8.5 5.5v13M15.5 5.5v13" />);
-export const LogOut = icon(
+export const Play = /*#__PURE__*/ icon("Play", <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.3-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z" />);
+export const Pause = /*#__PURE__*/ icon("Pause", <path d="M8.5 5.5v13M15.5 5.5v13" />);
+export const LogOut = /*#__PURE__*/ icon(
   "LogOut",
   <path d="M14.5 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h7.5M10.5 12h10M17 8.5l3.5 3.5-3.5 3.5" />,
 );
-export const Monitor = icon(
+export const Monitor = /*#__PURE__*/ icon(
   "Monitor",
   <>
     <rect x="3" y="4.5" width="18" height="12" rx="2.5" />
     <path d="M8.5 20.5h7M12 16.5v4" />
   </>,
 );
-export const Sun = icon(
+export const Sun = /*#__PURE__*/ icon(
   "Sun",
   <>
     <circle className="ic-a" cx="12" cy="12" r="3.4" />
     <path d="M18.3 12h2.2M16.45 7.55l1.56-1.56M12 5.7V3.5M7.55 7.55 5.99 5.99M5.7 12H3.5M7.55 16.45l-1.56 1.56M12 18.3v2.2M16.45 16.45l1.56 1.56" />
   </>,
 );
-export const Moon = icon(
+export const Moon = /*#__PURE__*/ icon(
   "Moon",
   <>
     <path d="M20 14.2A8 8 0 1 1 9.8 4a6.5 6.5 0 0 0 10.2 10.2z" />
     <Dot x={17.5} y={5.5} r={1.2} />
   </>,
 );
-export const PanelLeftClose = icon(
+export const PanelLeftClose = /*#__PURE__*/ icon(
   "PanelLeftClose",
   <>
     <rect x="3.5" y="4" width="17" height="16" rx="3" />
     <path d="M9.5 4v16M15.5 9.5 13 12l2.5 2.5" />
   </>,
 );
-export const PanelLeftOpen = icon(
+export const PanelLeftOpen = /*#__PURE__*/ icon(
   "PanelLeftOpen",
   <>
     <rect x="3.5" y="4" width="17" height="16" rx="3" />

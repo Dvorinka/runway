@@ -1,7 +1,7 @@
-import { api, type AppNotification, type Deployment, type Project } from "@/lib/api";
+import { api, towerEventsStream, type AppNotification, type Deployment, type Project } from "@/lib/api";
 import { peek, setCache, useCached } from "@/lib/cache";
 import { isRunning } from "@/components/ui";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 export interface TowerData {
   projects: Project[] | null;
@@ -19,19 +19,19 @@ export function TowerProvider({ children }: { children: React.ReactNode }) {
   const { data: projRes, refresh: refreshProj } = useCached(
     "/api/v1/projects",
     () => api.projects(),
-    { ttl: 15_000, interval: 45_000 },
+    { ttl: 15_000, interval: 60_000 },
   );
   const { data: notifRes, refresh: refreshNotif } = useCached(
     "/api/v1/notifications",
     () => api.notifications(),
-    { ttl: 15_000, interval: 30_000 },
+    { ttl: 15_000, interval: 45_000 },
   );
 
   const [fast, setFast] = useState(false);
   const { data: depRes, refresh: refreshDeps } = useCached(
     "/api/v1/deployments?limit=500&hours=336",
     () => api.deploymentsIndex({ hours: 336, limit: 500 }),
-    { ttl: 4_500, interval: fast ? 5_000 : 20_000 },
+    { ttl: 4_500, interval: fast ? 8_000 : 45_000 },
   );
 
   const running = useMemo(
@@ -42,6 +42,53 @@ export function TowerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setFast(running.length > 0);
   }, [running.length]);
+
+  // Single-binary live push: revalidate only the affected slice on SSE wake,
+  // with adaptive polling above as the disconnect fallback.
+  const pendingRef = useRef<{ deps: boolean; proj: boolean; notif: boolean }>({
+    deps: false,
+    proj: false,
+    notif: false,
+  });
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+    let timer: number | undefined;
+    const es = towerEventsStream();
+    const flush = () => {
+      timer = undefined;
+      const p = pendingRef.current;
+      if (p.deps) {
+        p.deps = false;
+        refreshDeps(true);
+      }
+      if (p.proj) {
+        p.proj = false;
+        refreshProj(true);
+      }
+      if (p.notif) {
+        p.notif = false;
+        refreshNotif(true);
+      }
+    };
+    es.onmessage = (ev) => {
+      const kind = String(ev.data || "");
+      if (kind === "deployments") {
+        pendingRef.current.deps = true;
+        pendingRef.current.proj = true;
+      } else if (kind === "projects") {
+        pendingRef.current.proj = true;
+      } else if (kind === "notifications") {
+        pendingRef.current.notif = true;
+      } else {
+        return;
+      }
+      if (timer === undefined) timer = window.setTimeout(flush, 250);
+    };
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      es.close();
+    };
+  }, [refreshDeps, refreshProj, refreshNotif]);
 
   const setUnread = useCallback((next: number) => {
     const cur = peek<{ notifications: AppNotification[]; unread: number }>("/api/v1/notifications");

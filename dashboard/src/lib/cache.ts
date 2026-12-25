@@ -7,6 +7,7 @@ interface Entry<T = unknown> {
 
 const DEFAULT_TTL = 15_000;
 const store = new Map<string, Entry>();
+const etags = new Map<string, string>();
 const inflight = new Map<string, Promise<unknown>>();
 const listeners = new Map<string, Set<() => void>>();
 
@@ -18,6 +19,14 @@ function notify(key: string) {
 
 export function peek<T>(key: string): T | undefined {
   return store.get(key)?.data as T | undefined;
+}
+
+export function getEtag(key: string): string | undefined {
+  return etags.get(key);
+}
+
+export function setEtag(key: string, etag: string): void {
+  etags.set(key, etag);
 }
 
 export function setCache<T>(key: string, data: T): void {
@@ -65,6 +74,7 @@ export function invalidate(prefix?: string): void {
   if (!prefix) {
     const keys = [...new Set([...store.keys(), ...listeners.keys()])];
     store.clear();
+    etags.clear();
     for (const k of keys) notify(k);
     return;
   }
@@ -72,6 +82,7 @@ export function invalidate(prefix?: string): void {
   for (const k of store.keys()) {
     if (k.startsWith(prefix)) {
       store.delete(k);
+      etags.delete(k);
       affected.add(k);
     }
   }

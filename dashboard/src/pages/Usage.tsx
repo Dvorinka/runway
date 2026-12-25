@@ -167,10 +167,35 @@ export default function UsagePage() {
     const n = Number(days);
     setTotal(null);
     setRows(null);
-    api.teamUsage(teamId, n).then((u) => !gone && setTotal(u)).catch((e) => !gone && setError(e.message));
-    Promise.all(teamProjects.map((p) => api.projectUsage(p.id, n).then((u) => ({ p, u })).catch(() => null))).then(
-      (r) => !gone && setRows(r.filter((x): x is { p: Project; u: Usage } => x !== null)),
-    );
+    api
+      .teamUsage(teamId, n)
+      .then((u) => {
+        if (gone) return;
+        setTotal(u);
+        if (u.projects) {
+          const byId = new Map(teamProjects.map((p) => [p.id, p]));
+          setRows(
+            u.projects.flatMap((pu) => {
+              const p = byId.get(pu.project_id);
+              if (!p) return [];
+              const row: Usage = {
+                days: u.days,
+                deployments: pu.deployments,
+                succeeded: pu.succeeded,
+                failed: pu.failed,
+                build_seconds: pu.build_seconds,
+                artifact_bytes: pu.artifact_bytes,
+                image_bytes: pu.image_bytes,
+                bandwidth_bytes: pu.bandwidth_bytes,
+              };
+              return [{ p, u: row }];
+            }),
+          );
+        } else {
+          setRows([]);
+        }
+      })
+      .catch((e) => !gone && setError(e.message));
     api
       .deploymentsIndex({ hours: n * 24, limit: 500 })
       .then((r) => !gone && setDeps(r.deployments.filter((d) => teamProjects.some((p) => p.id === d.project_id))))

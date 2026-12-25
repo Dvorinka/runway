@@ -19,12 +19,19 @@ const COLORS: Record<number, string> = {
   97: "text-zinc-100",
 };
 
-const SGR = /\x1b\[([0-9;]*)m/g;
-const CSI = /\x1b\[[0-9;?]*([A-Za-z])/g;
+const ESC = String.fromCharCode(0x1b);
+const SGR = new RegExp(`${ESC}\\[([0-9;]*)m`, "g");
+const CSI = new RegExp(`${ESC}\\[[0-9;?]*([A-Za-z])`, "g");
+const ANSI_ANY = new RegExp(`${ESC}\\[[0-9;?]*[A-Za-z]`, "g");
+
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI_ANY, "");
+}
 
 export function Ansi({ text }: { text: string }) {
   let t = text.includes("\r") ? text.slice(text.lastIndexOf("\r") + 1) : text;
   t = t.replace(CSI, (s, c) => (c === "m" ? s : ""));
+  SGR.lastIndex = 0;
 
   const parts: ReactNode[] = [];
   let cls = "";

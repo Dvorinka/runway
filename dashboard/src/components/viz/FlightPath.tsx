@@ -68,7 +68,6 @@ function segment(from: number, to: number): string {
   return [start, ...mid, end].map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
 }
 
-const ROUTE_D = `M${S.x} ${S.y} C${C1.x} ${C1.y} ${C2.x.toFixed(1)} ${C2.y.toFixed(1)} ${M.x} ${M.y} L${B.x.toFixed(1)} ${B.y.toFixed(1)}`;
 const RUNWAY_D = `M${A.x.toFixed(1)} ${A.y.toFixed(1)} L${B.x.toFixed(1)} ${B.y.toFixed(1)}`;
 
 export interface Stage {
