@@ -4206,7 +4206,7 @@ async fn ship_static_volume(
 
 #[cfg(test)]
 mod tests {
-    use super::{once, sws_config};
+    use super::{once, sanitize_tree_links_blocking, sws_config};
     use serde_json::json;
 
     #[test]
