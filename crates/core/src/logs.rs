@@ -6,7 +6,9 @@
 //! `system` (worker messages), `runtime` (container output), and `step`
 //! (lifecycle phase markers the UI groups on).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 
 use chrono::Utc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -18,6 +20,10 @@ use crate::events::EventBus;
 pub struct LogStore {
     dir: PathBuf,
     bus: EventBus,
+    /// Per-deployment secret values scrubbed from every stored/broadcast
+    /// line. A build or app that echoes its environment must not leak
+    /// credentials into logs, SSE streams, or support exports.
+    redactions: Arc<RwLock<HashMap<String, Vec<String>>>>,
 }
 
 impl LogStore {
@@ -25,6 +31,7 @@ impl LogStore {
         Self {
             dir: Path::new(data_dir).join("logs"),
             bus,
+            redactions: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -32,9 +39,49 @@ impl LogStore {
         self.dir.join(format!("{deployment_id}.log"))
     }
 
+    /// Register secret values for a deployment; later log lines replace
+    /// every occurrence with `[REDACTED]`. Short values are ignored so
+    /// ordinary words are not mangled.
+    pub fn set_redactions(&self, deployment_id: &str, secrets: &[String]) {
+        let mut values: Vec<String> = secrets
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.len() >= 4)
+            .collect();
+        values.sort_by_key(|s| std::cmp::Reverse(s.len()));
+        values.dedup();
+        if let Ok(mut map) = self.redactions.write() {
+            if values.is_empty() {
+                map.remove(deployment_id);
+            } else {
+                map.insert(deployment_id.to_string(), values);
+            }
+        }
+    }
+
+    /// Scrub registered secrets from an arbitrary string (error reasons).
+    pub fn redact(&self, deployment_id: &str, text: &str) -> String {
+        let Some(values) = self
+            .redactions
+            .read()
+            .ok()
+            .and_then(|m| m.get(deployment_id).cloned())
+        else {
+            return text.to_string();
+        };
+        redact_values(text, &values)
+    }
+
+    pub fn clear_redactions(&self, deployment_id: &str) {
+        if let Ok(mut map) = self.redactions.write() {
+            map.remove(deployment_id);
+        }
+    }
+
     /// Append a build/system log line; broadcasts to SSE subscribers.
     pub async fn append(&self, deployment_id: &str, stream: &str, text: &str) -> Result<()> {
-        let line = format!("{}\t{}\t{}", Utc::now().to_rfc3339(), stream, text);
+        let clean = self.redact(deployment_id, text);
+        let line = format!("{}\t{}\t{}", Utc::now().to_rfc3339(), stream, clean);
         tokio::fs::create_dir_all(&self.dir).await?;
         let mut file = tokio::fs::OpenOptions::new()
             .create(true)
@@ -114,6 +161,39 @@ impl LogStore {
     }
 }
 
+fn redact_values(text: &str, values: &[String]) -> String {
+    let mut out = text.to_string();
+    for v in values {
+        if out.contains(v.as_str()) {
+            out = out.replace(v.as_str(), "[REDACTED]");
+        }
+    }
+    out
+}
+
 pub fn scope(deployment_id: &str) -> String {
     format!("deployment:{deployment_id}:logs")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redacts_registered_values_longest_first() {
+        let dir = std::env::temp_dir().join(format!("runway-logs-test-{}", uuid::Uuid::new_v4()));
+        let store = LogStore::new(dir.to_str().unwrap(), EventBus::default());
+        store.set_redactions(
+            "dep1",
+            &["secret-value".into(), "secret".into(), "abc".into()],
+        );
+        assert_eq!(
+            store.redact("dep1", "x secret-value y secret z abc"),
+            "x [REDACTED] y [REDACTED] z abc"
+        );
+        assert_eq!(store.redact("dep2", "secret-value"), "secret-value");
+        store.clear_redactions("dep1");
+        assert_eq!(store.redact("dep1", "secret-value"), "secret-value");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

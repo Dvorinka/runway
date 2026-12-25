@@ -214,17 +214,27 @@ Upload/static deploys stay local (artifacts are host files).
 
 ## Runner images
 
-Builds run in per-runtime `ghcr.io/devpushhq/runner-*` images, pulled
-on demand. Private registries, mirrors, or an air-gapped host override
-them per slug via `$DATA_DIR/runner-overrides.json`:
+Common runtimes use official images pinned by digest (`node`, `python`,
+`pypy`, `golang`, `oven/bun`, `php-fpm`, `dunglas/frankenphp`, and
+`static-web-server`). The remaining specialized composite slugs still
+pull `ghcr.io/devpushhq/runner-*` on demand. Private registries, mirrors,
+or an air-gapped host override any runner and the two build helpers via
+`$DATA_DIR/runner-overrides.json`:
 
 ```json
-{ "runners": { "node-20": { "image": "registry.internal/runner-node-20:1.0.1" },
-              "bun-1.3": { "enabled": false } } }
+{
+  "runners": { "node-20": { "image": "registry.internal/node:20@sha256:..." },
+               "bun-1.3": { "enabled": false } },
+  "fetch_image": { "image": "registry.internal/alpine-git@sha256:..." },
+  "functions_base": { "image": "registry.internal/runway-functions-base:0.25.10" }
+}
 ```
 
-`enabled: false` blocks a preset entirely. The file is read per call —
-edits take effect without a restart.
+`enabled: false` blocks a slug/image with a clear deploy error. The
+functions base image is built once per daemon from a pinned
+`node:24-alpine` digest with esbuild baked in; set `functions_base` to a
+prebuilt mirrored image to avoid npm access on first functions deploy.
+The file is read per call - edits take effect without a restart.
 
 ## Upgrades
 

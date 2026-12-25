@@ -26,13 +26,13 @@ Control classes:
 | Frontend | Cloudflare Insights CSP | External SaaS (optional) | No | `https://static.cloudflareinsights.com` | Only active behind CF proxy |
 | Frontend | 3rd-party analytics presets | External SaaS (optional) | No | `cloud.umami.is`, `app.rybbit.io`, `plausible.io` | Use built-in analytics |
 | Backend | Docker Engine | Self-hosted third-party | Yes | Host `/var/run/docker.sock` | Podman/remote node API |
-| Backend | Docker Socket Proxy | Self-hosted third-party | Yes (compose) | `tecnativa/docker-socket-proxy` (pin digest) | Mirror image internally |
+| Backend | Docker Socket Proxy | Self-hosted third-party | Yes (compose) | `tecnativa/docker-socket-proxy@sha256:2cfd6b65...` (pinned) | Mirror image internally |
 | Backend | Traefik v3.6 | Self-hosted third-party | Yes | `traefik:v3.6` | Mirror image internally |
-| Backend | Static Web Server | Self-hosted third-party | Static apps | `joseluisq/static-web-server:2-alpine` | Override in `runner-overrides.json` |
-| Backend | Functions shim base + esbuild | Self-hosted third-party | Static apps with `api/` | `node:24-alpine`, `npx -y esbuild@0.25.10` | Build-time only; not yet overridable (see below) |
-| Backend | Dockerfile fetch image | Self-hosted third-party | Dockerfile builds | `alpine/git:latest` | Floating tag; not yet overridable |
-| Backend | Devpush runner images (10) | Self-hosted third-party | Deploy/build time (pulled on demand) | `ghcr.io/devpushhq/runner-*:1.0.x` | Override in `runner-overrides.json` |
-| Backend | Official Node runner images | Self-hosted third-party | Node 22/24 | `node:22-bookworm`, `node:24-bookworm` | Override in `runner-overrides.json` |
+| Backend | Static Web Server | Self-hosted third-party | Static apps | `joseluisq/static-web-server:2-alpine@sha256:aea1e92c...` (pinned) | Override in `runner-overrides.json` |
+| Backend | Functions shim base + esbuild | Self-hosted third-party | Static apps with `api/` | `node:24-alpine@sha256:deb5d667...` + baked `esbuild@0.25.10` | Override `functions_base` in `runner-overrides.json` |
+| Backend | Dockerfile fetch image | Self-hosted third-party | Dockerfile builds | `alpine/git:latest@sha256:9715cfe1...` (pinned) | Override `fetch_image` in `runner-overrides.json` |
+| Backend | Devpush composite runner images (3) | Self-hosted third-party | Only for specialized PHP/Node slugs | `ghcr.io/devpushhq/runner-php-fpm-node-8.3`, `runner-frankenphp-node-8.3`, `runner-frankenphp-node-worker-8.3` | Override in `runner-overrides.json` or official images |
+| Backend | Official runtime images | Self-hosted third-party | Deploy/build time | `node`, `python`, `pypy`, `golang`, `oven/bun`, `php`, `dunglas/frankenphp`, `static-web-server` pinned by digest | Override in `runner-overrides.json` |
 | Backend | Team storage images | Self-hosted third-party | Only if created | `postgres:16-alpine`, `mongo:7`, `redis:7-alpine`, `alpine:3` | Use managed `kv`/`blob` service plane |
 | Backend | Cloudflare API + `cloudflared` | External SaaS (optional) | No | `api.cloudflare.com/client/v4`, `cloudflare/cloudflared:2025.2.0` | Direct IP + ACME |
 | Backend | Let's Encrypt ACME | External SaaS (optional) | Direct TLS only (`traefik_tls()`) | TLS-ALPN-01 via Traefik | Set `DISABLE_TLS=true` behind edge TLS |
@@ -78,22 +78,23 @@ These run on operator hardware under operator control, though the upstream binar
 2. **`tecnativa/docker-socket-proxy`** - privilege boundary in `compose/development.yml` and `compose/production.yml` so `runway` never mounts `/var/run/docker.sock` directly.
 3. **`traefik:v3.6`** - edge HTTP/HTTPS router reading atomic YAML files from `data_dir/traefik`.
 4. **`joseluisq/static-web-server:2-alpine`** - serves static deployment output directories (`static-web` runner slug).
-5. **Runner build images (`crates/core/src/presets.rs`)** - largest external upstream coupling in the repo:
-   - `python-3.12`: `ghcr.io/devpushhq/runner-python-3.12:1.0.1`
-   - `pypy-3.11`: `ghcr.io/devpushhq/runner-pypy-3.11:1.0.1`
-   - `node-20`: `ghcr.io/devpushhq/runner-node-20:1.0.1`
-   - `bun-1.3`: `ghcr.io/devpushhq/runner-bun-1.3:1.0.1`
-   - `go-1.25`: `ghcr.io/devpushhq/runner-go-1.25:1.0.1`
-   - `php-fpm-8.3`: `ghcr.io/devpushhq/runner-php-fpm-8.3:1.0.4`
-   - `php-fpm-node-8.3`: `ghcr.io/devpushhq/runner-php-fpm-node-8.3:1.0.4`
-   - `frankenphp-8.3`: `ghcr.io/devpushhq/runner-frankenphp-8.3:1.0.2`
-   - `frankenphp-node-8.3`: `ghcr.io/devpushhq/runner-frankenphp-node-8.3:1.0.2`
-   - `frankenphp-node-worker-8.3`: `ghcr.io/devpushhq/runner-frankenphp-node-worker-8.3:1.0.2`
-   - `node-22`: `node:22-bookworm`
-   - `node-24`: `node:24-bookworm`
-   - `static-web`: `joseluisq/static-web-server:2-alpine`
-   - **Migration path:** write `data_dir/runner-overrides.json` mapping any of the 13 built-in runner slugs (10 ghcr images, `node-22`, `node-24`, `static-web`) to your own mirrored or rebuilt image: `{ "runners": { "node-20": { "image": "registry.internal/runway-node:20", "enabled": true } } }`. Setting `"enabled": false` disables a runner (a disabled `static-web` fails the deploy with a clear error rather than panicking). Unknown slugs are not added to the catalog.
-   - **Not covered by `runner-overrides.json`:** Dockerfile builds fetch with `alpine/git:latest` (floating tag), and static deploys with an `api/` directory generate a shim Dockerfile based on `node:24-alpine` and install `esbuild@0.25.10` through `npx` at build time. Override Dockerfile projects with `config.override_image`/`config.image`; the functions shim needs a code change or a pre-mirrored build image.
+5. **Runner build images (`crates/core/src/presets.rs`)** - all 13 slugs are digest-pinned; 10 use official images and only 3 specialized composites still reference `ghcr.io/devpushhq`:
+   - `python-3.12`: `python:3.12-bookworm@sha256:1881c05f...`
+   - `pypy-3.11`: `pypy:3.11-bookworm@sha256:e204074b...`
+   - `node-20`: `node:20-bookworm@sha256:8f693eaa...`
+   - `bun-1.3`: `oven/bun:1.3-debian@sha256:9dba1a1b...`
+   - `go-1.25`: `golang:1.25-bookworm@sha256:3b4a1151...`
+   - `php-fpm-8.3`: `php:8.3-fpm-bookworm@sha256:9fb1ae5d...`
+   - `frankenphp-8.3`: `dunglas/frankenphp:1-php8.3-bookworm@sha256:cc4156a7...`
+   - `node-22`: `node:22-bookworm@sha256:9e8b1147...`
+   - `node-24`: `node:24-bookworm@sha256:94e2ee3f...`
+   - `static-web`: `joseluisq/static-web-server:2-alpine@sha256:aea1e92c...`
+   - `php-fpm-node-8.3`: `ghcr.io/devpushhq/runner-php-fpm-node-8.3:1.0.4` (override or mirror)
+   - `frankenphp-node-8.3`: `ghcr.io/devpushhq/runner-frankenphp-node-8.3:1.0.2` (override or mirror)
+   - `frankenphp-node-worker-8.3`: `ghcr.io/devpushhq/runner-frankenphp-node-worker-8.3:1.0.2` (override or mirror)
+   - **Migration path:** write `data_dir/runner-overrides.json` mapping any runner slug or build helper to a mirrored/rebuilt image: `{ "runners": { "node-20": { "image": "registry.internal/runway-node:20", "enabled": true } }, "fetch_image": { "image": "registry.internal/alpine-git@sha256:..." }, "functions_base": { "image": "registry.internal/runway-functions-base:0.25.10" } }`. Setting `"enabled": false` disables a runner/helper with a clear deploy error. Unknown slugs are not added to the catalog.
+   - **Dockerfile fetch:** pinned `alpine/git:latest@sha256:9715cfe1...`, overridable via `fetch_image`.
+   - **Functions shim:** the base image (`node:24-alpine@sha256:deb5d667...` + `esbuild@0.25.10` installed at image build) is built once per daemon and cached; deploy-time builds run `esbuild` from that image with no `npx` network fetch. Override with `functions_base`.
 6. **Provisioned team storage containers (`crates/worker/src/storage.rs`)**:
    - `postgres:16-alpine`, `mongo:7`, `redis:7-alpine`, and `alpine:3` (used to wipe root-owned bind mounts on delete).
    - **Zero-container alternative:** Phase 10 managed `kv` and `blob` primitives run directly inside instance Postgres + `data_dir/blobs`.
@@ -158,3 +159,10 @@ Measurements are observed, never fabricated:
 - **Items**: each item carries `control`, `status` (`active`, `dormant`,
   `overridden`, or `unavailable`), target, note, and exit path. Secret values
   are never returned.
+
+## Compact rebuild notes (Phase 11b)
+
+- Floating tags removed from runtime paths: `alpine/git:latest` (digest pinned), `node:24-alpine` (digest pinned in the functions base build), `tecnativa/docker-socket-proxy` (digest pinned in both compose files), and all default runner slugs (digest pinned).
+- `esbuild@0.25.10` is baked into the cached `runway-functions-base:0.25.10` image; deployments no longer run `npx -y esbuild` at build time.
+- `fetch_image` and `functions_base` join the 13 runner slugs as `runner-overrides.json` keys (see `docs/self-hosting.md`).
+- Remaining external registry dependency without a bundled fallback: three specialized composite images (`php-fpm-node-8.3`, `frankenphp-node-8.3`, `frankenphp-node-worker-8.3`); mirror them and map the slugs in `runner-overrides.json` for a fully self-contained install.

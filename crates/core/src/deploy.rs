@@ -23,6 +23,7 @@ use crate::traefik;
 
 pub const EDGE_NETWORK_PREFIX: &str = "runway_edge_";
 pub const WORKSPACE_NETWORK_PREFIX: &str = "runway_ws_";
+pub const BUILD_NETWORK_PREFIX: &str = "runway_build_";
 
 pub fn edge_network_name(deployment_id: &str) -> String {
     format!("{EDGE_NETWORK_PREFIX}{deployment_id}")
@@ -30,6 +31,13 @@ pub fn edge_network_name(deployment_id: &str) -> String {
 
 pub fn workspace_network_name(team_id: &str) -> String {
     format!("{WORKSPACE_NETWORK_PREFIX}{team_id}")
+}
+
+/// Per-deployment egress-only network for throwaway build/fetch
+/// containers. Isolates builds from the team workspace network and from
+/// each other while still giving them outbound package registry access.
+pub fn build_network_name(deployment_id: &str) -> String {
+    format!("{BUILD_NETWORK_PREFIX}{deployment_id}")
 }
 
 /// Commit info passed at creation — normalized shape used by
@@ -145,6 +153,55 @@ pub async fn enqueue(db: &PgPool, kind: &str, payload: Value, defer_seconds: i64
         job_notify().notify_one();
     }
     Ok(id)
+}
+
+/// Fingerprint the build inputs of a deployment: source commit, branch,
+/// provider/repo, resolved runner image, user env values, and config
+/// (minus per-deploy metadata). Identical key => a previous successful
+/// deployment's artifact/image can be reused without rebuilding.
+pub fn build_fingerprint(
+    deployment: &Deployment,
+    project: &Project,
+    runner_image: &str,
+    config: &Value,
+    env: &[(String, String)],
+) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    let mut feed = |label: &str, value: &str| {
+        h.update((label.len() as u64).to_le_bytes());
+        h.update(label.as_bytes());
+        h.update((value.len() as u64).to_le_bytes());
+        h.update(value.as_bytes());
+    };
+    feed("sha", &deployment.commit_sha);
+    feed("branch", &deployment.branch);
+    feed("provider", &deployment.repo_provider);
+    feed("repo", &deployment.repo_full_name);
+    feed("project", &project.id);
+    feed("runner", runner_image);
+    feed("environment", &deployment.environment_id);
+    let mut cfg = config.clone();
+    if let Some(obj) = cfg.as_object_mut() {
+        for k in [
+            "artifact_bytes",
+            "image_bytes",
+            "kern_run_id",
+            "build_key",
+            "built_image",
+            "source_archive",
+        ] {
+            obj.remove(k);
+        }
+    }
+    feed("config", &serde_json::to_string(&cfg).unwrap_or_default());
+    let mut pairs: Vec<(&String, &String)> = env.iter().map(|(k, v)| (k, v)).collect();
+    pairs.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(b.1)));
+    for (k, v) in pairs {
+        feed("env:k", k);
+        feed("env:v", v);
+    }
+    hex::encode(&h.finalize()[..16])
 }
 
 /// Return any currently in-flight deployment for `project` + `branch`'s
