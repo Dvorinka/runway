@@ -1731,7 +1731,7 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
                 .get(1)
                 .context("usage: runway nodes approve <id|name>")?;
             let n = find_node(&client, want).await?;
-            let id = n["id"].as_str().unwrap();
+            let id = n["id"].as_str().context("node response missing id")?;
             let res = client
                 .post(&format!("{base}/{id}/approve"), &json!({}))
                 .await?;
@@ -1747,10 +1747,9 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
                 .get(1)
                 .context("usage: runway nodes rm <id|name> [--yes]")?;
             let n = find_node(&client, want).await?;
+            let id = n["id"].as_str().context("node response missing id")?;
             confirm_danger(n["name"].as_str().unwrap_or(want), "remove node", yes)?;
-            client
-                .delete(&format!("{base}/{}", n["id"].as_str().unwrap()))
-                .await?;
+            client.delete(&format!("{base}/{id}")).await?;
             println!("Removed {}", n["name"].as_str().unwrap_or(want));
         }
         Some("token") => match args.get(1).map(String::as_str) {
@@ -2158,9 +2157,10 @@ fn open_browser(url: &str) {
     }
 }
 
-/// `runway doctor [--json]` — preflight: API reachable, auth valid,
-/// project link resolvable. Exit non-zero when a check fails.
-pub async fn doctor(json_out: bool) -> anyhow::Result<()> {
+/// `runway doctor [--json] [--deps]` — preflight: API reachable, auth
+/// valid, project link resolvable; `--deps` adds the live instance
+/// dependency report (superadmin). Exit non-zero when a check fails.
+pub async fn doctor(json_out: bool, deps: bool) -> anyhow::Result<()> {
     let mut checks = serde_json::json!({});
     let mut ok = true;
     let mut report = |name: &str, pass: bool, detail: String, checks: &mut serde_json::Value| {
@@ -2192,12 +2192,14 @@ pub async fn doctor(json_out: bool) -> anyhow::Result<()> {
             // Version skew is a warning, not a hard failure — an older
             // CLI still works, it just lacks newer commands.
             let client_v = env!("CARGO_PKG_VERSION");
-            if let Some(server_v) = v["version"].as_str() {
-                if server_v != client_v {
-                    println!(
-                        "warn version — cli {client_v} vs server {server_v}; \
-                         update the local binary for newer commands"
-                    );
+            if !json_out {
+                if let Some(server_v) = v["version"].as_str() {
+                    if server_v != client_v {
+                        println!(
+                            "warn version - cli {client_v} vs server {server_v}; \
+                             update the local binary for newer commands"
+                        );
+                    }
                 }
             }
         }
@@ -2232,6 +2234,17 @@ pub async fn doctor(json_out: bool) -> anyhow::Result<()> {
             &mut checks,
         ),
     }
+    if deps {
+        match client.get("/api/v1/admin/dependencies").await {
+            Ok(v) => {
+                if !json_out {
+                    print_dependencies(&v);
+                }
+                checks["dependencies"] = json!({ "ok": true, "report": v });
+            }
+            Err(e) => report("dependencies", false, e.to_string(), &mut checks),
+        }
+    }
 
     if json_out {
         println!("{checks}");
@@ -2240,6 +2253,63 @@ pub async fn doctor(json_out: bool) -> anyhow::Result<()> {
         bail!("runway doctor: one or more checks failed");
     }
     Ok(())
+}
+
+/// `runway deps [--json]` — live dependency and self-sufficiency report.
+pub async fn deps(json_out: bool) -> anyhow::Result<()> {
+    let client = Client::from_config()?;
+    let report = client.get("/api/v1/admin/dependencies").await?;
+    if json_out {
+        return print_json(&report);
+    }
+    print_dependencies(&report);
+    Ok(())
+}
+
+fn print_dependencies(report: &Value) {
+    let s = &report["summary"];
+    println!(
+        "self-controlled runtime: {}%",
+        s["self_sufficiency_pct"].as_u64().unwrap_or(0)
+    );
+    println!(
+        "owned: {} | self-hosted third-party: {} | external active: {} | dormant optional: {}",
+        s["owned_count"].as_u64().unwrap_or(0),
+        s["self_hosted_third_party_count"].as_u64().unwrap_or(0),
+        s["external_active_count"].as_u64().unwrap_or(0),
+        s["external_optional_off_count"].as_u64().unwrap_or(0),
+    );
+    println!(
+        "postgres: {} ({}ms) | docker: {} | traefik: {}",
+        s["postgres_version"].as_str().unwrap_or("?"),
+        s["postgres_ms"].as_u64().unwrap_or(0),
+        match s["docker_ms"].as_u64() {
+            Some(ms) => format!("{ms}ms"),
+            None => "unavailable".into(),
+        },
+        if s["traefik_up"].as_bool() == Some(true) {
+            "up"
+        } else {
+            "unknown"
+        },
+    );
+    println!(
+        "runners: {} devpush remaining / {} total, {} overrides active",
+        s["devpush_runners_remaining"].as_u64().unwrap_or(0),
+        s["total_runners"].as_u64().unwrap_or(0),
+        s["overrides_active"].as_u64().unwrap_or(0),
+    );
+    if let Some(items) = report["items"].as_array() {
+        for item in items {
+            println!(
+                "- [{}] {} ({}) - {}",
+                item["status"].as_str().unwrap_or("?"),
+                item["name"].as_str().unwrap_or("?"),
+                item["layer"].as_str().unwrap_or("?"),
+                item["target"].as_str().unwrap_or(""),
+            );
+        }
+    }
 }
 
 /// `runway service` — managed app primitives (blob + kv) on the linked project.

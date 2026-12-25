@@ -23,14 +23,14 @@
   --rw-rule-strong: #c8cfd9;
   --rw-ink: #0f131a;
   --rw-muted: #566174;
-  --rw-faint: #8a95a5;
+  --rw-faint: #647083;
   --rw-inverse: #0f131a;
   --rw-inverse-ink: #f4f6f8;
   --rw-intent: #ff4d00;
   --rw-intent-ink: #c43a00;
-  --rw-go: #0f9d58;
+  --rw-go: #0b7a43;
   --rw-stop: #d4303c;
-  --rw-hold: #b26b00;
+  --rw-hold: #955800;
   --rw-taxi: #2160e0;
   --rw-glow: 0;
   --rw-shadow-card: 0 0 0 1px rgb(15 19 26 / 0.07), 0 1px 2px rgb(15 19 26 / 0.05),
@@ -54,7 +54,7 @@
   --rw-rule-strong: #2e3846;
   --rw-ink: #e8ecf1;
   --rw-muted: #8d98a9;
-  --rw-faint: #5e697a;
+  --rw-faint: #7f8b9c;
   --rw-inverse: #e8ecf1;
   --rw-inverse-ink: #0f131a;
   --rw-intent: #ff4d00;
@@ -459,7 +459,7 @@ select option {
 .terminal {
   --t-bg: #0a0e13;
   --t-ink: #c9d1dc;
-  --t-muted: #6b7789;
+  --t-muted: #8b96a7;
   --t-rule: #1d2530;
   background: var(--t-bg);
   color: var(--t-ink);
@@ -496,7 +496,7 @@ select option {
 /* Orange for the one primary action on a screen. */
 .btn-intent {
   background: linear-gradient(180deg, #ff6a26, #ff4d00 55%, #f24600);
-  color: #fff;
+  color: #0f131a;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
     inset 0 -1px 0 rgb(0 0 0 / 0.14),

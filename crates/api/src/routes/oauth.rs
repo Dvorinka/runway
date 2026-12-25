@@ -122,7 +122,7 @@ async fn fetch_user(state: &AppState, name: &str, code: &str) -> ApiResult<Exter
     let p = provider(name)?;
     let (client_id, client_secret) = creds(state, name)?;
     let redirect_uri = callback_uri(state, name);
-    let http = reqwest::Client::new();
+    let http = &state.http;
 
     let token_res: Value = http
         .post(p.token)

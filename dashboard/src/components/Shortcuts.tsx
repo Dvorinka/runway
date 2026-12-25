@@ -46,6 +46,14 @@ export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => voi
             <span>Collapse sidebar</span>
             <Kbd>[</Kbd>
           </li>
+          <li className="flex items-center justify-between py-1.5">
+            <span>Filter deployment logs</span>
+            <Kbd>/</Kbd>
+          </li>
+          <li className="flex items-center justify-between py-1.5">
+            <span>Toggle live log follow</span>
+            <Kbd>F</Kbd>
+          </li>
           {GO_TO.map((g) => (
             <li key={g.key} className="flex items-center justify-between py-1.5">
               <span className="text-muted-foreground">Go to {g.label.toLowerCase()}</span>

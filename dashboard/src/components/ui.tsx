@@ -9,6 +9,7 @@ import { toast } from "@/components/Toast";
 import { livery } from "@/lib/livery";
 import { AlertTriangle, ArrowUpRight, Check, ChevronsUpDown, Copy, MoreHorizontal, Search } from "@/components/icons";
 import { Component, forwardRef, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
 const buttonVariants = cva(
   "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium transition-[background-color,border-color,color,box-shadow,scale] duration-150 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
@@ -852,15 +853,25 @@ export function CardFooter({
   return (
     <div className="-mx-5 -mb-5 mt-5 flex min-h-[52px] flex-wrap items-center justify-between gap-3 rounded-b-card border-t border-border bg-foreground/[0.025] px-5 py-2.5">
       {doc ? (
-        <a
-          href={doc}
-          target={doc.startsWith("http") ? "_blank" : undefined}
-          rel={doc.startsWith("http") ? "noreferrer" : undefined}
-          className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {docLabel ?? "Learn more"}
-          <ArrowUpRight className="h-3 w-3" />
-        </a>
+        doc.startsWith("http") ? (
+          <a
+            href={doc}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {docLabel ?? "Learn more"}
+            <ArrowUpRight className="h-3 w-3" />
+          </a>
+        ) : (
+          <Link
+            to={doc}
+            className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {docLabel ?? "Learn more"}
+            <ArrowUpRight className="h-3 w-3" />
+          </Link>
+        )
       ) : (
         <span />
       )}

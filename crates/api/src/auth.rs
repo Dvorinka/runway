@@ -227,13 +227,22 @@ impl FromRequestParts<AppState> for AuthUser {
 pub struct OptionalAuth(pub Option<AuthUser>);
 
 impl FromRequestParts<AppState> for OptionalAuth {
-    type Rejection = std::convert::Infallible;
+    type Rejection = ApiError;
 
     async fn from_request_parts(
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        Ok(Self(AuthUser::from_request_parts(parts, state).await.ok()))
+        let has_bearer = parts
+            .headers
+            .get(axum::http::header::AUTHORIZATION)
+            .is_some();
+        let has_cookie = parts.headers.get(axum::http::header::COOKIE).is_some();
+        if !has_bearer && !has_cookie {
+            return Ok(Self(None));
+        }
+        let user = AuthUser::from_request_parts(parts, state).await?;
+        Ok(Self(Some(user)))
     }
 }
 
@@ -262,6 +271,7 @@ fn key_access<'a>(method: &axum::http::Method, path: &'a str) -> Option<KeyAcces
         // Export carries decrypted env values, not just keys.
         ("projects", "env" | "export") => "env",
         ("projects", r) if r.starts_with("protection/") => "manage",
+        ("deployments", _) if method == axum::http::Method::PATCH => "manage",
         ("projects" | "deployments", _) if read => "read",
         ("projects", "deployments" | "deployments/upload") => "deploy",
         ("projects", r) if r.starts_with("environments/") && r.ends_with("/rollback") => "deploy",
@@ -447,7 +457,7 @@ mod tests {
             (Method::POST, format!("{p}/domains"), "manage"),
             (Method::GET, "/api/v1/deployments/d1/logs".into(), "read"),
             (Method::GET, "/api/v1/deployments/d1/source".into(), "read"),
-            (Method::GET, "/api/v1/projects/p1/manifest".into(), "read"),
+            (Method::PATCH, "/api/v1/deployments/d1".into(), "manage"),
             (
                 Method::GET,
                 "/api/v1/deployments/d1/manifest".into(),

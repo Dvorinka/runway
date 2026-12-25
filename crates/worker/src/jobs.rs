@@ -11,6 +11,8 @@ use crate::deploy;
 use crate::Ctx;
 
 const BATCH: i64 = 8;
+/// Safety fallback when a job is inserted outside this process (or a wake
+/// is coalesced). In-process enqueues wake the loop immediately via Notify.
 const POLL_MS: u64 = 500;
 const MAX_ATTEMPTS: i32 = 3;
 
@@ -19,11 +21,22 @@ pub async fn run(ctx: Ctx) {
     if let Err(e) = reap_orphans(&ctx.db).await {
         tracing::warn!(error = %e, "orphaned job requeue failed");
     }
-    let mut ticker = tokio::time::interval(Duration::from_millis(POLL_MS));
     loop {
-        ticker.tick().await;
-        if let Err(e) = tick(&ctx).await {
-            tracing::error!(error = %e, "job loop tick failed");
+        // Drain until a claim returns fewer than one full batch.
+        loop {
+            match tick(&ctx).await {
+                Ok(0) => break,
+                Ok(n) if n < BATCH as usize => break,
+                Ok(_) => continue,
+                Err(e) => {
+                    tracing::error!(error = %e, "job loop tick failed");
+                    break;
+                }
+            }
+        }
+        tokio::select! {
+            _ = ctx.job_notify.notified() => {}
+            _ = tokio::time::sleep(Duration::from_millis(POLL_MS)) => {}
         }
     }
 }
@@ -44,29 +57,27 @@ async fn reap_orphans(db: &PgPool) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn tick(ctx: &Ctx) -> anyhow::Result<()> {
-    // Claim a batch: lock rows, mark running.
-    let jobs: Vec<(i64, String, Value, i32)> = {
-        let mut tx = ctx.db.begin().await?;
-        let rows = sqlx::query_as::<_, (i64, String, Value, i32)>(
-            "SELECT id, kind, payload, attempts FROM job
-             WHERE status = 'pending' AND run_at <= now()
-             ORDER BY run_at
-             LIMIT $1
-             FOR UPDATE SKIP LOCKED",
-        )
-        .bind(BATCH)
-        .fetch_all(&mut *tx)
-        .await?;
-        for (id, _, _, _) in &rows {
-            sqlx::query("UPDATE job SET status = 'running', locked_at = now() WHERE id = $1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
-        }
-        tx.commit().await?;
-        rows
-    };
+async fn tick(ctx: &Ctx) -> anyhow::Result<usize> {
+    // Claim a batch atomically: one statement locks pending rows, marks
+    // them running and returns them — no SELECT/UPDATE transaction gap.
+    let jobs: Vec<(i64, String, Value, i32)> = sqlx::query_as(
+        "WITH claimed AS (
+             UPDATE job SET status = 'running', locked_at = now(), updated_at = now()
+             WHERE id IN (
+                 SELECT id FROM job
+                 WHERE status = 'pending' AND run_at <= now()
+                 ORDER BY run_at, id
+                 LIMIT $1
+                 FOR UPDATE SKIP LOCKED
+             )
+             RETURNING id, kind, payload, attempts
+         )
+         SELECT id, kind, payload, attempts FROM claimed ORDER BY id",
+    )
+    .bind(BATCH)
+    .fetch_all(&ctx.db)
+    .await?;
+    let claimed = jobs.len();
 
     for (id, kind, payload, attempts) in jobs {
         let ctx = ctx.clone();
@@ -118,7 +129,7 @@ async fn tick(ctx: &Ctx) -> anyhow::Result<()> {
             }
         });
     }
-    Ok(())
+    Ok(claimed)
 }
 
 async fn dispatch(ctx: &Ctx, kind: &str, payload: &Value) -> anyhow::Result<()> {
@@ -200,5 +211,8 @@ pub async fn enqueue_deferred(
             .bind(run_at)
             .fetch_one(db)
             .await?;
+    if defer_seconds <= 0 {
+        runway_core::deploy::job_notify().notify_one();
+    }
     Ok(id)
 }

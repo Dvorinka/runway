@@ -1,8 +1,10 @@
 # External Dependencies and Self-Sufficiency Analysis
 
-This document catalogs every library, runtime image, database, service, and
-outside-our-control endpoint that Runway relies on across the frontend,
-backend, database, and build/ops pipeline.
+This document catalogs the runtime libraries, container images, databases,
+services, and outside-our-control endpoints that Runway relies on across the
+frontend, backend, database, and build/ops pipeline. Rust crates and npm
+libraries are compile-time/build dependencies; the externally observed
+runtime surface is listed here.
 
 Control classes:
 
@@ -24,14 +26,16 @@ Control classes:
 | Frontend | Cloudflare Insights CSP | External SaaS (optional) | No | `https://static.cloudflareinsights.com` | Only active behind CF proxy |
 | Frontend | 3rd-party analytics presets | External SaaS (optional) | No | `cloud.umami.is`, `app.rybbit.io`, `plausible.io` | Use built-in analytics |
 | Backend | Docker Engine | Self-hosted third-party | Yes | Host `/var/run/docker.sock` | Podman/remote node API |
-| Backend | Docker Socket Proxy | Self-hosted third-party | Yes (compose) | `tecnativa/docker-socket-proxy` | Mirror image internally |
+| Backend | Docker Socket Proxy | Self-hosted third-party | Yes (compose) | `tecnativa/docker-socket-proxy` (pin digest) | Mirror image internally |
 | Backend | Traefik v3.6 | Self-hosted third-party | Yes | `traefik:v3.6` | Mirror image internally |
 | Backend | Static Web Server | Self-hosted third-party | Static apps | `joseluisq/static-web-server:2-alpine` | Override in `runner-overrides.json` |
-| Backend | Devpush runner images (10) | Self-hosted third-party | Build time | `ghcr.io/devpushhq/runner-*:1.0.x` | Override in `runner-overrides.json` |
+| Backend | Functions shim base + esbuild | Self-hosted third-party | Static apps with `api/` | `node:24-alpine`, `npx -y esbuild@0.25.10` | Build-time only; not yet overridable (see below) |
+| Backend | Dockerfile fetch image | Self-hosted third-party | Dockerfile builds | `alpine/git:latest` | Floating tag; not yet overridable |
+| Backend | Devpush runner images (10) | Self-hosted third-party | Deploy/build time (pulled on demand) | `ghcr.io/devpushhq/runner-*:1.0.x` | Override in `runner-overrides.json` |
 | Backend | Official Node runner images | Self-hosted third-party | Node 22/24 | `node:22-bookworm`, `node:24-bookworm` | Override in `runner-overrides.json` |
 | Backend | Team storage images | Self-hosted third-party | Only if created | `postgres:16-alpine`, `mongo:7`, `redis:7-alpine`, `alpine:3` | Use managed `kv`/`blob` service plane |
 | Backend | Cloudflare API + `cloudflared` | External SaaS (optional) | No | `api.cloudflare.com/client/v4`, `cloudflare/cloudflared:2025.2.0` | Direct IP + ACME |
-| Backend | Let's Encrypt ACME | External SaaS (optional) | Direct TLS only | TLS-ALPN-01 via Traefik | Set `DISABLE_TLS=true` behind edge TLS |
+| Backend | Let's Encrypt ACME | External SaaS (optional) | Direct TLS only (`traefik_tls()`) | TLS-ALPN-01 via Traefik | Set `DISABLE_TLS=true` behind edge TLS |
 | Backend | GitHub / GitLab / Bitbucket | External SaaS (optional) | No | `api.github.com`, `gitlab.com`, `api.bitbucket.org` | Self-hosted Gitea/Forgejo or `upload` |
 | Backend | GitHub / Google OAuth / OIDC | External SaaS (optional) | No | Provider OAuth/discovery URLs | Built-in Argon2id + TOTP + `ak_` keys |
 | Backend | SMTP relay (`lettre`) | External SaaS (optional) | No | `SMTP_HOST` | Logs mail locally when unset |
@@ -42,9 +46,9 @@ Control classes:
 | Storage | Local filesystem | Owned | Yes | `DATA_DIR` / `HOST_DATA_DIR` | Back up with `scripts/backup.sh` |
 | Build/Ops | Dockerfile base images | External registry | Image build | `node:22-bookworm-slim`, `rust:1-bookworm`, `debian:bookworm-slim` | Mirror in private registry |
 | Build/Ops | Package registries | External registry | Build time | `crates.io`, `registry.npmjs.org`, app registries | Vendoring / registry cache |
-| Build/Ops | Distribution & updates | External SaaS (optional) | Ops updates | GitHub Releases + `ghcr.io/dvorinka/runway` | Build and load locally |
+| Build/Ops | Distribution & updates | External SaaS (optional) | Ops updates | Source archive from GitHub; releases published to GHCR/npm/Homebrew | Mirror source and build locally |
 | Build/Ops | `get.docker.com` | External SaaS (optional) | Node install | `scripts/node-install.sh` | Pre-install Docker on node |
-| Build/Ops | CI & security checks | External SaaS (optional) | Repo CI | GitHub Actions, KERN, Trivy, OSV, Gitleaks, HEXU, Mira | Run checks locally / on KERN |
+| Build/Ops | CI & security checks | External SaaS (optional) | Repo CI | GitHub Actions, self-hosted KERN runners, Trivy, OSV, Gitleaks, HEXU | Run checks locally / on KERN |
 
 ## 1. Frontend (`dashboard/`, `toolbar*`, `packages/runway-kit/`)
 
@@ -88,7 +92,8 @@ These run on operator hardware under operator control, though the upstream binar
    - `node-22`: `node:22-bookworm`
    - `node-24`: `node:24-bookworm`
    - `static-web`: `joseluisq/static-web-server:2-alpine`
-   - **Migration path (zero code changes):** write `data_dir/runner-overrides.json` mapping any slug to your own mirrored or rebuilt image (`{ "runners": { "node-20": { "image": "registry.internal/runway-node:20", "enabled": true } } }`). Setting `"enabled": false` disables a runner.
+   - **Migration path:** write `data_dir/runner-overrides.json` mapping any of the 13 built-in runner slugs (10 ghcr images, `node-22`, `node-24`, `static-web`) to your own mirrored or rebuilt image: `{ "runners": { "node-20": { "image": "registry.internal/runway-node:20", "enabled": true } } }`. Setting `"enabled": false` disables a runner (a disabled `static-web` fails the deploy with a clear error rather than panicking). Unknown slugs are not added to the catalog.
+   - **Not covered by `runner-overrides.json`:** Dockerfile builds fetch with `alpine/git:latest` (floating tag), and static deploys with an `api/` directory generate a shim Dockerfile based on `node:24-alpine` and install `esbuild@0.25.10` through `npx` at build time. Override Dockerfile projects with `config.override_image`/`config.image`; the functions shim needs a code change or a pre-mirrored build image.
 6. **Provisioned team storage containers (`crates/worker/src/storage.rs`)**:
    - `postgres:16-alpine`, `mongo:7`, `redis:7-alpine`, and `alpine:3` (used to wipe root-owned bind mounts on delete).
    - **Zero-container alternative:** Phase 10 managed `kv` and `blob` primitives run directly inside instance Postgres + `data_dir/blobs`.
@@ -98,7 +103,7 @@ These run on operator hardware under operator control, though the upstream binar
 Every outbound internet API degrades cleanly when unconfigured:
 
 - **Cloudflare API (`https://api.cloudflare.com/client/v4`) + `cloudflare/cloudflared:2025.2.0`**: optional CGNAT tunnels and one-click DNS records (`CF_API_TOKEN` + `CF_ACCOUNT_ID` or per-team token). Direct-IP deployments need zero Cloudflare involvement.
-- **Let's Encrypt ACME (TLS-ALPN-01)**: active only when `DISABLE_TLS=false` for direct-IP certificates.
+- **Let's Encrypt ACME (TLS-ALPN-01)**: active only when `traefik_tls()` is true (`DISABLE_TLS=false` and the resolved `URL_SCHEME` is `https`).
 - **Git providers**:
   - GitHub App (`api.github.com`, `github.com`, or `GITHUB_API_URL` for GHE)
   - GitLab (`https://gitlab.com` default, configurable self-hosted `base_url`)
@@ -106,7 +111,7 @@ Every outbound internet API degrades cleanly when unconfigured:
   - Gitea / Forgejo (always self-hosted `base_url`)
   - **Zero-provider mode:** `repo_provider = "upload"` (`runway deploy`) requires no git host at all.
 - **Identity providers**: GitHub OAuth (`github.com/login/oauth/*`), Google OAuth (`accounts.google.com`, `oauth2.googleapis.com`, `openidconnect.googleapis.com`), or custom `OIDC_DISCOVERY_URL`. Built-in Argon2id email/password + TOTP 2FA + `ak_` API keys need no external IdP.
-- **SMTP relay (`lettre`)**: used for magic-link sign-in, email verification, and team invites. When `SMTP_HOST`/`SMTP_FROM` are unset, messages are logged locally instead of sent.
+- **SMTP relay (`lettre`)**: used for magic-link sign-in, email verification, and team invites. When either `SMTP_HOST` or `SMTP_FROM` is unset, messages are logged locally instead of sent.
 - **Error tracking (`sentry` crate)**: enabled only when `SENTRY_DSN` is set (self-hosted Rustrak or Sentry SaaS).
 - **KERN remote CI (`RUNWAY_KERN_URL` / `kern_credential`)**: optional remote build offload. Local Docker builds work without it.
 - **Outbound hooks**: `team_webhook`, `project_webhook`, `ACCESS_DENIED_WEBHOOK`, `BILLING_WEBHOOK_URL` (only called when configured).
@@ -114,23 +119,42 @@ Every outbound internet API degrades cleanly when unconfigured:
 ## 3. Database and Persistence
 
 - **PostgreSQL 17 (`postgres:17-alpine`)**: the single datastore backing relational state, `SKIP LOCKED` job queue, KV store (`kv_entry`), RUM (`rum_event`), analytics (`analytics_event`), container resource samples (`deployment_metric`), audit logs, and AES-256-GCM encrypted secrets. No Redis, RabbitMQ, Loki, or ClickHouse.
-- **Local host filesystem (`DATA_DIR` / `HOST_DATA_DIR`)**: Traefik dynamic YAML configs, deployment build/runtime logs, retained source tarballs, avatars, static site outputs, managed blob payloads, and team storage bind mounts.
+- **Local host filesystem (`DATA_DIR` / `HOST_DATA_DIR`)**: Traefik dynamic YAML configs, deployment build/runtime logs, retained source tarballs, avatars, static site outputs, managed blob payloads, and team storage bind mounts. `scripts/backup.sh` assumes the production compose install layout (`.env`, `compose/production.yml`, `pgsql` service) and is not scheduled by Runway.
 - **Docker daemon volumes and networks**: `runway-db`, per-project dependency/build caches (`runway-cache-*`, `runway-bcache-*`), per-deployment edge networks (`runway_edge_*`), and per-team workspace networks (`runway_ws_*`).
 
 ## 4. Beyond the Platform (Build, CI/CD, Distribution, Ops)
 
-- **Container build base images (`Dockerfile`)**: `node:22-bookworm-slim`, `rust:1-bookworm`, `debian:bookworm-slim`, plus Debian `apt` repositories.
+- **Container build base images (`Dockerfile`)**: `node:22-bookworm-slim`, `rust:1-bookworm`, `debian:bookworm-slim`, plus Debian `apt` repositories and Corepack/pnpm (`pnpm@12.24.0`).
 - **Executor node bootstrap (`scripts/node-install.sh`)**: fetches `https://get.docker.com` only if Docker is not already installed on the target host.
-- **Distribution and auto-update (`scripts/update.sh`, VPS autoupdate cron)**: pulls prebuilt images from `ghcr.io/dvorinka/runway` and binaries from GitHub Releases (`github.com/Dvorinka/runway`). Building from source eliminates this dependency.
-- **CI and supply-chain scanning (`.github/workflows/`)**: GitHub Actions, KERN CI runners, Trivy (`v0.76.2`), OSV-Scanner (`v2.7.1`), Gitleaks (`v8.30.1`), HEXU (`https://hexu.tdvorak.dev`), and Mira PR reviewer.
+- **Distribution and updates**: `scripts/install.sh` and `scripts/update.sh` fetch the source from `github.com/Dvorinka/runway` and rebuild with `docker compose --build`; there is no autoupdate cron in the repository. The release workflow publishes binaries and `ghcr.io/dvorinka/runway` images for npm/Homebrew consumers. Exit path: mirror the source and build locally (base images and package registries are still needed).
+- **CI and supply-chain scanning (`.github/workflows/`)**: GitHub Actions, self-hosted KERN runners, Trivy (`v0.76.2`), OSV-Scanner (`v2.7.1`), Gitleaks (`v8.30.1`), and HEXU (`https://hexu.tdvorak.dev`).
 - **Compile-time registries**: `crates.io` (Cargo), `registry.npmjs.org` (pnpm), and user-project package registries during app builds.
 
 ## Live Inspection
 
 Superadmins can inspect live dependency status, database/Docker latency,
-and remaining `ghcr.io/devpushhq` runner counts at any time via:
+and remaining `ghcr.io/devpushhq` runner counts at any time. The endpoint is
+superadmin-only: unauthenticated requests return `401`, non-superadmin
+accounts return `403`.
 
-- **Dashboard**: `Settings -> Instance -> Airspace & Dependencies`
+- **Dashboard**: `Settings -> Instance -> Airspace & deps`
 - **REST**: `GET /api/v1/admin/dependencies`
-- **CLI**: `runway doctor --deps` (or `runway deps --json`)
-- **MCP**: `get_platform_dependencies`
+- **CLI**: `runway doctor --deps [--json]` or `runway deps [--json]`
+- **MCP**: `get_platform_dependencies` (same superadmin gate)
+- **Docs**: `/docs/external-dependencies` (this file is embedded in `DOC_PAGES`)
+
+Measurements are observed, never fabricated:
+
+- **Postgres**: timed `SELECT 1` and `current_setting('server_version')`.
+- **Docker**: timed `docker.ping()` plus `docker.version()` against the local
+  daemon, with a short timeout; `null` when unavailable. Remote nodes are not
+  probed by this endpoint.
+- **Traefik**: running container observed through the Docker API.
+- **Runners**: counts derived from the 13 built-in runner slugs and a single
+  read of `data_dir/runner-overrides.json`.
+- **Summary formula**: `self_sufficiency_pct = round(100 * (owned +
+  self_hosted_third_party) / max(1, owned + self_hosted_third_party +
+  external_active))`, excluding dormant optional integrations.
+- **Items**: each item carries `control`, `status` (`active`, `dormant`,
+  `overridden`, or `unavailable`), target, note, and exit path. Secret values
+  are never returned.

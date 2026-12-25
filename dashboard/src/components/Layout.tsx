@@ -11,41 +11,7 @@ import { Toaster } from "@/components/Toast";
 import { StageBar, stageLabel } from "@/components/viz/StageBar";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { cn, elapsed } from "@/lib/utils";
-import {
-  ArrowLeft,
-  ArrowRightLeft,
-  BarChart3,
-  Bell,
-  BookOpen,
-  Check,
-  ChevronRight,
-  ChevronsUpDown,
-  Clock,
-  FolderKanban,
-  Gauge,
-  Globe,
-  Keyboard,
-  KeyRound,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Monitor,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PieChart,
-  Plus,
-  Rocket,
-  ScrollText,
-  Search,
-  Settings,
-  SquareTerminal,
-  Sun,
-  UserRound,
-  Users,
-  Webhook,
-  X,
-} from "@/components/icons";
+import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, BookOpen, Check, ChevronRight, ChevronsUpDown, Clock, FolderKanban, Gauge, Globe, Keyboard, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PieChart, Plus, Rocket, ScrollText, Search, Settings, SquareTerminal, Sun, UserRound, Users, Webhook, X } from "@/components/icons";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -1038,7 +1004,7 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
 
       {paletteMounted && (
         <Suspense fallback={null}>
-          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} isAdmin={me.id === 1} />
         </Suspense>
       )}
       {shortcutsMounted && (

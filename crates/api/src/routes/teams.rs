@@ -107,39 +107,110 @@ pub(crate) async fn team_usage(
 ) -> ApiResult<Value> {
     let team_id = accessible_team(state, user_id, id).await?;
     let days = days.clamp(1, 365);
-    let row: (i64, i64, i64, f64, i64, i64) = sqlx::query_as(
-        "SELECT count(*),
-                count(*) FILTER (WHERE d.conclusion = 'succeeded'),
-                count(*) FILTER (WHERE d.conclusion = 'failed'),
-                coalesce(sum(extract(epoch from d.concluded_at - d.created_at)), 0)::float8,
-                coalesce(sum((d.config->>'artifact_bytes')::bigint)
-                    FILTER (WHERE d.config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
-                coalesce(sum((d.config->>'image_bytes')::bigint)
-                    FILTER (WHERE d.config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
-         FROM deployment d
-         JOIN project p ON p.id = d.project_id
-         WHERE p.team_id = $1 AND d.created_at > now() - make_interval(days => $2)",
-    )
-    .bind(&team_id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
-    let bw: (i64,) = sqlx::query_as(
-        "SELECT coalesce(sum(delta), 0)::bigint FROM (
-             SELECT (max(m.net_tx) - min(m.net_tx))
-                  + (max(m.net_rx) - min(m.net_rx)) AS delta
-             FROM deployment_metric m
-             JOIN deployment d ON d.id = m.deployment_id
-             JOIN project p ON p.id = d.project_id
-             WHERE p.team_id = $1
-               AND m.ts > now() - make_interval(days => $2)
-             GROUP BY m.deployment_id
-         ) t",
-    )
-    .bind(&team_id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
+    let (row, bw, project_rows, project_bw) = tokio::try_join!(
+        async {
+            sqlx::query_as::<_, (i64, i64, i64, f64, i64, i64)>(
+                "SELECT count(*),
+                        count(*) FILTER (WHERE d.conclusion = 'succeeded'),
+                        count(*) FILTER (WHERE d.conclusion = 'failed'),
+                        coalesce(sum(extract(epoch from d.concluded_at - d.created_at)), 0)::float8,
+                        coalesce(sum((d.config->>'artifact_bytes')::bigint)
+                            FILTER (WHERE d.config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
+                        coalesce(sum((d.config->>'image_bytes')::bigint)
+                            FILTER (WHERE d.config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
+                 FROM deployment d
+                 JOIN project p ON p.id = d.project_id
+                 WHERE p.team_id = $1 AND p.status = 'active'
+                   AND d.created_at > now() - make_interval(days => $2)",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, (i64,)>(
+                "SELECT coalesce(sum(delta), 0)::bigint FROM (
+                     SELECT (max(m.net_tx) - min(m.net_tx))
+                          + (max(m.net_rx) - min(m.net_rx)) AS delta
+                     FROM deployment_metric m
+                     JOIN deployment d ON d.id = m.deployment_id
+                     JOIN project p ON p.id = d.project_id
+                     WHERE p.team_id = $1 AND p.status = 'active'
+                       AND m.ts > now() - make_interval(days => $2)
+                     GROUP BY m.deployment_id
+                 ) t",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, (String, i64, i64, i64, f64, i64, i64)>(
+                "SELECT p.id,
+                        count(d.id)::bigint,
+                        count(d.id) FILTER (WHERE d.conclusion = 'succeeded')::bigint,
+                        count(d.id) FILTER (WHERE d.conclusion = 'failed')::bigint,
+                        coalesce(sum(extract(epoch from d.concluded_at - d.created_at)), 0)::float8,
+                        coalesce(sum((d.config->>'artifact_bytes')::bigint)
+                            FILTER (WHERE d.config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
+                        coalesce(sum((d.config->>'image_bytes')::bigint)
+                            FILTER (WHERE d.config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
+                 FROM project p
+                 LEFT JOIN deployment d ON d.project_id = p.id
+                     AND d.created_at > now() - make_interval(days => $2)
+                 WHERE p.team_id = $1 AND p.status = 'active'
+                 GROUP BY p.id
+                 ORDER BY p.name",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, (String, i64)>(
+                "SELECT p.id,
+                        coalesce(sum(per.delta), 0)::bigint
+                 FROM project p
+                 LEFT JOIN (
+                     SELECT d.project_id,
+                            (max(m.net_tx) - min(m.net_tx))
+                          + (max(m.net_rx) - min(m.net_rx)) AS delta
+                     FROM deployment_metric m
+                     JOIN deployment d ON d.id = m.deployment_id
+                     WHERE m.ts > now() - make_interval(days => $2)
+                     GROUP BY d.id, d.project_id
+                 ) per ON per.project_id = p.id
+                 WHERE p.team_id = $1 AND p.status = 'active'
+                 GROUP BY p.id",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+    )?;
+    let bw_by_project: std::collections::HashMap<String, i64> = project_bw.into_iter().collect();
+    let projects: Vec<Value> = project_rows
+        .into_iter()
+        .map(
+            |(project_id, deployments, succeeded, failed, build_seconds, artifact, image)| {
+                json!({
+                    "project_id": project_id,
+                    "days": days,
+                    "deployments": deployments,
+                    "succeeded": succeeded,
+                    "failed": failed,
+                    "build_seconds": build_seconds as i64,
+                    "artifact_bytes": artifact,
+                    "image_bytes": image,
+                    "bandwidth_bytes": bw_by_project.get(&project_id).copied().unwrap_or(0),
+                })
+            },
+        )
+        .collect();
     Ok(json!({
         "team_id": team_id,
         "days": days,
@@ -150,6 +221,7 @@ pub(crate) async fn team_usage(
         "artifact_bytes": row.4,
         "image_bytes": row.5,
         "bandwidth_bytes": bw.0,
+        "projects": projects,
     }))
 }
 

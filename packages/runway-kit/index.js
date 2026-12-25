@@ -42,24 +42,33 @@ export function createRunwayClient(options = {}) {
   }
   let token = options.token || null;
   let publicToken = null;
+  let configPromise = null;
 
   async function resolveToken() {
     if (token) return token;
     if (publicToken) return publicToken;
-    const res = await fetchImpl(`${base}/_runway/config`, { method: "GET" });
-    if (!res.ok) throw await readError(res);
-    const body = await res.json();
-    if (!body || typeof body.publicToken !== "string") {
-      throw new RunwayError("no publicToken in /_runway/config", "config_error", 500);
+    if (!configPromise) {
+      configPromise = (async () => {
+        const res = await fetchImpl(`${base}/_runway/config`, { method: "GET" });
+        if (!res.ok) throw await readError(res);
+        const body = await res.json();
+        if (!body || typeof body.publicToken !== "string" || !body.publicToken) {
+          throw new RunwayError("no publicToken in /_runway/config", "config_error", 500);
+        }
+        publicToken = body.publicToken;
+        return publicToken;
+      })().finally(() => {
+        configPromise = null;
+      });
     }
-    publicToken = body.publicToken;
-    return publicToken;
+    return configPromise;
   }
 
-  async function request(path, init = {}, { auth = true } = {}) {
+  async function request(path, init = {}, { auth = true, allow404 = false } = {}) {
     const headers = new Headers(init.headers || {});
     if (auth) headers.set("Authorization", `Bearer ${await resolveToken()}`);
     const res = await fetchImpl(`${base}${path}`, { ...init, headers });
+    if (res.status === 404 && allow404) return res;
     if (!res.ok) throw await readError(res);
     return res;
   }
@@ -67,7 +76,7 @@ export function createRunwayClient(options = {}) {
   const kv = {
     /** @param {string} key */
     async get(key) {
-      const res = await request(`/_runway/kv/${encodePath(key)}`, { method: "GET" });
+      const res = await request(`/_runway/kv/${encodePath(key)}`, { method: "GET" }, { allow404: true });
       if (res.status === 404) return null;
       return res.text();
     },

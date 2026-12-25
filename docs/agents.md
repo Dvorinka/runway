@@ -51,6 +51,8 @@ runway service rotate kv|blob [--json]# rotate rk_/rkp_ token pair
 runway service blob ls|rm             # inspect or delete blob objects
 runway service kv ls                  # inspect KV entries
 runway source pull <id> [--out f]     # download the retained upload source tarball
+runway deps [--json]                  # live dependency/self-sufficiency report (superadmin)
+runway doctor --deps [--json]         # preflight plus dependency probes
 ```
 
 `--json` on the read commands (`projects`, `deployments`, `env`,
@@ -81,8 +83,9 @@ keys or call `/api/mcp`.
 `POST /api/mcp` speaks JSON-RPC 2.0 (`initialize` / `tools/list` /
 `tools/call`). Tool surface:
 
-Also: `runway doctor [--json]` (API/auth/link preflight) and
-`runway deploy --dry-run` (resolved plan JSON, nothing deployed).
+Also: `runway doctor [--json] [--deps]` (API/auth/link preflight, with
+optional live dependency probes) and `runway deploy --dry-run` (resolved
+plan JSON, nothing deployed).
 
 ## api/ functions
 
@@ -125,12 +128,15 @@ system vars — project env vars are withheld (Vercel parity).
 `cancel_deployment`, `skip_deployment`, `redeploy_deployment`,
 `promote_deployment`, `promotion_diff`, `rollback_environment`, `list_env`, `set_env`,
 `list_domains`, `list_audit`, `export_audit`,
-`list_cron_jobs`, `create_cron_job`, `set_cron_job`, `delete_cron_job`.
+`list_cron_jobs`, `create_cron_job`, `set_cron_job`, `delete_cron_job`,
 `update_project_config`, `create_deploy_hook`, `delete_deploy_hook`,
 `add_domain`, `verify_domain`, `delete_domain`, `list_storage`,
-`list_storage`, `create_storage`, `link_storage`,
-`list_services`, `rotate_service_token`, `list_blob_objects`,
-`delete_blob_object`, `kv_entries` (40 tools total).
+`create_storage`, `link_storage`, `list_services`,
+`rotate_service_token`, `list_blob_objects`, `delete_blob_object`,
+`kv_entries`, `get_platform_dependencies` (41 tools total).
+`get_platform_dependencies` is superadmin-only and returns the same live
+Postgres/Docker/Traefik and runner-override report as
+`GET /api/v1/admin/dependencies`.
 `deploy_project` accepts `idempotency_key`; REST deploy endpoints take
 an `Idempotency-Key` header (same key → `idempotent_replay: true`).
 `get_deployment`, `GET /api/v1/deployments/{id}`, and `runway inspect --json`

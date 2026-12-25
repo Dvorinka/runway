@@ -6,6 +6,22 @@
 //! `any_files`/`all_files`/`none_files`/`package_check` + priority.
 
 /// Runner slug → image.
+pub const RUNNER_SLUGS: [&str; 13] = [
+    "python-3.12",
+    "pypy-3.11",
+    "node-20",
+    "node-22",
+    "node-24",
+    "bun-1.3",
+    "go-1.25",
+    "php-fpm-8.3",
+    "php-fpm-node-8.3",
+    "frankenphp-8.3",
+    "frankenphp-node-8.3",
+    "frankenphp-node-worker-8.3",
+    "static-web",
+];
+
 pub fn runner_image(slug: &str) -> Option<&'static str> {
     Some(match slug {
         "python-3.12" => "ghcr.io/devpushhq/runner-python-3.12:1.0.1",

@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use bollard::query_parameters::ListContainersOptions;
 use chrono::Utc;
+use futures::StreamExt;
 use serde_json::json;
 
 use runway_core::docker as dkr;
@@ -84,87 +85,91 @@ async fn tick(ctx: &Ctx) -> anyhow::Result<()> {
         }
     }
 
-    let mut node_clients: HashMap<String, bollard::Docker> = HashMap::new();
+    let work: Vec<(Deployment, Option<String>)> = deployments
+        .into_iter()
+        .map(|dep| {
+            let container_id = dep
+                .container_id
+                .as_ref()
+                .filter(|cid| dep.remote_node_id.is_some() || by_id.contains_key(*cid))
+                .cloned()
+                .or_else(|| by_deployment.get(&dep.id).cloned());
+            (dep, container_id)
+        })
+        .collect();
 
-    for dep in deployments {
-        let docker = match dep.remote_node_id.as_deref() {
-            Some(nid) => {
-                if !node_clients.contains_key(nid) {
-                    if let Some(c) = dkr::node_client(&ctx.db, nid, &ctx.crypto).await {
-                        node_clients.insert(nid.to_string(), c);
-                    }
-                }
-                match node_clients.get(nid) {
+    futures::stream::iter(work.into_iter().map(|(dep, container_id)| {
+        let ctx = ctx.clone();
+        async move {
+            let docker = match dep.remote_node_id.as_deref() {
+                Some(nid) => match dkr::node_client(&ctx.db, nid, &ctx.crypto).await {
                     Some(c) => c,
-                    // Node gone/unreachable — keep the previous
-                    // observation rather than guessing.
-                    None => continue,
-                }
+                    // Node gone/unreachable — keep the previous observation.
+                    None => return,
+                },
+                None => ctx.docker.clone(),
+            };
+
+            let observed = match container_id {
+                Some(cid) => dkr::inspect_observed(&docker, &cid).await,
+                None => Some(("not_found".to_string(), None)),
+            };
+            // Daemon error → keep the previous observation (devpush skips).
+            let Some((observed, exit_code)) = observed else {
+                return;
+            };
+            let missing_count = if observed == "not_found" {
+                dep.observed_missing_count + 1
+            } else {
+                0
+            };
+            let changed = dep.observed_status.as_deref() != Some(observed.as_str())
+                || dep.observed_exit_code != exit_code.map(|c| c as i32)
+                || dep.observed_missing_count != missing_count;
+            let fresh = dep
+                .observed_at
+                .is_some_and(|t| Utc::now() - t < chrono::Duration::seconds(60));
+            if !changed && fresh {
+                return;
             }
-            None => &ctx.docker,
-        };
 
-        // Stored id wins when it still exists on the daemon; otherwise
-        // fall back to the label map (devpush identical).
-        let container_id = dep
-            .container_id
-            .as_ref()
-            .filter(|cid| dep.remote_node_id.is_some() || by_id.contains_key(*cid))
-            .cloned()
-            .or_else(|| by_deployment.get(&dep.id).cloned());
+            if let Err(e) = sqlx::query(
+                "UPDATE deployment SET observed_status = $1, observed_exit_code = $2,
+                 observed_at = $3, observed_last_seen_at = CASE WHEN $1 = 'not_found'
+                 THEN observed_last_seen_at ELSE $3 END,
+                 observed_missing_count = $4 WHERE id = $5",
+            )
+            .bind(&observed)
+            .bind(exit_code)
+            .bind(Utc::now())
+            .bind(missing_count)
+            .bind(&dep.id)
+            .execute(&ctx.db)
+            .await
+            {
+                tracing::warn!(deployment_id = dep.id, error = %e, "observed update failed");
+                return;
+            }
 
-        let observed = match container_id {
-            Some(cid) => dkr::inspect_observed(docker, &cid).await,
-            None => Some(("not_found".to_string(), None)),
-        };
-        // Daemon error → keep the previous observation (devpush skips).
-        let Some((observed, exit_code)) = observed else {
-            continue;
-        };
-        let missing_count = if observed == "not_found" {
-            dep.observed_missing_count + 1
-        } else {
-            0
-        };
-        let changed = dep.observed_status.as_deref() != Some(observed.as_str())
-            || dep.observed_exit_code != exit_code.map(|c| c as i32)
-            || dep.observed_missing_count != missing_count;
-        let fresh = dep
-            .observed_at
-            .is_some_and(|t| Utc::now() - t < chrono::Duration::seconds(60));
-        if !changed && fresh {
-            continue;
+            if changed {
+                ctx.bus.publish(
+                    &format!("project:{}:updates", dep.project_id),
+                    &json!({
+                        "event_type": "deployment_observed_update",
+                        "project_id": dep.project_id,
+                        "deployment_id": dep.id,
+                        "observed_status": observed,
+                        "observed_exit_code": exit_code,
+                        "observed_missing_count": missing_count,
+                        "timestamp": Utc::now().to_rfc3339(),
+                    }),
+                );
+            }
         }
-
-        sqlx::query(
-            "UPDATE deployment SET observed_status = $1, observed_exit_code = $2,
-             observed_at = $3, observed_last_seen_at = CASE WHEN $1 = 'not_found'
-             THEN observed_last_seen_at ELSE $3 END,
-             observed_missing_count = $4 WHERE id = $5",
-        )
-        .bind(&observed)
-        .bind(exit_code)
-        .bind(Utc::now())
-        .bind(missing_count)
-        .bind(&dep.id)
-        .execute(&ctx.db)
-        .await?;
-
-        if changed {
-            ctx.bus.publish(
-                &format!("project:{}:updates", dep.project_id),
-                &json!({
-                    "event_type": "deployment_observed_update",
-                    "project_id": dep.project_id,
-                    "deployment_id": dep.id,
-                    "observed_status": observed,
-                    "observed_exit_code": exit_code,
-                    "observed_missing_count": missing_count,
-                    "timestamp": Utc::now().to_rfc3339(),
-                }),
-            );
-        }
-    }
+    }))
+    .buffer_unordered(8)
+    .for_each(|_| async {})
+    .await;
 
     sweep_nodes(ctx).await;
     sweep_expired_previews(ctx).await;
@@ -282,19 +287,26 @@ async fn sweep_nodes(ctx: &Ctx) {
                 return;
             }
         };
-    for n in nodes {
-        let up = match dkr::node_client(&ctx.db, &n.id, &ctx.crypto).await {
-            Some(c) => tokio::time::timeout(std::time::Duration::from_secs(10), c.ping())
-                .await
-                .map(|r| r.is_ok())
-                .unwrap_or(false),
-            None => false,
-        };
-        let status = if up { "online" } else { "offline" };
-        let _ = sqlx::query("UPDATE remote_node SET status = $2, updated_at = now() WHERE id = $1")
-            .bind(&n.id)
-            .bind(status)
-            .execute(&ctx.db)
-            .await;
-    }
+    futures::stream::iter(nodes.into_iter().map(|n| {
+        let ctx = ctx.clone();
+        async move {
+            let up = match dkr::node_client(&ctx.db, &n.id, &ctx.crypto).await {
+                Some(c) => tokio::time::timeout(std::time::Duration::from_secs(10), c.ping())
+                    .await
+                    .map(|r| r.is_ok())
+                    .unwrap_or(false),
+                None => false,
+            };
+            let status = if up { "online" } else { "offline" };
+            let _ =
+                sqlx::query("UPDATE remote_node SET status = $2, updated_at = now() WHERE id = $1")
+                    .bind(&n.id)
+                    .bind(status)
+                    .execute(&ctx.db)
+                    .await;
+        }
+    }))
+    .buffer_unordered(8)
+    .for_each(|_| async {})
+    .await;
 }

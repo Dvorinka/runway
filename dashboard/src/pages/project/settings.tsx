@@ -1,7 +1,7 @@
 import { api, ApiRequestError, type AffectedItem, type DeployHook, type Project, type RemoteNode } from "@/lib/api";
 import { AvatarRow, Button, Card, ComboBox, CopyButton, Input, SectionHead, Skeleton, TimeAgo } from "@/components/ui";
 import { SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
-import { Database, Hammer, Link2, Shield, SlidersHorizontal, Trash2, TriangleAlert } from "@/components/icons";
+import { Database, Hammer, Link2, Shield, SlidersHorizontal, Trash2, TriangleAlert } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Err } from "./shared";

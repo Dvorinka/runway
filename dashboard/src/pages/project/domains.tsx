@@ -4,7 +4,8 @@ import { Lamp } from "@/components/brand";
 import { Chip } from "@/components/SettingsShell";
 import { toast } from "@/components/Toast";
 import { Badge, Button, CopyButton, EmptyState, Input, SectionHead } from "@/components/ui";
-import { ArrowUpRight, Globe, Link2 } from "@/components/icons";
+import { ArrowUpRight, Globe } from "@/components/icons";
+import { Link2 } from "@/components/icons-extra";
 import { useEffect, useState } from "react";
 import { Err } from "./shared";
 

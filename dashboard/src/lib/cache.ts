@@ -30,8 +30,10 @@ export function setEtag(key: string, etag: string): void {
 }
 
 export function setCache<T>(key: string, data: T): void {
+  const previous = store.get(key);
   store.set(key, { data, at: Date.now() });
-  notify(key);
+  // 304 refreshes preserve the same object reference; no need to re-render.
+  if (!previous || !Object.is(previous.data, data)) notify(key);
 }
 
 /** Coalesce concurrent identical async requests into a single network round-trip. */
@@ -121,7 +123,11 @@ export function useCached<T>(
       request
         .then((d) => {
           if (activeKey.current !== key || latest.current !== request) return;
-          setSnapshot({ key, data: d, error: null });
+          setSnapshot((prev) =>
+            prev.key === key && Object.is(prev.data, d) && prev.error === null
+              ? prev
+              : { key, data: d, error: null },
+          );
         })
         .catch((e) => {
           if (activeKey.current !== key || latest.current !== request) return;
@@ -143,7 +149,12 @@ export function useCached<T>(
     const onUpdate = () => {
       if (activeKey.current !== key) return;
       const next = peek<T>(key);
-      if (next !== undefined) setSnapshot({ key, data: next, error: null });
+      if (next !== undefined)
+        setSnapshot((prev) =>
+          prev.key === key && Object.is(prev.data, next) && prev.error === null
+            ? prev
+            : { key, data: next, error: null },
+        );
       else load(false);
     };
     let set = listeners.get(key);

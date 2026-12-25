@@ -1,13 +1,13 @@
 import { consumeBootMe, type Me } from "@/lib/api";
 import Layout from "@/components/Layout";
 import { ErrorBoundary } from "@/components/ui";
-import Overview from "@/pages/Overview";
 import { ApproachLights } from "@/components/brand";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 // Overview ships in the entry chunk; Login and every secondary route
 // load on demand so signed-in sessions paint fast.
+const Overview = lazy(() => import("@/pages/Overview"));
 const Login = lazy(() => import("@/pages/Login"));
 const Projects = lazy(() => import("@/pages/Projects"));
 const DeploymentsPage = lazy(() => import("@/pages/Deployments"));

@@ -1,4 +1,4 @@
-import { dedupe, fetchCached, getEtag, invalidate, peek, setEtag } from "@/lib/cache";
+import { dedupe, fetchCached, getEtag, invalidate, peek, setEtag } from "./cache.ts";
 
 export interface Project {
   id: string;
@@ -433,15 +433,17 @@ function invalidateFor(path: string) {
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
-  const run = async (): Promise<T> => {
-    const headers: Record<string, string> = { "content-type": "application/json" };
+  const run = async (conditional = true): Promise<T> => {
+    const headers: Record<string, string> = {};
+    const hasBody = init?.body !== undefined && init?.body !== null;
+    if (hasBody || method !== "GET") headers["content-type"] = "application/json";
     if (init?.headers) {
       const h = new Headers(init.headers);
       h.forEach((v, k) => {
         headers[k] = v;
       });
     }
-    if (method === "GET") {
+    if (method === "GET" && conditional) {
       const cachedTag = getEtag(path);
       if (cachedTag && peek(path) !== undefined) {
         headers["if-none-match"] = cachedTag;
@@ -455,8 +457,12 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 304 && method === "GET") {
       const existing = peek<T>(path);
       if (existing !== undefined) return existing;
+      // A 304 without a cached representation is unusable: retry once
+      // unconditionally so the caller gets a fresh body.
+      if (conditional) return run(false);
     }
     if (!res.ok) {
+      if (res.status === 401 && method === "GET") invalidate();
       const body = await res.json().catch(() => ({}));
       const err = body as {
         error?: string;
@@ -474,15 +480,15 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
       if (method !== "GET") invalidateFor(path);
       return undefined as T;
     }
+    const data = (await res.json()) as T;
     if (method === "GET") {
       const etag = res.headers.get("etag");
       if (etag) setEtag(path, etag);
     }
-    const data = (await res.json()) as T;
     if (method !== "GET") invalidateFor(path);
     return data;
   };
-  if (method === "GET") return dedupe(`get:${path}`, run);
+  if (method === "GET") return dedupe(`get:${path}`, () => run());
   return run();
 }
 

@@ -72,5 +72,10 @@ is planned; update in the same PR as the behavior change.
   at `/api/v1/teams/{id}/kern` (env fallback); static and server builds
   can dispatch to KERN, with server workspaces returned as an artifact
   and bound at `/app`. Dockerfile image builds stay local.
+- **Dependency and self-sufficiency view** — superadmins can see live
+  Postgres/Docker/Traefik probes, session-declared external services, and
+  runner override counts in **Settings -> Airspace & deps**, via
+  `GET /api/v1/admin/dependencies`, `runway deps`, or MCP
+  `get_platform_dependencies`; the full audit is served in-app at `/docs`.
 - **Billing hooks** — optional `BILLING_WEBHOOK_URL` emits HMAC-signed
   `usage.rollup` snapshots when team usage is read.

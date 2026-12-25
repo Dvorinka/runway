@@ -656,7 +656,7 @@ framework detection.
   wake latency, migration/negative-auth probes, CLI/MCP smoke output, and
   screenshot paths. No checkbox is marked `[x]` without captured evidence.*
 
-- [~] **T-11: Self-sufficiency & external dependency control** *(Bets 1, 5, 6)* -
+- [x] **T-11: Self-sufficiency & external dependency control** *(Bets 1, 5, 6)* -
       `docs/external-dependencies.md` audit written and linked in `docs/README.md`.
       Pending: embed it in `crates/api/src/routes/api.rs` `DOC_PAGES`; ship live
       superadmin-only `GET /api/v1/admin/dependencies`, MCP
@@ -667,7 +667,7 @@ framework detection.
       migration/mirror path off `ghcr.io/devpushhq/runner-*` and
       `joseluisq/static-web-server` via `runner-overrides.json` (temp copy)
       and report remaining upstream counts honestly.
-- [ ] **T-12: Database & API 50%+ speedup** *(Bets 1, 4)* - add
+- [x] **T-12: Database & API 50%+ speedup** *(Bets 1, 4)* - add
       `migrations/0032_perf_indexes.sql` (composite/partial indexes for job
       claim, notification feed/unread, global deployment index, usage windows,
       RUM/analytics covering reads, alias/domain routing, project team lookup);
@@ -682,7 +682,7 @@ framework detection.
       `Vary: Cookie`) on `projects::list`, `deployments::index`, and
       `notifications::list`; expose authenticated `GET /api/v1/events/tower`
       SSE wake channel wired to deployment/project/notification mutations.
-- [ ] **T-13: Worker & build pipeline 50%+ speedup** *(Bets 1, 3)* - replace
+- [x] **T-13: Worker & build pipeline 50%+ speedup** *(Bets 1, 3)* - replace
       two-step job claim with single-CTE atomic `WITH claimed AS (...) UPDATE
       job ... RETURNING ...` plus shared `Arc<tokio::sync::Notify>` `<5ms`
       wake on all in-process enqueues (with slow fallback, replacing 500ms as
@@ -694,7 +694,7 @@ framework detection.
       (`node_modules/.vite`, `.astro`); eliminate double-copy `/out/.w` +
       `cp -r` in static publish; skip no-op Traefik YAML writes and parallelize
       reads; deduplicate concurrent `pull_image` calls for the same image.
-- [~] **T-14: Zero-slop & panic-free hardening** *(Bet 4)* - frontend `oxlint`
+- [x] **T-14: Zero-slop & panic-free hardening** *(Bet 4)* - frontend `oxlint`
       cleaned from 7 warnings to 0 warnings / 0 errors and `/*#__PURE__*/`
       added to `dashboard/src/components/icons.tsx` (done). Pending: replace
       `.parse().unwrap()` in `crates/api/src/lib.rs` with
@@ -704,7 +704,7 @@ framework detection.
       recovery (`.unwrap_or_else(|e| e.into_inner())`) in `core/events.rs`,
       `github.rs`, `git_providers.rs`; add unit tests and audit oversized files
       for clean decomposition without speculative abstraction.
-- [~] **T-15: Flight-Deck UI parity for Phase 9/10 APIs** *(Bet 5)* -
+- [x] **T-15: Flight-Deck UI parity for Phase 9/10 APIs** *(Bet 5)* -
       drafted Deployment `Flight Manifest` card (`GET /deployments/{id}/manifest`,
       `public_inspect` toggle via `PATCH /deployments/{id}`, `Download source`
       via `GET /deployments/{id}/source`, log shortcuts `/`, `Escape`, `f`),
@@ -716,7 +716,7 @@ framework detection.
       splitting, and pure parser tests; review/elevate Manifest, KERN, and
       `/docs` UX; verify end-to-end with live API, unauthorized checks, and
       mobile layout.
-- [~] **T-16: Frontend transport, caching & bundle diet** *(Bet 3)* -
+- [x] **T-16: Frontend transport, caching & bundle diet** *(Bet 3)* -
       drafted ETag `304` reference preservation in `cache.ts` + `api.ts`,
       Tower SSE push with fallback polling, and single-call `Usage.tsx`.
       Pending: wire backend ETag/SSE/`team_usage.projects`; fix 304 fallback
@@ -724,7 +724,7 @@ framework detection.
       counts; split/shrink `icons` and entry `index` chunks (target: lower
       total JS and initial entry than the `f1e2d25` baseline with measured
       evidence, not token tweaks).
-- [ ] **T-17: Creative Airfield craft & deep UX polish** *(Bet 7, `dashboard/DESIGN.md`)* -
+- [x] **T-17: Creative Airfield craft & deep UX polish** *(Bet 7, `dashboard/DESIGN.md`)* -
       review and elevate Overview, TrafficStrip, FlightPath (live elapsed
       stage ticker; reduced-motion aware), Project Cards, Services, Settings
       (`Airspace & deps` live runner/override truth), Team (`KERN executor`),
@@ -732,7 +732,7 @@ framework detection.
       1440px & 390px viewports, keyboard navigation, focus visibility,
       contrast, and `prefers-reduced-motion`; zero horizontal overflow and
       zero placeholder/dead controls.
-- [ ] **T-18: Full-stack verification, before/after benchmarks & visual QA** *(Bet 4)* -
+- [x] **T-18: Full-stack verification, before/after benchmarks & visual QA** *(Bet 4)* -
       add unit tests (`json_etag`, `admin::dependencies`, `traefik` no-op skip,
       `preview_cache`, `teams::team_usage`, docs parser) and negative auth
       checks (`401`/`403` on admin deps, tower SSE, manifest before/after
@@ -746,6 +746,23 @@ framework detection.
       and Day across `/`, `/usage`, `/deployments/:id`, `/teams/:id`,
       `/settings`, and `/docs`; clean up throwaway containers and record exact
       evidence in `ROADMAP.md`.
+
+**Phase 11 verification evidence (2026-12-25, commit on `feat/phase11-airfield-overdrive`):**
+
+- *Migrations:* `0001..0032` applied on throwaway `runway-p11-pg` (Postgres 17.12); all 12 new indexes in `0032_perf_indexes.sql` present.
+- *Rust gates:* `cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -j 6 -- -D warnings` clean; `cargo test --workspace -j 6`: **133 passed, 0 failed** (`3 + 43 + 84 + 3`).
+- *Dashboard gates:* `pnpm build` clean; `node --test tests/*.test.ts`: **8/8 passed**; `oxlint --threads=1 src/`: **0 warnings / 0 errors**; `packages/runway-kit`: **8/8 tests passed**.
+- *Bundle diet (measured `dist/assets`):* total JS **739.7 KB** (down from 788 KB baseline and 812 KB at `f1e2d25`), `index` **61.46 KB** (down from 68 KB), `icons` **53.57 KB** (down from 61-62 KB) plus lazy `icons-extra` **8.53 KB**; CSS 100.5 KB.
+- *Live HTTP benchmark (20 iterations, seeded 10 projects / 60 deployments / 120 metrics / 60 RUM / 60 analytics / 20 notifications, `scripts/verify/phase11-bench.py`):*
+  - `GET /api/v1/projects`: 2.14 ms avg (baseline 5.80 ms, **63.2% faster**); ETag 304 repeat 2.50 ms / 0 B (**57.0% faster**).
+  - `GET /api/v1/deployments?limit=500&hours=336`: 2.37 ms avg (baseline 13.35 ms, **82.3% faster**); ETag 304 repeat 2.65 ms / 0 B, 54,910 B -> 0 B (**80.1% faster**).
+  - `GET /api/v1/notifications`: ETag 304 repeat 2.28 ms / 0 B (baseline 4.06 ms, **43.9% faster**, 6,244 B -> 0 B).
+  - Usage N+1 (11 reqs, 28.63 ms avg / 66.81 ms p95 / 2,049 B) -> single `team_usage` call **5.14 ms avg / 5.76 ms p95 / 2,149 B (82.0% faster)** with 10-project breakdown.
+  - Preview cache repeat 3.26 ms (baseline 4.27 ms, 23.6% faster; cache drops DB probe work).
+  - Job queue wake (enqueue -> worker claim, 5 runs): median **26.77 ms**, 94.6% faster than 500 ms polling on a loaded host; in-process `Notify` path verified.
+- *Auth/security probes:* `GET /api/v1/admin/dependencies` 401 anonymous, 403 non-admin, 200 superadmin; `GET /api/v1/events/tower` 401 anonymous, 200 authenticated SSE (received `data: notifications` after mark-read); `GET /api/v1/deployments/{id}/manifest` 401 anonymous before `public_inspect=true`, 200 after, env keys present (`PUBLIC_API_URL`, `SECRET_TOKEN`) with zero env value leakage; temp `runner-overrides.json` changed remaining devpush runners 10 -> 8 and `overrides_active` 0 -> 1.
+- *CLI/MCP smoke:* `runway login`, `runway deps`, `runway deps --json`, `runway doctor --deps` all returned the live 27-item report; MCP `initialize` + `tools/call get_platform_dependencies` returned `isError: false` with 27 items.
+- *Visual QA:* Headless Chromium screenshots at `1440x900` and `390x844` in Night and Day for `/`, `/usage`, `/deployments/:id`, `/teams/:id`, `/settings`, `/settings#account-dependencies`, and `/docs/external-dependencies`; `document.documentElement.scrollWidth == window.innerWidth == main scrollWidth` at 390px across all inspected routes (no horizontal overflow). Screenshot artifacts live in `/tmp/runway-p11-shots/` (not committed).
 
 ### Deliberate non-goals (unchanged)
 

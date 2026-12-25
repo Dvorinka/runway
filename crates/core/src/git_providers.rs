@@ -112,7 +112,7 @@ impl Client {
         let Some((key, secret)) = self.conn.token.split_once(':') else {
             return Ok(self.conn.token.clone());
         };
-        if let Some((tok, exp)) = BB_TOKENS.lock().unwrap().get(key) {
+        if let Some((tok, exp)) = BB_TOKENS.lock().unwrap_or_else(|e| e.into_inner()).get(key) {
             if Instant::now() < *exp {
                 return Ok(tok.clone());
             }
@@ -132,7 +132,7 @@ impl Client {
             .ok_or_else(|| Error::BadRequest("bitbucket oauth: no access_token".into()))?
             .to_string();
         let ttl = res["expires_in"].as_u64().unwrap_or(7200);
-        BB_TOKENS.lock().unwrap().insert(
+        BB_TOKENS.lock().unwrap_or_else(|e| e.into_inner()).insert(
             key.to_string(),
             (
                 tok.clone(),

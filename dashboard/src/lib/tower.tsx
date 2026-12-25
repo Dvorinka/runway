@@ -44,7 +44,8 @@ export function TowerProvider({ children }: { children: React.ReactNode }) {
   }, [running.length]);
 
   // Single-binary live push: revalidate only the affected slice on SSE wake,
-  // with adaptive polling above as the disconnect fallback.
+  // with adaptive polling as the disconnect fallback. Close after repeated
+  // errors (and while hidden) so tabs do not retry a dead endpoint forever.
   const pendingRef = useRef<{ deps: boolean; proj: boolean; notif: boolean }>({
     deps: false,
     proj: false,
@@ -53,7 +54,9 @@ export function TowerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof EventSource === "undefined") return;
     let timer: number | undefined;
-    const es = towerEventsStream();
+    let es: EventSource | null = null;
+    let stopped = false;
+    let failures = 0;
     const flush = () => {
       timer = undefined;
       const p = pendingRef.current;
@@ -70,23 +73,51 @@ export function TowerProvider({ children }: { children: React.ReactNode }) {
         refreshNotif(true);
       }
     };
-    es.onmessage = (ev) => {
-      const kind = String(ev.data || "");
-      if (kind === "deployments") {
-        pendingRef.current.deps = true;
-        pendingRef.current.proj = true;
-      } else if (kind === "projects") {
-        pendingRef.current.proj = true;
-      } else if (kind === "notifications") {
-        pendingRef.current.notif = true;
-      } else {
-        return;
-      }
-      if (timer === undefined) timer = window.setTimeout(flush, 250);
+    const connect = () => {
+      if (stopped || document.hidden || es) return;
+      es = towerEventsStream();
+      es.onopen = () => {
+        failures = 0;
+      };
+      es.onmessage = (ev) => {
+        const kind = String(ev.data || "");
+        if (kind === "deployments") {
+          pendingRef.current.deps = true;
+          pendingRef.current.proj = true;
+        } else if (kind === "projects") {
+          pendingRef.current.proj = true;
+        } else if (kind === "notifications") {
+          pendingRef.current.notif = true;
+        } else {
+          return;
+        }
+        if (timer === undefined) timer = window.setTimeout(flush, 250);
+      };
+      es.onerror = () => {
+        failures += 1;
+        if (failures >= 4) {
+          es?.close();
+          es = null;
+        }
+      };
     };
+    const onVisibility = () => {
+      if (document.hidden) {
+        es?.close();
+        es = null;
+      } else {
+        failures = 0;
+        connect();
+        refreshDeps(true);
+      }
+    };
+    connect();
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      stopped = true;
       if (timer !== undefined) window.clearTimeout(timer);
-      es.close();
+      document.removeEventListener("visibilitychange", onVisibility);
+      es?.close();
     };
   }, [refreshDeps, refreshProj, refreshNotif]);
 

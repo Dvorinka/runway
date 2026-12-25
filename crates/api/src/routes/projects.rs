@@ -29,15 +29,18 @@ use crate::state::AppState;
 /// tags — anything else (forms, meta refresh, iframes, stray markup)
 /// is refused at every config write path.
 fn validate_analytics_config(config: &Value) -> ApiResult<()> {
-    static SCRIPT_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?is)<script\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?</script\s*>"#).unwrap()
+    static SCRIPT_BLOCK: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r#"(?is)<script\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?</script\s*>"#).ok()
     });
-    static META_TAG: LazyLock<Regex> = LazyLock::new(|| {
+    static META_TAG: LazyLock<Option<Regex>> = LazyLock::new(|| {
         Regex::new(
             r#"(?is)<meta\s+(?:name\s*=\s*"[^"<>]*"\s+content\s*=\s*"[^"<>]*"|content\s*=\s*"[^"<>]*"\s+name\s*=\s*"[^"<>]*")\s*/?>"#,
         )
-        .unwrap()
+        .ok()
     });
+    let (Some(script_block), Some(meta_tag)) = (SCRIPT_BLOCK.as_ref(), META_TAG.as_ref()) else {
+        return Err(ApiError::internal("analytics validation regex unavailable"));
+    };
 
     if let Some(s) = config
         .get("analytics_snippet")
@@ -47,7 +50,7 @@ fn validate_analytics_config(config: &Value) -> ApiResult<()> {
         if s.len() > 16 * 1024 {
             return Err(ApiError::bad_request("analytics_snippet exceeds 16 KiB"));
         }
-        if !SCRIPT_BLOCK.is_match(s) || !SCRIPT_BLOCK.replace_all(s, "").trim().is_empty() {
+        if !script_block.is_match(s) || !script_block.replace_all(s, "").trim().is_empty() {
             return Err(ApiError::bad_request(
                 "analytics_snippet must contain only <script> tags",
             ));
@@ -61,7 +64,7 @@ fn validate_analytics_config(config: &Value) -> ApiResult<()> {
         if s.len() > 4096 {
             return Err(ApiError::bad_request("analytics_meta exceeds 4 KiB"));
         }
-        if !META_TAG.replace_all(s, "").trim().is_empty() {
+        if !meta_tag.replace_all(s, "").trim().is_empty() {
             return Err(ApiError::bad_request(
                 "analytics_meta must contain only <meta name= content=> tags",
             ));
@@ -254,24 +257,38 @@ async fn default_team_id(state: &AppState, user: &runway_core::models::User) -> 
 // Projects
 // ---------------------------------------------------------------------------
 
-pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
+pub async fn list(
+    user: AuthUser,
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> ApiResult<Response> {
+    let cache_key = format!("projects:{}", user.user.id);
+    if let Some(resp) = crate::routes::api::cached_etag_response(&state, &cache_key, &headers) {
+        return Ok(resp);
+    }
+    let generation = runway_core::events::revision();
     let projects = user_projects(&state, user.user.id).await?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
-    let latest: Vec<Deployment> = if ids.is_empty() {
-        Vec::new()
+    let (latest, primary) = if ids.is_empty() {
+        (Vec::new(), HashMap::new())
     } else {
-        sqlx::query_as(
-            "SELECT DISTINCT ON (project_id) * FROM deployment \
-             WHERE project_id = ANY($1) \
-             ORDER BY project_id, created_at DESC",
-        )
-        .bind(&ids)
-        .fetch_all(&state.db)
-        .await?
+        tokio::try_join!(
+            async {
+                sqlx::query_as::<_, Deployment>(
+                    "SELECT DISTINCT ON (project_id) * FROM deployment \
+                                     WHERE project_id = ANY($1) \
+                                     ORDER BY project_id, created_at DESC",
+                )
+                .bind(&ids)
+                .fetch_all(&state.db)
+                .await
+                .map_err(crate::error::ApiError::from)
+            },
+            primary_domains(&state, &ids),
+        )?
     };
     let latest_by_project: std::collections::HashMap<&str, &Deployment> =
         latest.iter().map(|d| (d.project_id.as_str(), d)).collect();
-    let primary = primary_domains(&state, &ids).await?;
     let items: Vec<Value> = projects
         .iter()
         .map(|p| {
@@ -305,7 +322,13 @@ pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Re
             })
         })
         .collect();
-    Ok(Json(json!({ "projects": items })).into_response())
+    crate::routes::api::store_etag_response(
+        &state,
+        cache_key,
+        generation,
+        &headers,
+        &json!({ "projects": items }),
+    )
 }
 
 #[derive(Deserialize)]
@@ -335,7 +358,12 @@ pub struct CreateProject {
 /// Stamp a detected preset's runner fields into a config map. Shared by
 /// creation-time detection (git providers) and upload-deploy detection.
 pub(crate) fn apply_preset(config: &mut Value, preset: &'static runway_core::presets::Preset) {
-    let obj = config.as_object_mut().unwrap();
+    if !config.is_object() {
+        *config = json!({});
+    }
+    let Some(obj) = config.as_object_mut() else {
+        return;
+    };
     obj.entry("runner".to_string())
         .or_insert_with(|| preset.runner.into());
     obj.entry("build_command".to_string())
@@ -493,11 +521,10 @@ pub async fn create(
         } else if root_files.iter().any(|f| f == "Dockerfile") {
             // No framework matched but the repo ships a Dockerfile —
             // build it directly (docker build, image CMD serves).
-            config
-                .as_object_mut()
-                .unwrap()
-                .entry("dockerfile_path".to_string())
-                .or_insert_with(|| "Dockerfile".into());
+            if let Some(obj) = config.as_object_mut() {
+                obj.entry("dockerfile_path".to_string())
+                    .or_insert_with(|| "Dockerfile".into());
+            }
         }
     }
 
@@ -537,6 +564,7 @@ pub async fn create(
         .fetch_one(&state.db)
         .await?;
     project.assign_slug(&state.db, &team_slug).await?;
+    state.bus.wake_tower("projects");
 
     Ok((
         StatusCode::CREATED,
@@ -679,6 +707,7 @@ pub async fn patch(
     if edge_dirty {
         rewrite_traefik(&state, &updated).await?;
     }
+    state.bus.wake_tower("projects");
     Ok(Json(project_json(&state, &updated).await).into_response())
 }
 
@@ -825,6 +854,7 @@ pub async fn delete(
     a.team_id = Some(project.team_id.clone());
     a.project_id = Some(project.id.clone());
     runway_core::audit::log(&state.db, a).await;
+    state.bus.wake_tower("projects");
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -941,39 +971,43 @@ pub(crate) async fn project_usage(
     days: i64,
 ) -> ApiResult<Value> {
     let days = days.clamp(1, 365);
-    let row: (i64, i64, i64, f64, i64, i64) = sqlx::query_as(
-        "SELECT count(*),
-                count(*) FILTER (WHERE conclusion = 'succeeded'),
-                count(*) FILTER (WHERE conclusion = 'failed'),
-                coalesce(sum(extract(epoch from concluded_at - created_at)), 0)::float8,
-                coalesce(sum((config->>'artifact_bytes')::bigint)
-                    FILTER (WHERE config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
-                coalesce(sum((config->>'image_bytes')::bigint)
-                    FILTER (WHERE config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
-         FROM deployment
-         WHERE project_id = $1 AND created_at > now() - make_interval(days => $2)",
-    )
-    .bind(project_id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
-    // Bandwidth from container-level net counters (cumulative samples —
-    // per-deployment delta is max−min over the window).
-    let bw: (i64,) = sqlx::query_as(
-        "SELECT coalesce(sum(delta), 0)::bigint FROM (
-             SELECT (max(m.net_tx) - min(m.net_tx))
-                  + (max(m.net_rx) - min(m.net_rx)) AS delta
-             FROM deployment_metric m
-             JOIN deployment d ON d.id = m.deployment_id
-             WHERE d.project_id = $1
-               AND m.ts > now() - make_interval(days => $2)
-             GROUP BY m.deployment_id
-         ) t",
-    )
-    .bind(project_id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
+    let (row, bw) = tokio::try_join!(
+        async {
+            sqlx::query_as::<_, (i64, i64, i64, f64, i64, i64)>(
+                "SELECT count(*),
+                        count(*) FILTER (WHERE conclusion = 'succeeded'),
+                        count(*) FILTER (WHERE conclusion = 'failed'),
+                        coalesce(sum(extract(epoch from concluded_at - created_at)), 0)::float8,
+                        coalesce(sum((config->>'artifact_bytes')::bigint)
+                            FILTER (WHERE config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
+                        coalesce(sum((config->>'image_bytes')::bigint)
+                            FILTER (WHERE config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
+                 FROM deployment
+                 WHERE project_id = $1 AND created_at > now() - make_interval(days => $2)",
+            )
+            .bind(project_id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, (i64,)>(
+                "SELECT coalesce(sum(delta), 0)::bigint FROM (
+                     SELECT (max(m.net_tx) - min(m.net_tx))
+                          + (max(m.net_rx) - min(m.net_rx)) AS delta
+                     FROM deployment_metric m
+                     JOIN deployment d ON d.id = m.deployment_id
+                     WHERE d.project_id = $1
+                       AND m.ts > now() - make_interval(days => $2)
+                     GROUP BY m.deployment_id
+                 ) t",
+            )
+            .bind(project_id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+    )?;
     Ok(json!({
         "project_id": project_id,
         "days": days,
@@ -2086,6 +2120,7 @@ pub async fn import_project(
         .bind(&project.id)
         .execute(&state.db)
         .await?;
+    state.bus.wake_tower("projects");
 
     Ok(Json(json!({ "ok": true, "redirect_rules_added": added })).into_response())
 }

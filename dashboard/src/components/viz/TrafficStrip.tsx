@@ -7,7 +7,7 @@ import { Lamp } from "@/components/brand";
 import { livery } from "@/lib/livery";
 import { Avatar, deployTone, displayStatus, isRunning } from "@/components/ui";
 import { cn, cssVars, firstLine, timeAgo } from "@/lib/utils";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 const MAX_LANES = 6;
@@ -60,6 +60,8 @@ export function TrafficStrip({
   const [hover, setHover] = useState<string | null>(null);
   const [cursorPct, setCursorPct] = useState<number | null>(null);
   const lanesBoxRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+  const pendingPct = useRef<number | null>(null);
   const span = hours * 3600_000;
   const start = now - span;
   const inWindow = deployments.filter((d) => {
@@ -83,16 +85,25 @@ export function TrafficStrip({
     const box = lanesBoxRef.current?.getBoundingClientRect();
     if (!box || box.width <= 0) return;
     const pct = ((e.clientX - box.left) / box.width) * 100;
-    if (pct < 0 || pct > 100) {
-      setCursorPct(null);
-      return;
-    }
-    setCursorPct(pct);
+    const next = pct < 0 || pct > 100 ? null : pct;
+    pendingPct.current = next;
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      setCursorPct(pendingPct.current);
+    });
   };
 
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+    },
+    [],
+  );
+
   return (
-    <div className="asphalt relative overflow-hidden rounded-panel shadow-[0_1px_2px_rgb(0_0_0/0.3),0_12px_32px_-12px_rgb(0_0_0/0.5)]">
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_70%_at_100%_0%,rgb(255_77_0/0.09),transparent_60%)]" />
+    <div className="asphalt relative rounded-panel shadow-[0_1px_2px_rgb(0_0_0/0.3),0_12px_32px_-12px_rgb(0_0_0/0.5)]">
+      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-panel bg-[radial-gradient(90%_70%_at_100%_0%,rgb(255_77_0/0.09),transparent_60%)]" />
       <div className="relative flex items-center justify-between gap-3 border-b border-white/[0.06] px-3 py-2 text-[12px] sm:px-4">
         <span className="flex items-center gap-2 font-medium text-[#dfe5ec]">
           <Lamp tone={runningCount > 0 ? "intent" : "go"} size={7} pulse={runningCount > 0} />
@@ -173,7 +184,8 @@ export function TrafficStrip({
                           )}
                           <Link
                             to={`/deployments/${d.id}`}
-                            aria-label={`${lane.name} ${d.commit_sha.slice(0, 7)} ${s.label}, ${timeAgo(d.created_at)}`}
+                            aria-label={`${lane.name} ${d.commit_sha.slice(0, 7)} ${s.label}${firstLine(d.commit_meta?.message) ? `, ${firstLine(d.commit_meta?.message)}` : ""}, ${timeAgo(d.created_at)}`}
+                            aria-describedby={hover === id ? `tower-tip-${d.id}` : undefined}
                             onPointerEnter={() => {
                               setHover(id);
                               prefetchRoute(`/deployments/${d.id}`);
@@ -196,6 +208,7 @@ export function TrafficStrip({
                           </Link>
                           {hover === id && (
                             <div
+                              id={`tower-tip-${d.id}`}
                               role="tooltip"
                               className={cn(
                                 "pop-in pointer-events-none absolute bottom-full z-20 mb-2 w-60 rounded-card border border-white/10 bg-[#151b24] p-2.5 text-left shadow-float",
@@ -232,7 +245,7 @@ export function TrafficStrip({
         )}
         <div className="mt-1.5 grid grid-cols-[96px_1fr] gap-3 sm:grid-cols-[156px_1fr]">
           <span />
-          <div className="relative h-4 font-mono text-[10.5px] text-[#6b7789]">
+          <div className="relative h-4 font-mono text-[10.5px] text-[#8b96a7]">
             {ticks.map((t, i) => (
               <span
                 key={t.label}

@@ -2,7 +2,8 @@ import { api, type Project } from "@/lib/api";
 import { useTowerData } from "@/lib/tower";
 import { toast } from "@/components/Toast";
 import { Button } from "@/components/ui";
-import { FolderUp, Rocket } from "@/components/icons";
+import { Rocket } from "@/components/icons";
+import { FolderUp } from "@/components/icons-extra";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 

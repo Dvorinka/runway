@@ -250,11 +250,12 @@ impl Project {
                 if branch.starts_with(prefix) {
                     return Some(env);
                 }
-            } else if pattern.contains('*') {
-                let (prefix, suffix) = pattern.split_once('*').unwrap();
+            } else if let Some((prefix, suffix)) = pattern.split_once('*') {
                 if branch.starts_with(prefix) && branch.ends_with(suffix) {
                     return Some(env);
                 }
+            } else if pattern.contains('*') {
+                continue;
             }
         }
         None
@@ -487,7 +488,7 @@ impl Deployment {
                 if observed == Some("running") {
                     "orphaned".into()
                 } else {
-                    expected.unwrap().to_string()
+                    expected.unwrap_or("stopped").to_string()
                 }
             }
             Some("running") => match observed {

@@ -11,10 +11,10 @@ Self-contained execution guide for finishing the remaining items in
   (binary package name `runway`).
 - Dashboard: `dashboard/` (React 19, Vite, Tailwind v4, Airfield design
   system in `dashboard/DESIGN.md`).
-- Migrations applied: `0001` through `0029_scoped_api_keys.sql`.
-  **Next migration number: `0030`.** Never edit an existing migration.
+- Migrations applied: `0001` through `0032_perf_indexes.sql`.
+  **Next migration number: `0033`.** Never edit an existing migration.
 - Framework presets: **25** (`crates/core/src/presets.rs`).
-- MCP tools: **38** (`crates/api/src/routes/mcp.rs`).
+- MCP tools: **41** (`crates/api/src/routes/mcp.rs`).
 - Shipped beyond original Phase 8:
   - Phase 9: HTTP cron (`cron_job.kind='http'`), project-scoped `ak_`
     API keys (`api_key.project_id` + `api_key.scopes`).
@@ -211,7 +211,7 @@ Run this loop for every Task Card below:
 See `ROADMAP.md` Phase 11 and `docs/external-dependencies.md` for the full
 dependency audit, ownership exit paths, and measured baseline targets.
 
-- **Next migration number:** `0032` (`migrations/0032_perf_indexes.sql`). Never edit `0001..0031`.
+- **Next migration number:** `0033` (Phase 11 added `0032_perf_indexes.sql`). Never edit `0001..0032`.
 - **Base commit state (`feat/airfield-overdrive`):** built on top of PR #159 (`8264017`); frontend foundation for `/docs`, `Airspace & deps`, Deployment `Flight Manifest`, Team `KERN executor`, ETag `304`, Tower SSE, single-call `Usage.tsx`, `/*#__PURE__*/` icon annotations, and zero-warning `oxlint` is already drafted and build-verified.
 - **Baseline measurements on `8264017` (10 projects, 60 deployments, 120 metrics, 60 rum, 60 analytics, 20 notifications):**
   - `cargo test --workspace`: 126 passed, 0 failed (`2 + 38 + 83 + 3`).

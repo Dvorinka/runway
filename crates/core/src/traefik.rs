@@ -179,9 +179,10 @@ pub async fn update_project_config(
         String,
         String,
     );
-    let aliases: Vec<AliasRow> = if include_deployment_ids.is_empty() {
-        sqlx::query_as(
-            "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
+    let aliases_fut = async {
+        if include_deployment_ids.is_empty() {
+            sqlx::query_as::<_, AliasRow>(
+                "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
                     d.config->>'output_directory',
                     COALESCE((d.config->>'pr_fork')::boolean, false),
@@ -189,13 +190,13 @@ pub async fn update_project_config(
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1 AND d.conclusion = 'succeeded'",
-        )
-        .bind(&project.id)
-        .fetch_all(db)
-        .await?
-    } else {
-        sqlx::query_as(
-            "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
+            )
+            .bind(&project.id)
+            .fetch_all(db)
+            .await
+        } else {
+            sqlx::query_as::<_, AliasRow>(
+                "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
                     d.config->>'output_directory',
                     COALESCE((d.config->>'pr_fork')::boolean, false),
@@ -204,18 +205,47 @@ pub async fn update_project_config(
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1
                AND (d.conclusion = 'succeeded' OR d.id = ANY($2))",
-        )
-        .bind(&project.id)
-        .bind(include_deployment_ids)
-        .fetch_all(db)
-        .await?
+            )
+            .bind(&project.id)
+            .bind(include_deployment_ids)
+            .fetch_all(db)
+            .await
+        }
     };
 
-    let domains: Vec<Domain> =
-        sqlx::query_as("SELECT * FROM domain WHERE project_id = $1 AND status = 'active'")
+    type RuleRow = (String, String, String, i32);
+    let (aliases, domains, service_plane, rules) = tokio::try_join!(
+        aliases_fut,
+        async {
+            sqlx::query_as::<_, Domain>(
+                "SELECT * FROM domain WHERE project_id = $1 AND status = 'active'",
+            )
             .bind(&project.id)
             .fetch_all(db)
-            .await?;
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(
+                   SELECT 1 FROM storage_project sp
+                   JOIN storage s ON s.id = sp.storage_id
+                   WHERE sp.project_id = $1 AND s.type IN ('blob','kv') AND s.status = 'active'
+                 )",
+            )
+            .bind(&project.id)
+            .fetch_one(db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, RuleRow>(
+                "SELECT id, source_path, target_url, status_code
+                 FROM redirect_rule WHERE project_id = $1 AND enabled",
+            )
+            .bind(&project.id)
+            .fetch_all(db)
+            .await
+        },
+    )?;
 
     // Nothing to route → drop the file entirely.
     if aliases.is_empty() && domains.is_empty() {
@@ -314,17 +344,6 @@ pub async fn update_project_config(
     let mut rum_hosts: Vec<String> = Vec::new();
     // `/_runway/` service-plane hosts — only when the project has an
     // active primitive link, never for fork-PR preview deployments.
-    let service_plane: bool = sqlx::query_scalar(
-        "SELECT EXISTS(
-           SELECT 1 FROM storage_project sp
-           JOIN storage s ON s.id = sp.storage_id
-           WHERE sp.project_id = $1 AND s.type IN ('blob','kv') AND s.status = 'active'
-         )",
-    )
-    .bind(&project.id)
-    .fetch_one(db)
-    .await
-    .unwrap_or(false);
     let mut service_hosts: Vec<String> = Vec::new();
     // Router keys exempt from deployment protection — the prod
     // environment alias and prod-bound custom domains stay public.
@@ -458,13 +477,6 @@ pub async fn update_project_config(
 
     // Path-level redirect rules → redirectRegex middlewares attached to
     // every router serving this project (devpush parity).
-    let rules: Vec<(String, String, String, i32)> = sqlx::query_as(
-        "SELECT id, source_path, target_url, status_code
-         FROM redirect_rule WHERE project_id = $1 AND enabled",
-    )
-    .bind(&project.id)
-    .fetch_all(db)
-    .await?;
     for (rule_id, source_path, target_url, status_code) in &rules {
         let mw = format!("redirect-rule-{rule_id}");
         middlewares.insert(
@@ -715,7 +727,20 @@ pub async fn update_project_config(
     let doc = json!({ "http": http });
     let yaml = serde_yaml::to_string(&doc)
         .map_err(|e| crate::error::Error::Config(format!("traefik yaml: {e}")))?;
-    write_atomic(&path, &yaml)
+    write_if_changed(&path, &yaml).await?;
+    Ok(())
+}
+
+/// Write only when the rendered YAML differs from the existing file so
+/// Traefik's file provider is not woken for no-op reconciles.
+async fn write_if_changed(path: &Path, contents: &str) -> Result<bool> {
+    if let Ok(existing) = tokio::fs::read_to_string(path).await {
+        if existing == contents {
+            return Ok(false);
+        }
+    }
+    write_atomic(path, contents)?;
+    Ok(true)
 }
 
 /// Hostname an environment's domain redirects/routes to.
@@ -789,6 +814,28 @@ pub async fn sweep_stale_configs(data_dir: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn write_if_changed_skips_identical_yaml() {
+        let dir =
+            std::env::temp_dir().join(format!("runway-traefik-noop-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let path = dir.join("project_x.yml");
+        assert!(write_if_changed(&path, "http:\n  routers: {}\n")
+            .await
+            .unwrap());
+        assert!(!write_if_changed(&path, "http:\n  routers: {}\n")
+            .await
+            .unwrap());
+        assert!(write_if_changed(&path, "http:\n  routers: {a: b}\n")
+            .await
+            .unwrap());
+        assert_eq!(
+            tokio::fs::read_to_string(&path).await.unwrap(),
+            "http:\n  routers: {a: b}\n"
+        );
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
 
     #[tokio::test]
     async fn sweep_removes_malformed_keeps_valid() {

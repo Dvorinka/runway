@@ -6,6 +6,7 @@
 //! delete_container / cleanup_inactive / reconcile_edge_network: janitors.
 
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 use bollard::models::{
     ContainerCreateBody as ContainerConfig, EndpointSettings, HostConfig, MountType,
@@ -162,9 +163,12 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         .await;
     for path in [
         "/root/.npm",
+        "/root/.local/share/pnpm/store",
+        "/root/.cache/yarn",
         "/root/.cache/pip",
         "/root/.bun/install/cache",
         "/go/pkg/mod",
+        "/root/.cache/go-build",
         "/root/.composer/cache",
         "/root/.cargo/registry",
     ] {
@@ -440,8 +444,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
              OUTDIR=${{OUTDIR:-{output_dir}}}; \
              echo \"Publishing static output ($OUTDIR -> /out)...\"; \
              test -d \"$OUTDIR\" || {{ printf '\\033[31mError: output directory %s not found\\033[0m\\n' \"$OUTDIR\" 1>&2; exit 1; }}; \
-             mkdir -p /out/.w && \
-             tar -cf - --exclude='./.git' --exclude='./.runway-src-ok' --exclude='./.runway-out' -C \"$OUTDIR\" . | tar -xmf - -C /out/.w && cp -r /out/.w/. /out/ && rm -rf /out/.w && \
+             tar -cf - --exclude='./.git' --exclude='./.runway-src-ok' --exclude='./.runway-out' -C \"$OUTDIR\" . | tar -xmf - -C /out && \
              test -n \"$(find /out -type f -print -quit)\" || {{ printf '\\033[31mError: build produced no files\\033[0m\\n' 1>&2; exit 1; }} && \
              (cp runway.json /out/.runway.json 2>/dev/null || true) && \
              echo 'Static output published'"
@@ -740,6 +743,8 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         for (suffix, path) in [
             ("next", format!("/app{root}/.next/cache")),
             ("turbo", format!("/app{root}/.turbo")),
+            ("vite", format!("/app{root}/node_modules/.vite")),
+            ("astro", format!("/app{root}/.astro")),
         ] {
             let vol = format!("{base}-{suffix}");
             let _ = docker
@@ -810,7 +815,11 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
 
     let serve_image = if static_mode {
         let img = presets::runner_image_resolved(&ctx.settings.data_dir, "static-web")
-            .expect("static-web runner is registered");
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "static-web runner is disabled in runner-overrides.json; enable it or remove the override"
+                )
+            })?;
         if docker.inspect_image(&img).await.is_err() {
             log(&format!("Pulling static server image ({img})...")).await;
             pull_image(docker, &img).await?;
@@ -1534,7 +1543,23 @@ fn is_local_image(image: &str) -> bool {
         .starts_with("runway-")
 }
 
+static PULL_LOCKS: LazyLock<tokio::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(HashMap::new()));
+
 pub async fn pull_image(docker: &bollard::Docker, image: &str) -> anyhow::Result<()> {
+    // Coalesce concurrent pulls of the same tag: one caller streams from
+    // the registry while the rest wait, then see the image locally.
+    let lock = {
+        let mut locks = PULL_LOCKS.lock().await;
+        locks
+            .entry(image.to_string())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    };
+    let _guard = lock.lock().await;
+    if docker.inspect_image(image).await.is_ok() {
+        return Ok(());
+    }
     let (from, tag) = image.rsplit_once(':').unwrap_or((image, "latest"));
     let mut stream = docker.create_image(
         Some(CreateImageOptions {
@@ -1714,6 +1739,7 @@ pub async fn finalize(ctx: &Ctx, deployment_id: &str) -> anyhow::Result<()> {
         },
     )
     .await;
+    ctx.bus.wake_tower("notifications");
 
     if !project.has_avatar {
         detect_project_avatar(ctx, &deployment, &project).await;
@@ -1741,10 +1767,7 @@ async fn detect_project_avatar(ctx: &Ctx, deployment: &Deployment, project: &Pro
 }
 
 async fn try_project_avatar(ctx: &Ctx, base: &str, project_id: &str) -> anyhow::Result<()> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::limited(3))
-        .build()?;
+    let client = &ctx.http_probe;
     let base_url = reqwest::Url::parse(base)?;
     let page = client.get(base_url.clone()).send().await?;
     let bytes = page.bytes().await?;
@@ -1765,7 +1788,7 @@ async fn try_project_avatar(ctx: &Ctx, base: &str, project_id: &str) -> anyhow::
         if icon_url.origin() != base_url.origin() {
             continue;
         }
-        match fetch_avatar_icon(&client, &icon_url).await {
+        match fetch_avatar_icon(client, &icon_url).await {
             Ok((ct, body)) => {
                 runway_core::avatars::save(
                     std::path::Path::new(&ctx.settings.data_dir),
@@ -1975,6 +1998,7 @@ pub async fn fail(
             },
         )
         .await;
+        ctx.bus.wake_tower("notifications");
     }
     Ok(())
 }

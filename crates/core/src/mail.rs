@@ -24,13 +24,15 @@ pub async fn send(settings: &Settings, to: &str, subject: &str, body: &str) -> R
         return Ok(());
     }
 
+    let Some(from) = settings.smtp_from.as_deref() else {
+        return Err(Error::Config("SMTP_FROM is required".into()));
+    };
+    let Some(host) = settings.smtp_host.as_deref() else {
+        return Err(Error::Config("SMTP_HOST is required".into()));
+    };
     let message = Message::builder()
         .from(
-            settings
-                .smtp_from
-                .as_deref()
-                .unwrap()
-                .parse()
+            from.parse()
                 .map_err(|e| Error::Config(format!("SMTP_FROM invalid: {e}")))?,
         )
         .to(to
@@ -41,7 +43,6 @@ pub async fn send(settings: &Settings, to: &str, subject: &str, body: &str) -> R
         .body(body.to_string())
         .map_err(|e| Error::Other(e.into()))?;
 
-    let host = settings.smtp_host.as_deref().unwrap();
     let transport = if settings.smtp_tls {
         let builder = if settings.smtp_port == 465 {
             AsyncSmtpTransport::<Tokio1Executor>::relay(host)

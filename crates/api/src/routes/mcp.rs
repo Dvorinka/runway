@@ -400,6 +400,12 @@ fn tools() -> Value {
                                   "limit": {"type": "integer", "default": 100}}}),
             READ_ONLY
         ),
+        tool(
+            "get_platform_dependencies",
+            "Live instance self-sufficiency report: Postgres/Docker/Traefik probes, runner override counts, and optional external dependencies (superadmin only)",
+            json!({"type": "object", "properties": {}}),
+            READ_ONLY
+        ),
     ])
 }
 
@@ -765,6 +771,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             let days = args["days"].as_i64().unwrap_or(30);
             crate::routes::teams::team_usage(state, user_id, arg(args, "team_id")?, days).await
         }
+        "get_platform_dependencies" => {
+            if !crate::routes::admin::is_superadmin_id(user_id) {
+                return Err(ApiError::forbidden("instance admin required"));
+            }
+            Ok(crate::routes::admin::collect_dependencies(state).await)
+        }
         "get_deployment_logs" => {
             let (d, _p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
             let tail = args["tail"].as_u64().unwrap_or(200).clamp(1, 5000) as usize;
@@ -904,7 +916,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
                 .collect::<Vec<_>>()))
         }
         "set_env" => {
-            let mut p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let mut p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let items = args["vars"]
                 .as_array()
                 .ok_or_else(|| ApiError::bad_request("vars must be an array"))?;
@@ -950,12 +967,19 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true, "count": vars.len() }))
         }
         "update_project_config" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let patch = args["config"]
                 .as_object()
                 .ok_or_else(|| ApiError::bad_request("config must be an object"))?;
             let mut config = p.config.clone();
-            let cfg = config.as_object_mut().expect("config is object");
+            let cfg = config
+                .as_object_mut()
+                .ok_or_else(|| ApiError::bad_request("project config must be an object"))?;
             for (k, v) in patch {
                 cfg.insert(k.clone(), v.clone());
             }
@@ -967,7 +991,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true, "config": config }))
         }
         "create_deploy_hook" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let name = args["name"].as_str().unwrap_or("default");
             let token = format!("dh_{}", runway_core::slugify::token_hex(16));
             let mut hooks = p
@@ -999,7 +1028,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             }))
         }
         "delete_deploy_hook" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let hook_id = arg(args, "hook_id")?;
             let hooks = p
                 .config
@@ -1112,7 +1146,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true }))
         }
         "add_domain" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let hostname = arg(args, "hostname")?.trim().to_lowercase();
             if hostname.is_empty()
                 || hostname.len() > 253
@@ -1139,7 +1178,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!(domain))
         }
         "verify_domain" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let domain_id = args["domain_id"]
                 .as_i64()
                 .ok_or_else(|| ApiError::bad_request("domain_id must be an integer"))?;
@@ -1159,7 +1203,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true }))
         }
         "delete_domain" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let domain_id = args["domain_id"]
                 .as_i64()
                 .ok_or_else(|| ApiError::bad_request("domain_id must be an integer"))?;
@@ -1522,7 +1571,7 @@ mod tests {
     fn all_tools_have_complete_annotations() {
         let list = tools();
         let arr = list.as_array().expect("tools array");
-        assert_eq!(arr.len(), 40);
+        assert_eq!(arr.len(), 41);
         let mut destructive = 0;
         let mut read_only = 0;
         for entry in arr {

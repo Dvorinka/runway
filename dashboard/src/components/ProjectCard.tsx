@@ -3,11 +3,15 @@ import { prefetchRoute } from "@/lib/prefetch";
 import { Avatar, StatusLabel } from "@/components/ui";
 import { RunwayCover } from "@/components/viz/RunwayCover";
 import { firstLine, timeAgo } from "@/lib/utils";
-import { GitBranch, Upload } from "@/components/icons";
+import { GitBranch, Upload } from "@/components/icons-extra";
 import { Link } from "react-router-dom";
 
 function hostOf(url: string) {
-  return url.replace(/^https?:\/\//, "");
+  try {
+    return new URL(url).host;
+  } catch {
+    return url.replace(/^https?:\/\//, "").split("/")[0];
+  }
 }
 
 /** A project as a card: its runway on top, who it is and what last

@@ -38,7 +38,8 @@ async fn discover(state: &AppState) -> ApiResult<Endpoints> {
         .oidc_discovery_url
         .clone()
         .ok_or_else(|| ApiError::bad_request("OIDC is not configured"))?;
-    let doc: Value = reqwest::Client::new()
+    let doc: Value = state
+        .http
         .get(&url)
         .send()
         .await
@@ -111,7 +112,7 @@ pub async fn callback(
     );
 
     // Code → tokens.
-    let http = reqwest::Client::new();
+    let http = &state.http;
     let token_res: Value = http
         .post(&ep.token)
         .form(&[

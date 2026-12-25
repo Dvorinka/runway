@@ -199,45 +199,52 @@ pub async fn speed(
         Option<f64>,
         i64,
     );
-    let (lcp, fcp, inp, cls, ttfb, views): Row = sqlx::query_as(
-        "SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp),
-                percentile_cont(0.75) WITHIN GROUP (ORDER BY fcp),
-                percentile_cont(0.75) WITHIN GROUP (ORDER BY inp),
-                percentile_cont(0.75) WITHIN GROUP (ORDER BY cls),
-                percentile_cont(0.75) WITHIN GROUP (ORDER BY ttfb),
-                count(*)
-         FROM rum_event
-         WHERE project_id = $1 AND ts > now() - make_interval(days => $2)",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
-
-    let paths: Vec<Value> = sqlx::query_scalar(
-        "SELECT json_build_object('path', path, 'views', count(*),
-           'lcp', percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp))
-         FROM rum_event
-         WHERE project_id = $1 AND ts > now() - make_interval(days => $2)
-         GROUP BY path ORDER BY count(*) DESC LIMIT 10",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_all(&state.db)
-    .await?;
-
-    let series: Vec<Value> = sqlx::query_scalar(
-        "SELECT json_build_object('day', d, 'views', count(*),
-           'lcp', percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp))
-         FROM (SELECT date_trunc('day', ts)::date AS d, lcp
-               FROM rum_event
-               WHERE project_id = $1 AND ts > now() - make_interval(days => $2)) e
-         GROUP BY d ORDER BY d",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_all(&state.db)
-    .await?;
+    let (row, paths, series) = tokio::try_join!(
+        async {
+            sqlx::query_as::<_, Row>(
+                "SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp),
+                        percentile_cont(0.75) WITHIN GROUP (ORDER BY fcp),
+                        percentile_cont(0.75) WITHIN GROUP (ORDER BY inp),
+                        percentile_cont(0.75) WITHIN GROUP (ORDER BY cls),
+                        percentile_cont(0.75) WITHIN GROUP (ORDER BY ttfb),
+                        count(*)
+                 FROM rum_event
+                 WHERE project_id = $1 AND ts > now() - make_interval(days => $2)",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT json_build_object('path', path, 'views', count(*),
+                   'lcp', percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp))
+                 FROM rum_event
+                 WHERE project_id = $1 AND ts > now() - make_interval(days => $2)
+                 GROUP BY path ORDER BY count(*) DESC LIMIT 10",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT json_build_object('day', d, 'views', count(*),
+                   'lcp', percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp))
+                 FROM (SELECT date_trunc('day', ts)::date AS d, lcp
+                       FROM rum_event
+                       WHERE project_id = $1 AND ts > now() - make_interval(days => $2)) e
+                 GROUP BY d ORDER BY d",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+    )?;
+    let (lcp, fcp, inp, cls, ttfb, views) = row;
 
     Ok(Json(json!({
         "days": days,
@@ -270,71 +277,79 @@ pub async fn analytics(
     let project = project.ok_or_else(|| ApiError::not_found("project"))?;
     let days = q.days.unwrap_or(7).clamp(1, 90);
 
-    let (views, visitors): (i64, i64) = sqlx::query_as(
-        "SELECT count(*), count(DISTINCT visitor) FROM analytics_event
-         WHERE project_id = $1 AND kind = 'pageview'
-           AND ts > now() - make_interval(days => $2)",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
-
-    let series: Vec<Value> = sqlx::query_scalar(
-        "SELECT json_build_object('day', d, 'views', count(*),
-           'visitors', count(DISTINCT visitor))
-         FROM (SELECT date_trunc('day', ts)::date AS d, visitor
-               FROM analytics_event
-               WHERE project_id = $1 AND kind = 'pageview'
-                 AND ts > now() - make_interval(days => $2)) e
-         GROUP BY d ORDER BY d",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_all(&state.db)
-    .await?;
-
-    let pages: Vec<Value> = sqlx::query_scalar(
-        "SELECT json_build_object('path', path, 'views', count(*),
-           'visitors', count(DISTINCT visitor))
-         FROM analytics_event
-         WHERE project_id = $1 AND kind = 'pageview'
-           AND ts > now() - make_interval(days => $2)
-         GROUP BY path ORDER BY count(*) DESC LIMIT 10",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_all(&state.db)
-    .await?;
-
-    let referrers: Vec<Value> = sqlx::query_scalar(
-        "SELECT json_build_object('host', referrer, 'views', count(*))
-         FROM analytics_event
-         WHERE project_id = $1 AND kind = 'pageview' AND referrer != ''
-           AND ts > now() - make_interval(days => $2)
-         GROUP BY referrer ORDER BY count(*) DESC LIMIT 10",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_all(&state.db)
-    .await?;
-
-    let events: Vec<Value> = sqlx::query_scalar(
-        "SELECT json_build_object('name', name, 'count', count(*))
-         FROM analytics_event
-         WHERE project_id = $1 AND kind = 'custom'
-           AND ts > now() - make_interval(days => $2)
-         GROUP BY name ORDER BY count(*) DESC LIMIT 10",
-    )
-    .bind(&project.id)
-    .bind(days as i32)
-    .fetch_all(&state.db)
-    .await?;
+    let (counts, series, pages, referrers, events) = tokio::try_join!(
+        async {
+            sqlx::query_as::<_, (i64, i64)>(
+                "SELECT count(*), count(DISTINCT visitor) FROM analytics_event
+                 WHERE project_id = $1 AND kind = 'pageview'
+                   AND ts > now() - make_interval(days => $2)",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT json_build_object('day', d, 'views', count(*),
+                   'visitors', count(DISTINCT visitor))
+                 FROM (SELECT date_trunc('day', ts)::date AS d, visitor
+                       FROM analytics_event
+                       WHERE project_id = $1 AND kind = 'pageview'
+                         AND ts > now() - make_interval(days => $2)) e
+                 GROUP BY d ORDER BY d",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT json_build_object('path', path, 'views', count(*),
+                   'visitors', count(DISTINCT visitor))
+                 FROM analytics_event
+                 WHERE project_id = $1 AND kind = 'pageview'
+                   AND ts > now() - make_interval(days => $2)
+                 GROUP BY path ORDER BY count(*) DESC LIMIT 10",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT json_build_object('host', referrer, 'views', count(*))
+                 FROM analytics_event
+                 WHERE project_id = $1 AND kind = 'pageview' AND referrer != ''
+                   AND ts > now() - make_interval(days => $2)
+                 GROUP BY referrer ORDER BY count(*) DESC LIMIT 10",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT json_build_object('name', name, 'count', count(*))
+                 FROM analytics_event
+                 WHERE project_id = $1 AND kind = 'custom'
+                   AND ts > now() - make_interval(days => $2)
+                 GROUP BY name ORDER BY count(*) DESC LIMIT 10",
+            )
+            .bind(&project.id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+    )?;
 
     Ok(Json(json!({
         "days": days,
-        "views": views,
-        "visitors": visitors,
+        "views": counts.0,
+        "visitors": counts.1,
         "series": series,
         "pages": pages,
         "referrers": referrers,

@@ -69,6 +69,15 @@ enum Command {
         /// Machine-readable check results.
         #[arg(long)]
         json: bool,
+        /// Include live dependency and self-sufficiency probes (superadmin).
+        #[arg(long)]
+        deps: bool,
+    },
+    /// Live self-sufficiency and dependency report (superadmin).
+    Deps {
+        /// Print the raw API response as JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// New deployment from the same source (latest or a given ID).
     Redeploy {
@@ -374,6 +383,11 @@ async fn main() -> anyhow::Result<()> {
                 github,
                 logs: runway_core::logs::LogStore::new(&settings.data_dir, bus),
                 docker: runway_core::docker::connect(&settings).ok(),
+                http: runway_core::http::client(),
+                http_probe: runway_core::http::probe_client(),
+                preview_cache: Default::default(),
+                etag_cache: Default::default(),
+                job_notify: runway_core::deploy::job_notify(),
                 login_attempts: std::sync::Arc::new(std::sync::Mutex::new(
                     std::collections::HashMap::new(),
                 )),
@@ -455,7 +469,8 @@ async fn main() -> anyhow::Result<()> {
             root,
             json,
         } => commands::deploy(wait, logs, follow, deployment, dry_run, root, json).await?,
-        Command::Doctor { json } => commands::doctor(json).await?,
+        Command::Doctor { json, deps } => commands::doctor(json, deps).await?,
+        Command::Deps { json } => commands::deps(json).await?,
         Command::Logs {
             deployment,
             follow,
@@ -692,5 +707,19 @@ mod tests {
 
         let cli = Cli::try_parse_from(["runway", "deploy", "--follow=false"]).unwrap();
         assert!(matches!(cli.command, Command::Deploy { follow: false, .. }));
+    }
+
+    #[test]
+    fn doctor_and_deps_flags_parse() {
+        let cli = Cli::try_parse_from(["runway", "doctor", "--deps", "--json"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Doctor {
+                json: true,
+                deps: true
+            }
+        ));
+        let cli = Cli::try_parse_from(["runway", "deps", "--json"]).unwrap();
+        assert!(matches!(cli.command, Command::Deps { json: true }));
     }
 }

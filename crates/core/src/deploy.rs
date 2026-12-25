@@ -4,6 +4,7 @@
 //! management, env-var flattening, cancel/skip/rollback, and job enqueue.
 
 use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 use bollard::Docker;
 use chrono::{Duration, Utc};
@@ -122,6 +123,15 @@ pub async fn resolve_commit(
     }
 }
 
+static JOB_NOTIFY: OnceLock<Arc<tokio::sync::Notify>> = OnceLock::new();
+
+/// Process-wide job wake signal shared by the API and worker loops.
+pub fn job_notify() -> Arc<tokio::sync::Notify> {
+    JOB_NOTIFY
+        .get_or_init(|| Arc::new(tokio::sync::Notify::new()))
+        .clone()
+}
+
 pub async fn enqueue(db: &PgPool, kind: &str, payload: Value, defer_seconds: i64) -> Result<i64> {
     let run_at = Utc::now() + Duration::seconds(defer_seconds);
     let (id,): (i64,) =
@@ -131,6 +141,9 @@ pub async fn enqueue(db: &PgPool, kind: &str, payload: Value, defer_seconds: i64
             .bind(run_at)
             .fetch_one(db)
             .await?;
+    if defer_seconds <= 0 {
+        job_notify().notify_one();
+    }
     Ok(id)
 }
 
@@ -313,6 +326,7 @@ pub async fn update_status(
                 "timestamp": Utc::now().to_rfc3339(),
             }),
         );
+        bus.wake_tower("deployments");
     }
     Ok(())
 }
@@ -328,6 +342,7 @@ fn publish_update(bus: &EventBus, project_id: &str, deployment_id: &str, status:
             "timestamp": Utc::now().to_rfc3339(),
         }),
     );
+    bus.wake_tower("deployments");
 }
 
 /// Subdomain map for a deployment — port of get_alias_domains.
@@ -767,6 +782,7 @@ pub async fn rollback(
             "timestamp": Utc::now().to_rfc3339(),
         }),
     );
+    bus.wake_tower("deployments");
 
     sqlx::query_as("SELECT * FROM alias WHERE id = $1")
         .bind(alias.id)
@@ -796,7 +812,7 @@ pub async fn promote(
     let alias = environment_alias(db, project, environment_id).await?;
     if let Some(a) = &alias {
         if a.deployment_id == deployment.id {
-            return Ok(alias.unwrap());
+            return Ok(a.clone());
         }
     }
     let previous = alias.as_ref().map(|a| a.deployment_id.clone());
@@ -823,6 +839,7 @@ pub async fn promote(
             "timestamp": Utc::now().to_rfc3339(),
         }),
     );
+    bus.wake_tower("deployments");
 
     sqlx::query_as("SELECT * FROM alias WHERE subdomain = $1")
         .bind(&subdomain)

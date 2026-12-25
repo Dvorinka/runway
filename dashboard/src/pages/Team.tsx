@@ -15,7 +15,8 @@ import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, EmptyStat
 import { Lamp } from "@/components/brand";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { AuditFeed } from "@/components/AuditFeed";
-import { Cloud, Database, Hammer, MailPlus, ScrollText, SlidersHorizontal, Trash2, Users, Webhook } from "@/components/icons";
+import { ScrollText, Users, Webhook } from "@/components/icons";
+import { Cloud, Database, Hammer, MailPlus, SlidersHorizontal, Trash2 } from "@/components/icons-extra";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -552,22 +553,32 @@ function Cloudflare({ teamId, admin }: { teamId: string; admin: boolean }) {
 
 function KernExecutor({ teamId, admin }: { teamId: string; admin: boolean }) {
   const [status, setStatus] = useState<TeamKernStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [url, setUrl] = useState("");
   const [project, setProject] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
 
   const load = useCallback(() => {
+    setLoading(true);
+    setLoadError(false);
     api
       .teamKern(teamId)
       .then((s) => {
         setStatus(s);
-        if (s.url) setUrl(s.url);
-        if (s.project) setProject(s.project);
+        setUrl(s.url ?? "");
+        setProject(s.project ?? "");
+        setLoadError(false);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load KERN status"));
+      .catch((e) => {
+        setLoadError(true);
+        setError(e instanceof Error ? e.message : "Failed to load KERN status");
+      })
+      .finally(() => setLoading(false));
   }, [teamId]);
 
   useEffect(() => {
@@ -601,9 +612,12 @@ function KernExecutor({ teamId, admin }: { teamId: string; admin: boolean }) {
     setBusy(true);
     try {
       await api.deleteTeamKern(teamId);
+      setStatus({ configured: false, has_token: false });
       setToken("");
+      setUrl("");
+      setProject("");
+      setConfirmDisconnect(false);
       setMsg("Team KERN credentials removed. Projects fall back to instance env.");
-      load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Disconnect failed");
     } finally {
@@ -611,15 +625,23 @@ function KernExecutor({ teamId, admin }: { teamId: string; admin: boolean }) {
     }
   }
 
+  const updatedLabel =
+    status?.updated_at && !Number.isNaN(new Date(status.updated_at).getTime())
+      ? new Date(status.updated_at).toLocaleDateString()
+      : null;
+
   return (
-    <Card className="p-5">
+    <Card className="p-5" data-testid="team-kern-card">
       <SectionHead
         icon={Hammer}
         title="KERN executor"
         action={
           <span className="inline-flex items-center gap-2 text-[12.5px] font-medium">
-            <Lamp tone={status?.configured ? "go" : "off"} size={7} />
-            {status?.configured ? "Configured" : "Instance default"}
+            <Lamp
+              tone={loading || loadError ? "off" : status?.configured ? "go" : "off"}
+              size={7}
+            />
+            {loading ? "Checking..." : loadError ? "Status unavailable" : status?.configured ? "Configured" : "Instance default"}
           </span>
         }
       >
@@ -629,29 +651,53 @@ function KernExecutor({ teamId, admin }: { teamId: string; admin: boolean }) {
       {status?.configured && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-raised/50 px-3 py-2.5 text-[13px]">
           <div className="min-w-0">
-            <div className="truncate font-mono text-[12.5px] text-foreground">{status.url}</div>
-            <div className="mt-0.5 text-[12px] text-muted-foreground">
-              Project <span className="font-mono">{status.project}</span>
-              {status.updated_at ? ` - updated ${new Date(status.updated_at).toLocaleDateString()}` : ""}
+            <div className="truncate font-mono text-[12.5px] text-foreground" title={status.url}>{status.url}</div>
+            <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[12px] text-muted-foreground">
+              <span>Project <span className="break-all font-mono text-foreground">{status.project}</span></span>
+              {updatedLabel ? <span>updated {updatedLabel}</span> : null}
             </div>
           </div>
-          {admin && (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={disconnect}>
+          {admin && !confirmDisconnect && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => setConfirmDisconnect(true)}
+            >
               Disconnect
             </Button>
           )}
         </div>
       )}
-      {admin ? (
+      {status?.configured && admin && confirmDisconnect && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-stop/40 bg-stop/10 px-3 py-2.5">
+          <span className="text-[12.5px] text-foreground">
+            Remove team KERN credentials? Projects fall back to instance env.
+          </span>
+          <div className="flex gap-1.5">
+            <Button variant="destructive" size="sm" disabled={busy} onClick={disconnect}>
+              {busy ? "Removing..." : "Remove credentials"}
+            </Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmDisconnect(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {admin && (
         <form onSubmit={save} className="grid grid-cols-1 gap-2 sm:grid-cols-[1.4fr_0.9fr_1.1fr_auto]">
           <Input
             type="url"
+            name="kern_url"
+            aria-label="KERN control plane URL"
             placeholder="https://kern.example.com"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             required
           />
           <Input
+            name="kern_project"
+            aria-label="KERN project slug"
             placeholder="project slug"
             value={project}
             onChange={(e) => setProject(e.target.value)}
@@ -660,23 +706,24 @@ function KernExecutor({ teamId, admin }: { teamId: string; admin: boolean }) {
           />
           <Input
             type="password"
+            name="kern_token"
+            aria-label="KERN API token"
             autoComplete="new-password"
-            placeholder={status?.configured ? "New token to rotate" : "KERN API token"}
+            placeholder={status?.configured ? "KERN API token (required to save)" : "KERN API token"}
             value={token}
             onChange={(e) => setToken(e.target.value)}
             required
           />
-          <Button type="submit" size="sm" disabled={busy}>
+          <Button type="submit" size="sm" disabled={busy || !url.trim() || !project.trim() || !token.trim()}>
             {busy ? "Saving..." : "Save"}
           </Button>
         </form>
-      ) : (
-        !status?.configured && (
-          <p className="text-xs text-muted-foreground">No team KERN credentials configured.</p>
-        )
       )}
-      {msg && <p className="mt-2 text-xs text-go">{msg}</p>}
-      <Err msg={error} />
+      {!admin && !loading && !loadError && !status?.configured && (
+        <p className="text-xs text-muted-foreground">No team KERN credentials configured.</p>
+      )}
+      {msg && <p role="status" className="mt-2 text-xs text-go">{msg}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-stop">{error}</p>}
     </Card>
   );
 }
@@ -800,7 +847,7 @@ export default function TeamPage({ me }: { me: Me }) {
         <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
           <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-16 w-16 rounded-[16px] text-[22px] ring-4 ring-card" />
           <div className="min-w-0 flex-1">
-            <h1 className="title-condensed truncate text-[28px] leading-[1.05]">{team.name}</h1>
+            <h1 className="title-condensed break-words text-[24px] leading-[1.08] sm:text-[28px]">{team.name}</h1>
             <p className="mt-1 flex flex-wrap gap-x-3 text-[13.5px] text-muted-foreground">
               {team.slug && <span className="font-mono text-[12.5px] leading-[1.6]">{team.slug}</span>}
               <span>
@@ -808,7 +855,7 @@ export default function TeamPage({ me }: { me: Me }) {
               </span>
             </p>
           </div>
-          <Chip tone={myRole === "owner" ? "intent" : myRole === "admin" ? "go" : "off"}>
+          <Chip tone={myRole === "owner" ? "go" : "off"}>
             {myRole === "owner" ? "Owner" : myRole === "admin" ? "Admin" : "Member"}
           </Chip>
         </div>

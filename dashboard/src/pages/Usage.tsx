@@ -138,14 +138,15 @@ function Bar({ value, max, className }: { value: number; max: number; className?
   );
 }
 
+const NO_PROJECTS: Project[] = [];
+
 export default function UsagePage() {
   const { projects: towerProjects } = useTowerData();
-  const projects = towerProjects ?? [];
+  const projects = towerProjects ?? NO_PROJECTS;
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [teamId, setTeamId] = useState<string>("");
   const [days, setDays] = useState<Days>("30");
   const [total, setTotal] = useState<Usage | null>(null);
-  const [rows, setRows] = useState<{ p: Project; u: Usage }[] | null>(null);
   const [deps, setDeps] = useState<Deployment[]>([]);
   const [error, setError] = useState("");
 
@@ -165,47 +166,51 @@ export default function UsagePage() {
     if (!teamId) return;
     let gone = false;
     const n = Number(days);
+    setError("");
     setTotal(null);
-    setRows(null);
     api
       .teamUsage(teamId, n)
-      .then((u) => {
-        if (gone) return;
-        setTotal(u);
-        if (u.projects) {
-          const byId = new Map(teamProjects.map((p) => [p.id, p]));
-          setRows(
-            u.projects.flatMap((pu) => {
-              const p = byId.get(pu.project_id);
-              if (!p) return [];
-              const row: Usage = {
-                days: u.days,
-                deployments: pu.deployments,
-                succeeded: pu.succeeded,
-                failed: pu.failed,
-                build_seconds: pu.build_seconds,
-                artifact_bytes: pu.artifact_bytes,
-                image_bytes: pu.image_bytes,
-                bandwidth_bytes: pu.bandwidth_bytes,
-              };
-              return [{ p, u: row }];
-            }),
-          );
-        } else {
-          setRows([]);
-        }
-      })
+      .then((u) => !gone && setTotal(u))
       .catch((e) => !gone && setError(e.message));
     api
       .deploymentsIndex({ hours: n * 24, limit: 500 })
-      .then((r) => !gone && setDeps(r.deployments.filter((d) => teamProjects.some((p) => p.id === d.project_id))))
+      .then((r) => !gone && setDeps(r.deployments))
       .catch(() => {});
     return () => {
       gone = true;
     };
-  }, [teamId, days, teamProjects]);
+  }, [teamId, days]);
 
-  const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => b.u.build_seconds - a.u.build_seconds), [rows]);
+  const rows = useMemo(() => {
+    if (!total) return null;
+    if (!total.projects) return [];
+    const byId = new Map(teamProjects.map((p) => [p.id, p]));
+    return total.projects.flatMap((pu) => {
+      const p = byId.get(pu.project_id);
+      if (!p) return [];
+      const u: Usage = {
+        days: total.days,
+        deployments: pu.deployments,
+        succeeded: pu.succeeded,
+        failed: pu.failed,
+        build_seconds: pu.build_seconds,
+        artifact_bytes: pu.artifact_bytes,
+        image_bytes: pu.image_bytes,
+        bandwidth_bytes: pu.bandwidth_bytes,
+      };
+      return [{ p, u }];
+    });
+  }, [total, teamProjects]);
+
+  const teamDeps = useMemo(() => {
+    const ids = new Set(teamProjects.map((p) => p.id));
+    return deps.filter((d) => ids.has(d.project_id));
+  }, [deps, teamProjects]);
+
+  const sorted = useMemo(
+    () => [...(rows ?? [])].sort((a, b) => b.u.build_seconds - a.u.build_seconds || b.u.deployments - a.u.deployments),
+    [rows],
+  );
   const max = useMemo(
     () => ({
       deps: Math.max(0, ...sorted.map((r) => r.u.deployments)),
@@ -255,7 +260,7 @@ export default function UsagePage() {
           </>
         }
       />
-      {error && <p className="mb-4 text-[13px] text-stop">{error}</p>}
+      {error && <p role="alert" className="mb-4 text-[13px] text-stop">{error}</p>}
 
       {total === null ? (
         <Skeleton className="mb-6 h-[104px] rounded-panel" />
@@ -268,7 +273,7 @@ export default function UsagePage() {
         </dl>
       )}
 
-      <DailyChart deps={deps} days={Number(days)} />
+      <DailyChart deps={teamDeps} days={Number(days)} />
 
       <section className="mt-8" aria-labelledby="by-project">
         <h2 id="by-project" className="mb-3 text-[15px] font-semibold">

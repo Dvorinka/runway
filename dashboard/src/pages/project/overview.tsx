@@ -7,7 +7,8 @@ import { LivePreview } from "@/components/LivePreview";
 import { Preflight } from "@/components/Preflight";
 import { duration, firstLine, fmtBytes } from "@/lib/utils";
 import { useCached } from "@/lib/cache";
-import { GitBranch, GitCommitHorizontal, History, Rocket, ScrollText } from "@/components/icons";
+import { Rocket, ScrollText } from "@/components/icons";
+import { GitBranch, GitCommitHorizontal, History } from "@/components/icons-extra";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 

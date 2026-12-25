@@ -18,6 +18,7 @@ pub mod error;
 pub mod events;
 pub mod git_providers;
 pub mod github;
+pub mod http;
 pub mod kern;
 pub mod logs;
 pub mod mail;

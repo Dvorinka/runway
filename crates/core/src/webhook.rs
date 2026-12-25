@@ -7,6 +7,15 @@
 
 use serde_json::{json, Value};
 use sqlx::PgPool;
+use std::sync::LazyLock;
+use std::time::Duration;
+
+static WEBHOOK_HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+});
 
 use crate::config::Settings;
 use crate::crypto::Crypto;
@@ -64,9 +73,8 @@ fn build_payload(project: &Project, dep: &Deployment, event: &str, settings: &Se
 /// Port of _deliver_webhook. Best-effort: logs and returns on failure.
 async fn deliver(url: &str, payload: &Value, event: &str, delivery_id: &str, secret: Option<&str>) {
     let body = payload.to_string();
-    let mut req = reqwest::Client::new()
+    let mut req = WEBHOOK_HTTP
         .post(url)
-        .timeout(std::time::Duration::from_secs(10))
         .header("content-type", "application/json")
         .header("user-agent", "runway-webhook/1.0")
         .header("x-runway-event", format!("deployment.{event}"))
@@ -180,9 +188,9 @@ pub async fn emit_usage_rollup(settings: &Settings, snapshot: Value) {
         "data": snapshot,
     });
     let body = payload.to_string();
-    let mut req = reqwest::Client::new()
+    let mut req = WEBHOOK_HTTP
         .post(url)
-        .timeout(std::time::Duration::from_secs(5))
+        .timeout(Duration::from_secs(5))
         .header("content-type", "application/json")
         .header("user-agent", "runway-webhook/1.0")
         .header("x-runway-event", "usage.rollup")

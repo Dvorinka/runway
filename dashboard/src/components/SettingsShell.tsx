@@ -1,7 +1,8 @@
 // Shared frame for every settings page: a sticky section index that
 // follows the scroll, pills on narrow screens, one content column.
-import { cn } from "@/lib/utils";
+import { cn, scrollIntoViewRespectingMotion } from "@/lib/utils";
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
@@ -71,9 +72,21 @@ function useSpy(ids: string[]) {
 export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[]; prefix?: string }) {
   const ids = groups.map((g) => anchor(prefix, g.id));
   const [active, setActive] = useSpy(ids);
+  const location = useLocation();
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (!ids.includes(id)) return;
+    const t = window.setTimeout(() => {
+      setActive(id);
+      scrollIntoViewRespectingMotion(document.getElementById(id), { block: "start" });
+    }, 60);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.hash]);
   const go = (id: string) => {
     setActive(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollIntoViewRespectingMotion(document.getElementById(id), { block: "start" });
   };
 
   return (

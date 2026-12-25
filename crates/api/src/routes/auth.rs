@@ -23,7 +23,8 @@ pub(crate) async fn notify_denied(state: &AppState, email: &str, provider: &str)
     let Some(url) = &state.settings.access_denied_webhook else {
         return;
     };
-    let _ = reqwest::Client::new()
+    let _ = state
+        .http
         .post(url)
         .json(&json!({ "email": email, "provider": provider }))
         .send()
@@ -110,7 +111,10 @@ pub async fn login(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&email);
-    let user = user.unwrap();
+    let user = match user {
+        Some(u) => u,
+        None => return Err(ApiError::unauthorized("invalid email or password")),
+    };
     if user.totp_enabled {
         // Password verified — second factor required. The pending
         // token is a short-lived JWT with a distinct audience; it can
