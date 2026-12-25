@@ -220,6 +220,16 @@ def main():
     status, body = wait_site(args.traefik, host_of(d), "p11b dockerfile ok")
     assert status == 200 and "p11b dockerfile ok" in body, (status, body[:200])
     print(f"    live via Traefik in {results['dockerfile_seconds']}s")
+    t1 = time.time()
+    _, _, rd = c.req("POST", f"/api/v1/deployments/{did}/redeploy")
+    rd = wait(c, rd["id"])
+    assert rd["conclusion"] == "succeeded", rd
+    results["dockerfile_redeploy_seconds"] = round(time.time() - t1, 2)
+    logs = "\n".join(get_logs(c, rd["id"]))
+    assert "Unchanged inputs: reusing built image" in logs, logs
+    status, body = wait_site(args.traefik, host_of(rd), "p11b dockerfile ok")
+    assert status == 200, (status, body[:200])
+    print(f"    unchanged redeploy in {results['dockerfile_redeploy_seconds']}s, image reused")
 
     # 4. static + api/ functions
     print("== static + api/ functions")
@@ -246,6 +256,23 @@ def main():
     j = json.loads(body)
     assert status == 200 and j["ok"] and j["route"] == "hello" and j["x"] == "1", (status, body)
     print(f"    live static + /api/hello in {results['functions_seconds']}s")
+    t1 = time.time()
+    _, _, rd = c.req("POST", f"/api/v1/deployments/{did}/redeploy")
+    rd = wait(c, rd["id"])
+    assert rd["conclusion"] == "succeeded", rd
+    results["functions_redeploy_seconds"] = round(time.time() - t1, 2)
+    logs = "\n".join(get_logs(c, rd["id"]))
+    assert "reusing functions image" in logs, logs
+    deadline = time.time() + 15
+    while True:
+        status, body = fetch_site(args.traefik, host_of(rd), "/api/hello?x=2")
+        if status == 200:
+            break
+        if time.time() > deadline:
+            break
+        time.sleep(0.4)
+    assert status == 200 and json.loads(body)["x"] == "2", (status, body)
+    print(f"    unchanged redeploy in {results['functions_redeploy_seconds']}s, functions image reused")
 
     # 5. failing build
     print("== failing build")
