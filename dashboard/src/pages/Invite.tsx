@@ -43,8 +43,8 @@ export default function InvitePage() {
   return (
     <div className="page-enter mx-auto max-w-md px-4 pt-16 sm:pt-24">
       <Card className="overflow-hidden rounded-panel">
-        <div className="asphalt flex items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2.5 text-[#e9edf2]">
+        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div className="flex items-center gap-2.5">
             <RunwayMark className="h-6 w-6" />
             <span className="text-[14px] font-semibold">Team invitation</span>
           </div>

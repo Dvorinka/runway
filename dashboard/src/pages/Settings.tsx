@@ -903,17 +903,17 @@ function AirspaceDependencies() {
 
   return (
     <Card className="overflow-hidden p-0" data-testid="airspace-dependencies">
-      <div className="asphalt p-5 text-[#e8ecf1]">
+      <div className="asphalt p-5 text-[#efefed]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-[14px] font-semibold text-[#e8ecf1]">Airspace and dependencies</h2>
+            <h2 className="text-[14px] font-semibold text-[#efefed]">Dependencies</h2>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <span className="designator text-[38px] leading-none tabular">
                 {s ? `${s.self_sufficiency_pct}%` : "--"}
               </span>
-              <span className="text-[13px] text-[#8d98a9]">self-controlled runtime</span>
+              <span className="text-[13px] text-[#a3a39e]">self-controlled runtime</span>
             </div>
-            <p className="mt-1 text-[12px] text-[#8d98a9]">
+            <p className="mt-1 text-[12px] text-[#a3a39e]">
               Owned plus self-hosted third-party among active runtime components. Secrets are never read.
             </p>
           </div>
@@ -940,7 +940,7 @@ function AirspaceDependencies() {
               type="button"
               onClick={load}
               disabled={loading}
-              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-white/15 bg-white/[0.06] px-2.5 text-[12px] font-medium text-[#e8ecf1] transition-colors hover:bg-white/[0.12] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-white/15 bg-white/[0.06] px-2.5 text-[12px] font-medium text-[#efefed] transition-colors hover:bg-white/[0.12] disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", loading && "motion-safe:animate-spin")} />
               {loading ? "Probing..." : "Refresh"}
@@ -958,7 +958,7 @@ function AirspaceDependencies() {
               <span style={{ width: `${(s.self_hosted_third_party_count / totalParts) * 100}%`, background: "var(--rw-taxi)" }} />
               <span style={{ width: `${(s.external_active_count / totalParts) * 100}%`, background: "var(--rw-hold)" }} />
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[#a8b2c1]">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[#c4c4c0]">
               <span>Owned: {s.owned_count}</span>
               <span>Self-hosted third-party: {s.self_hosted_third_party_count}</span>
               <span>External active: {s.external_active_count}</span>
@@ -1431,7 +1431,6 @@ function ProfileHeader({ me }: { me: Me }) {
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
     <div className="surface relative mb-10 overflow-hidden rounded-panel" data-testid="settings-header">
-      <div className="plate absolute inset-y-0 right-0 hidden w-[46%] opacity-70 [mask-image:linear-gradient(to_left,black,transparent)] sm:block" aria-hidden />
       <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
         <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-16 w-16 text-[22px] ring-4 ring-card" />
         <div className="min-w-0 flex-1">
@@ -1482,7 +1481,7 @@ export default function SettingsPage({ me }: { me: Me }) {
       { id: "allowlist", title: "Sign-up allowlist", icon: ListChecks, bare: true, body: <Allowlist /> },
       { id: "jobs", title: "Job queue", icon: ListOrdered, bare: true, body: <JobQueue /> },
       { id: "nodes", title: "Nodes", icon: Server, bare: true, body: <Nodes /> },
-      { id: "dependencies", title: "Airspace & deps", icon: Cloud, bare: true, body: <AirspaceDependencies /> },
+      { id: "dependencies", title: "Dependencies", icon: Cloud, bare: true, body: <AirspaceDependencies /> },
       { id: "system", title: "System", icon: HardDrive, bare: true, body: <System /> },
     );
   groups.push({ id: "danger", title: "Delete account", icon: Trash2, danger: true, bare: true, body: <DeleteAccount /> });

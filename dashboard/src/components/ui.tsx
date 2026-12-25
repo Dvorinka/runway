@@ -1,5 +1,5 @@
-// Product primitives for the "Airfield" system (dashboard/DESIGN.md).
-// Neutral surfaces, ink actions, airfield lights for state, orange for
+// Product primitives for the "Lamp" system (dashboard/DESIGN.md).
+// Neutral surfaces, ink actions, lamps for state, orange for
 // intent only.
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn, timeAgo } from "@/lib/utils";
@@ -17,7 +17,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_-1px_0_rgb(0_0_0/0.18),0_1px_2px_rgb(0_0_0/0.2)] hover:bg-primary/88",
+          "bg-primary text-primary-foreground hover:bg-primary/88",
         brand: "btn-intent",
         outline: "bg-card text-foreground shadow-card hover:bg-raised",
         ghost: "text-muted-foreground hover:bg-raised hover:text-foreground",
@@ -215,7 +215,7 @@ export function displayStatus(d: StatusLike): {
   return { label: LABELS[key] ?? cap(key), variant: statusVariant(d.status, d.conclusion) };
 }
 
-/** The airfield light a deployment shows. */
+/** The lamp a deployment shows. */
 export function deployTone(d: StatusLike): Tone {
   const v = displayStatus(d).variant;
   if (v === "success") return "go";
@@ -297,7 +297,7 @@ export function Avatar({
   }, [kind, id, hasAvatar]);
   const cls = cn(
     "flex h-7 w-7 shrink-0 select-none items-center justify-center overflow-hidden text-[11px] font-semibold uppercase",
-    kind === "project" ? "rounded-[7px]" : "rounded-full",
+    kind === "team" ? "rounded-[24%]" : "rounded-full",
     className,
   );
   if (hasAvatar && !failed) {
@@ -311,12 +311,11 @@ export function Avatar({
     );
   }
   if (kind === "project") {
-    // Projects wear their livery; people and teams stay neutral.
-    const l = livery(id);
+    // A project is a lamp in its own colour; people and teams stay neutral.
     return (
       <div
-        className={cn(cls, "text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(0_0_0/0.12)] [text-shadow:0_1px_1px_rgb(0_0_0/0.25)]")}
-        style={{ background: `linear-gradient(140deg, ${l.from}, ${l.to})` }}
+        className={cn(cls, "text-white")}
+        style={{ background: livery(id).paint }}
         aria-hidden
       >
         {name.charAt(0)}
@@ -824,7 +823,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "plate flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-12 text-center",
+        "flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-12 text-center",
         className,
       )}
     >

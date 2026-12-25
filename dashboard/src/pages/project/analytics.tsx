@@ -72,7 +72,7 @@ function AnalyticsChart({ series }: { series: SeriesPoint[] }) {
         </span>
       </div>
       <div
-        className="plate relative h-40 rounded-card border border-border px-2 pb-2 pt-3"
+        className="relative h-40 rounded-card border border-border px-2 pb-2 pt-3"
         onPointerLeave={() => setHover(null)}
         role="img"
         aria-label="Pageviews and visitors over time"
@@ -270,7 +270,7 @@ export function WebAnalytics({ id, project: parentProject }: { id: string; proje
         </div>
       )}
       {data && data.views === 0 && enabled && (
-        <p className="plate rounded-card border border-dashed border-rule-strong px-4 py-6 text-center text-[13px] text-muted-foreground">
+        <p className="rounded-card border border-dashed border-rule-strong px-4 py-6 text-center text-[13px] text-muted-foreground">
           No pageviews yet in the last {days} days. The beacon activates on the next deploy.
         </p>
       )}

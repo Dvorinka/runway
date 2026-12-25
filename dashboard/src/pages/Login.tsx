@@ -1,15 +1,43 @@
 import { api } from "@/lib/api";
 import { Button, Input, Segmented } from "@/components/ui";
-import { ApproachLights, RunwayMark, Wordmark } from "@/components/brand";
+import { Wordmark } from "@/components/brand";
 import { KeyRound } from "@/components/icons";
 import { Eye, EyeOff, GitBranch, Mail } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
 
-const POINTS = [
-  "Push a branch, get a URL. Every deployment keeps its own.",
-  "Promote, roll back, and preview on hardware you run.",
-  "GitHub, GitLab, Gitea, Bitbucket, or a folder upload.",
-];
+// The mark, close enough to stand on: a field of lamp orange with the
+// runway cut out of it. Dash k spans [far, near] along the taper, and
+// each rolls into the place of the next one.
+const HORIZON = 330;
+const WEDGE = 560;
+const DASHES = Array.from({ length: 10 }, (_, k) => {
+  const t = 0.012 * 1.72 ** k;
+  const y0 = HORIZON + WEDGE * t;
+  const y1 = HORIZON + WEDGE * t * 1.36;
+  const half = (y: number) => (y - HORIZON) * 0.034;
+  return `M${400 - half(y0)} ${y0}H${400 + half(y0)}L${400 + half(y1)} ${y1}H${400 - half(y1)}Z`;
+});
+
+function SignInRunway() {
+  return (
+    <div className="relative hidden overflow-hidden bg-brand text-brand-foreground lg:block" aria-hidden>
+      <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
+        <path d={`M390 ${HORIZON}H410L700 900H100Z`} fill="#171716" />
+        <g fill="#ff4d00" className="runway-roll" style={{ transformOrigin: `400px ${HORIZON}px` }}>
+          {DASHES.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </g>
+      </svg>
+      <div className="absolute left-10 right-10 top-10">
+        <p className="text-[24px] font-[700] leading-none tracking-[-0.03em]">runway</p>
+        <h2 className="title-condensed mt-6 max-w-[11ch] text-[clamp(44px,5vw,72px)] leading-[0.98]">
+          Push to git. Live on your own server.
+        </h2>
+      </div>
+    </div>
+  );
+}
 
 export default function Login() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -75,37 +103,7 @@ export default function Login() {
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-background lg:grid-cols-[minmax(0,1.15fr)_minmax(440px,1fr)]">
-      {/* The approach: a runway at night, markings rolling toward you. */}
-      <div className="approach-scene relative hidden overflow-hidden lg:block" aria-hidden>
-        <div className="glow-horizon absolute inset-x-0 top-[6%] h-[22%]" />
-        <div className="approach-plane">
-          <div className="approach-threshold" />
-          <div className="designator pointer-events-none absolute bottom-[28.5%] left-1/2 -translate-x-1/2 bg-[#121821] px-4 text-center text-[58px] leading-none tracking-[0.08em] text-[#e9edf2]/55">
-            09R
-          </div>
-          <div className="absolute bottom-[16%] left-1/2 flex -translate-x-1/2 flex-col items-center gap-4 opacity-90">
-            <ApproachLights count={5} size={6} tone="intent" className="flex-col gap-4" />
-          </div>
-        </div>
-        <div className="absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-[#0b0e13] via-[#0b0e13]/70 to-transparent" />
-        <div className="absolute left-12 top-10 text-[22px] text-white">
-          <span className="inline-flex items-center gap-2.5">
-            <RunwayMark className="h-8 w-8 text-white" />
-            <span className="text-[24px] leading-none font-[750] tracking-[-0.03em]">runway</span>
-          </span>
-        </div>
-        <div className="absolute bottom-12 left-12 right-12 max-w-[520px] text-white">
-          <h2 className="title-condensed text-[44px] leading-[1.02]">Deploy from your own runway.</h2>
-          <ul className="mt-6 space-y-2.5 text-[14.5px] text-[#aeb8c5]">
-            {POINTS.map((p) => (
-              <li key={p} className="flex gap-3">
-                <span className="mt-[9px] h-1 w-3 shrink-0 rounded-full bg-[#ff4d00]" />
-                {p}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      <SignInRunway />
 
       {/* Form */}
       <div className="flex items-center justify-center px-5 py-10 sm:px-10">

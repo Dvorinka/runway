@@ -3,10 +3,9 @@
   window.__runwayToolbarLoaded = true;
 
   const MARK_SVG =
-    '<svg class="rw-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
-    '<path d="M18 52L27 12h10l9 40H18z" fill="#e8ecf1" fill-opacity="0.18" stroke="#e8ecf1" stroke-width="3" stroke-linejoin="round"/>' +
-    '<path d="M32 48V18" stroke="#e8ecf1" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 6"/>' +
-    '<circle cx="32" cy="36" r="5" fill="#ff4d00"/></svg>';
+    '<svg class="rw-mark" viewBox="20 20 216 200" fill="#ff4d00" aria-hidden="true">' +
+    '<path d="M66 216.4A108 108 0 1 1 190 216.4L135 74H121Z"/>' +
+    '<path d="M120.9 150H135.1L140.2 216H115.8Z"/></svg>';
 
   let state = null;
   let hostEl = null;

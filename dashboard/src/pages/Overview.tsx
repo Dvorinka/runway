@@ -138,12 +138,12 @@ function InFlightBoard({ running }: { running: Deployment[] }) {
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 id="in-flight-h" className="flex items-center gap-2 text-[14px] font-semibold">
           <Lamp tone={running.length ? "intent" : "off"} size={7} pulse={running.length > 0} />
-          In flight
+          Deploying
         </h2>
         <span className="font-mono text-[12px] text-muted-foreground tabular">{running.length}</span>
       </div>
       {running.length === 0 ? (
-        <p className="plate flex flex-1 items-center justify-center px-4 py-8 text-[13px] text-muted-foreground">
+        <p className="flex flex-1 items-center justify-center px-4 py-8 text-[13px] text-muted-foreground">
           Nothing is deploying right now.
         </p>
       ) : (
@@ -152,7 +152,7 @@ function InFlightBoard({ running }: { running: Deployment[] }) {
             <li key={d.id}>
               <Link to={`/deployments/${d.id}`} className="block px-4 py-3 transition-colors hover:bg-foreground/[0.03]">
                 <div className="flex items-center gap-2.5">
-                  <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-6 w-6 rounded-[6px] text-[10px]" />
+                  <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-6 w-6 text-[10px]" />
                   <span className="min-w-0 truncate text-[13.5px] font-semibold">{d.project_name}</span>
                   <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted-foreground">
                     {firstLine(d.commit_meta?.message) || d.commit_sha.slice(0, 7)}
@@ -173,7 +173,7 @@ function InFlightBoard({ running }: { running: Deployment[] }) {
           to="/deployments"
           className="border-t border-border px-4 py-2 text-center text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.03] hover:text-foreground"
         >
-          {running.length - 4} more in flight
+          {running.length - 4} more deploying
         </Link>
       )}
     </section>
@@ -193,7 +193,7 @@ function AttentionBoard({ attention }: { attention: Deployment[] }) {
         <span className="font-mono text-[12px] text-muted-foreground tabular">{attention.length}</span>
       </div>
       {attention.length === 0 ? (
-        <p className="plate flex flex-1 items-center justify-center px-4 py-8 text-[13px] text-muted-foreground">
+        <p className="flex flex-1 items-center justify-center px-4 py-8 text-[13px] text-muted-foreground">
           Every production site is serving.
         </p>
       ) : (
@@ -201,7 +201,7 @@ function AttentionBoard({ attention }: { attention: Deployment[] }) {
           {attention.slice(0, 4).map((d) => (
             <li key={d.id}>
               <Link to={`/deployments/${d.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-foreground/[0.03]">
-                <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-6 w-6 rounded-[6px] text-[10px]" />
+                <Avatar kind="project" id={d.project_id} name={d.project_name ?? "?"} className="h-6 w-6 text-[10px]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-[13.5px] font-semibold">{d.project_name}</span>
@@ -403,7 +403,7 @@ export default function Overview() {
         >
           <span className="inline-flex items-center gap-2 text-muted-foreground">
             <Lamp tone="off" size={7} />
-            <span className="font-medium text-foreground">In flight:</span> 0, runway clear
+            <span className="font-medium text-foreground">Deploying:</span> none
           </span>
           <span className="inline-flex items-center gap-2 text-muted-foreground">
             <Lamp tone="go" size={7} />

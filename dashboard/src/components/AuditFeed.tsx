@@ -74,7 +74,7 @@ function Row({ e }: { e: AuditEntry }) {
               to={`/projects/${e.project_id}`}
               className="inline-flex items-center gap-1.5 rounded-[6px] bg-foreground/[0.05] py-px pl-1 pr-1.5 text-[12.5px] font-medium transition-colors hover:bg-foreground/[0.09]"
             >
-              <Avatar kind="project" id={e.project_id} name={e.project_name || "?"} className="h-3.5 w-3.5 rounded-[3px] text-[7px]" />
+              <Avatar kind="project" id={e.project_id} name={e.project_name || "?"} className="h-3.5 w-3.5 text-[7px]" />
               {e.project_name || e.project_id.slice(0, 7)}
             </Link>
           )}

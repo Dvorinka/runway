@@ -45,7 +45,7 @@ export function DeploymentRow({ d, showProject }: { d: Deployment; showProject?:
         <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
           {showProject && d.project_name && (
             <>
-              <Avatar kind="project" id={d.project_id} name={d.project_name} className="h-[18px] w-[18px] rounded-[5px] text-[9px]" />
+              <Avatar kind="project" id={d.project_id} name={d.project_name} className="h-[18px] w-[18px] text-[9px]" />
               <span className="shrink-0 font-semibold text-foreground">{d.project_name}</span>
             </>
           )}

@@ -20,7 +20,7 @@ export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => voi
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#0f131a]/55 px-4 pt-[16vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#171716]/55 px-4 pt-[16vh] backdrop-blur-[2px]"
       onMouseDown={onClose}
     >
       <div

@@ -28,7 +28,7 @@ const PAGES: Item[] = [
   { id: "nav:teams", label: "Teams", icon: <Users className="h-4 w-4" />, to: "/teams" },
   { id: "nav:notifications", label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/notifications" },
   { id: "nav:settings", label: "Settings", icon: <Settings className="h-4 w-4" />, to: "/settings" },
-  { id: "nav:dependencies", label: "Airspace and dependencies", hint: "external services, latency", icon: <HardDrive className="h-4 w-4" />, to: "/settings#account-dependencies" },
+  { id: "nav:dependencies", label: "Dependencies", hint: "external services, latency", icon: <HardDrive className="h-4 w-4" />, to: "/settings#account-dependencies" },
   { id: "nav:docs", label: "Documentation", hint: "self-hosted guides", icon: <BookOpen className="h-4 w-4" />, to: "/docs" },
 ];
 
@@ -195,7 +195,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
                 id={scopedProj.id}
                 name={scopedProj.name}
                 hasAvatar={scopedProj.has_avatar}
-                className="h-4 w-4 rounded-[4px] text-[8px]"
+                className="h-4 w-4 text-[8px]"
               />
             ),
             to: tab === "overview" ? `/projects/${scopedId}` : `/projects/${scopedId}?tab=${tab}`,
@@ -218,7 +218,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
                 id={p.id}
                 name={p.name}
                 hasAvatar={p.has_avatar}
-                className="h-4 w-4 rounded-[4px] text-[8px]"
+                className="h-4 w-4 text-[8px]"
               />
               {d && <Lamp tone={deployTone(d)} size={6} />}
             </span>
@@ -297,7 +297,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#0f131a]/55 px-4 pt-[14vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#171716]/55 px-4 pt-[14vh] backdrop-blur-[2px]"
       onMouseDown={onClose}
     >
       <div

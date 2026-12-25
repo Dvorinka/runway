@@ -16,7 +16,6 @@ import {
   type MenuItem,
 } from "@/components/ui";
 import { FlightPath, type Stage } from "@/components/viz/FlightPath";
-import { livery } from "@/lib/livery";
 import { LivePreview } from "@/components/LivePreview";
 import { Ansi, stripAnsi } from "@/lib/ansi";
 import { Lamp } from "@/components/brand";
@@ -970,16 +969,8 @@ function DeploymentDetail({ id }: { id: string }) {
 
       {/* The flight strip: lifecycle route, then the facts and the live site. */}
       <section className="surface overflow-hidden rounded-panel" aria-label="Deployment summary">
-        <div className="asphalt relative overflow-hidden px-5 pb-4 pt-6 sm:px-8">
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.06)_1px,transparent_1.2px)] [background-size:14px_14px]" />
-          {dep && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{ background: `radial-gradient(70% 90% at 100% 0%, color-mix(in oklab, ${livery(dep.project_id).from} 30%, transparent), transparent 70%)` }}
-            />
-          )}
-          {dep ? <FlightPath dep={dep} marks={marks} onStageSelect={selectStage} className="relative" /> : <Skeleton className="h-40 bg-white/5" />}
+        <div className="border-b border-border pb-4 pt-5">
+          {dep ? <FlightPath dep={dep} marks={marks} onStageSelect={selectStage} /> : <Skeleton className="h-40" />}
         </div>
         {errMsg && (
           <div className="flex gap-3 border-b border-stop/30 bg-stop/10 px-5 py-3 sm:px-8">
@@ -1262,7 +1253,7 @@ function DeploymentDetail({ id }: { id: string }) {
                 .toLowerCase()
                 .includes(filter.toLowerCase()) ? null : (
                 <div key={i} className={cn("flex gap-3", wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre")}>
-                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#7f8a99]">{i + 1}</span>
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <Ansi text={logText(l)} />
                   </span>
@@ -1282,7 +1273,7 @@ function DeploymentDetail({ id }: { id: string }) {
                     err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
                   )}
                 >
-                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#7f8a99]">{i + 1}</span>
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <Ansi text={logText(l)} />
                   </span>
@@ -1325,7 +1316,7 @@ function DeploymentDetail({ id }: { id: string }) {
                           err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
                         )}
                       >
-                        <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#7f8a99]">{lineNo}</span>
+                        <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{lineNo}</span>
                         <span className="min-w-0 flex-1">
                           <Ansi text={logText(l)} />
                         </span>

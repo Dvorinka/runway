@@ -843,7 +843,6 @@ export default function TeamPage({ me }: { me: Me }) {
   return (
     <div className="page-enter mx-auto max-w-[1100px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
       <div className="surface relative mb-10 overflow-hidden rounded-panel" data-testid="team-header">
-        <div className="plate absolute inset-y-0 right-0 hidden w-[46%] opacity-70 [mask-image:linear-gradient(to_left,black,transparent)] sm:block" aria-hidden />
         <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
           <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-16 w-16 rounded-[16px] text-[22px] ring-4 ring-card" />
           <div className="min-w-0 flex-1">

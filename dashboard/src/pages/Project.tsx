@@ -104,7 +104,6 @@ export default function ProjectPage() {
           <RunwayCover
             id={project.id}
             deployments={deps ?? []}
-            preset={project.preset}
             wide
             interactive
             className="h-[96px] w-full rounded-t-panel sm:h-[116px]"
@@ -120,10 +119,10 @@ export default function ProjectPage() {
                 id={project.id}
                 name={project.name}
                 hasAvatar={project.has_avatar}
-                className="relative -mt-6 h-12 w-12 rounded-[12px] text-[19px] ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16 sm:rounded-[14px] sm:text-[24px]"
+                className="relative -mt-6 h-12 w-12 text-[19px] ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16 sm:text-[24px]"
               />
             ) : (
-              <div className="skeleton relative -mt-6 h-12 w-12 rounded-[12px] ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16" />
+              <div className="skeleton relative -mt-6 h-12 w-12 rounded-full ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16" />
             )}
             <div className="min-w-0 pt-2 sm:pt-3">
               <h1 className="title-condensed truncate text-[24px] leading-tight sm:text-[28px]">{project?.name ?? " "}</h1>

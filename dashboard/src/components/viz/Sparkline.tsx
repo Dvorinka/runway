@@ -1,7 +1,7 @@
-// Small area chart for headline figures: 2px line, soft fill, and a
+// Small area chart for headline figures: 2px line, flat fill, and a
 // crosshair with the bucket's value on hover. Width follows the parent.
 import { cn } from "@/lib/utils";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 export interface Point {
   label: string;
@@ -23,7 +23,6 @@ export function Sparkline({
   className?: string;
   label: string;
 }) {
-  const gid = useId().replace(/:/g, "");
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const n = points.length;
@@ -55,13 +54,7 @@ export function Sparkline({
       aria-label={label}
     >
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
-        <defs>
-          <linearGradient id={`a${gid}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor={color} stopOpacity="0.22" />
-            <stop offset="1" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={area} fill={`url(#a${gid})`} />
+        <path d={area} fill={color} fillOpacity="0.1" />
         <path d={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
         {hover !== null && (
           <line

@@ -1,6 +1,5 @@
-// A project's recent deployments as edge lights on a short strip of
-// asphalt, oldest left, newest at the threshold. Reads like a runway at
-// night: a row of green means it keeps landing.
+// A project's recent deployments on a short centreline, oldest left,
+// newest right. An empty slot is a dash; a deployment is a lamp.
 import type { Deployment } from "@/lib/api";
 import { Lamp } from "@/components/brand";
 import { deployTone, displayStatus, isRunning } from "@/components/ui";
@@ -27,18 +26,14 @@ export function RunwayStrip({
       role="img"
       aria-label={summary}
       title={summary}
-      className={cn(
-        "asphalt relative flex h-[18px] items-center justify-between gap-1 overflow-hidden rounded-[5px] px-2",
-        className,
-      )}
+      className={cn("flex h-[18px] items-center justify-between gap-1", className)}
     >
-      <span aria-hidden className="centerline pointer-events-none absolute inset-x-2 top-1/2 h-px -translate-y-1/2" />
       {Array.from({ length: empty }, (_, i) => (
-        <Lamp key={`e${i}`} tone="off" size={5} className="relative opacity-60" />
+        <span key={`e${i}`} aria-hidden className="h-[2px] w-[7px] rounded-[1px] bg-foreground/15" />
       ))}
       {recent.map((d) => (
-        <span key={d.id} className="relative" title={`${displayStatus(d).label} ${d.commit_sha.slice(0, 7)} ${timeAgo(d.created_at)}`}>
-          <Lamp tone={deployTone(d)} size={6} pulse={isRunning(d.status, d.conclusion)} />
+        <span key={d.id} className="flex" title={`${displayStatus(d).label} ${d.commit_sha.slice(0, 7)} ${timeAgo(d.created_at)}`}>
+          <Lamp tone={deployTone(d)} size={7} pulse={isRunning(d.status, d.conclusion)} />
         </span>
       ))}
     </div>

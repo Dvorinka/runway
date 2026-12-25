@@ -25,7 +25,7 @@ const BANNER: Record<string, { text: string; tone: Tone; cls: string }> = {
   operational: { text: "All systems operational", tone: "go", cls: "text-go" },
   degraded: { text: "Partially degraded", tone: "hold", cls: "text-hold" },
   outage: { text: "Service disruption", tone: "stop", cls: "text-stop" },
-  unknown: { text: "Status unknown", tone: "off", cls: "text-[#8d98a9]" },
+  unknown: { text: "Status unknown", tone: "off", cls: "text-muted-foreground" },
 };
 
 const ENV_META: Record<string, { label: string; tone: Tone; bar: string }> = {
@@ -72,23 +72,19 @@ export default function StatusPage() {
 
         {data && (
           <>
-            <section className="asphalt relative mb-6 overflow-hidden rounded-panel p-6 shadow-panel sm:p-7">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(85%_80%_at_100%_0%,rgb(61_220_139/0.12),transparent_65%)]"
-              />
-              <div className="relative flex flex-wrap items-start justify-between gap-4">
+            <section className="surface mb-6 rounded-panel p-6 sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <div className="text-[13.5px] font-medium text-[#aeb8c5]">{data.name}</div>
+                  <div className="text-[13.5px] font-medium text-muted-foreground">{data.name}</div>
                   <h1 className={`title-condensed mt-1.5 flex items-center gap-3 text-[28px] leading-tight sm:text-[32px] ${banner.cls}`}>
-                    <Lamp tone={banner.tone} size={10} pulse={data.status === "operational"} />
+                    <Lamp tone={banner.tone} size={16} />
                     {banner.text}
                   </h1>
                   {data.description && (
-                    <p className="mt-2 max-w-lg text-[13.5px] text-[#8d98a9]">{data.description}</p>
+                    <p className="mt-2 max-w-lg text-[13.5px] text-muted-foreground">{data.description}</p>
                   )}
                 </div>
-                <span className="font-mono text-[11.5px] text-[#8d98a9]">
+                <span className="font-mono text-[11.5px] text-muted-foreground">
                   Updated {new Date(data.updated_at).toLocaleTimeString()}
                 </span>
               </div>
@@ -100,7 +96,7 @@ export default function StatusPage() {
                 <span className="text-[12px] text-muted-foreground">Last 30 days</span>
               </div>
               {data.environments.length === 0 ? (
-                <p className="plate px-5 py-10 text-center text-[13.5px] text-muted-foreground">
+                <p className="px-5 py-10 text-center text-[13.5px] text-muted-foreground">
                   No environments reporting yet.
                 </p>
               ) : (

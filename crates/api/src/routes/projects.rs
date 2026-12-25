@@ -162,12 +162,12 @@ pub async fn site_toolbar(
         r#"<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Runway site toolbar</title>
 <style>
-body{{margin:0;color:#e8ecf1;font:600 13px system-ui,sans-serif}}
+body{{margin:0;color:#efefed;font:600 13px system-ui,sans-serif}}
 nav{{display:flex;align-items:center;justify-content:center;gap:3px;padding:4px;
-background:#12171f;border:1px solid #303a47;border-radius:12px}}
+background:#1d1d1c;border:1px solid #3a3a36;border-radius:12px}}
 a{{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;
 border-radius:8px;color:inherit;text-decoration:none;white-space:nowrap}}
-a:hover,a:focus-visible{{background:#262e39}}
+a:hover,a:focus-visible{{background:#30302d}}
 img{{width:19px;height:19px}}
 </style>
 <nav aria-label="Runway site toolbar">

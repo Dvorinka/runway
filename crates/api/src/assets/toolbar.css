@@ -17,7 +17,7 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  color: #e8ecf1;
+  color: #efefed;
   font-size: 12.5px;
   line-height: 1.4;
 }
@@ -35,10 +35,10 @@
   height: 36px;
   padding: 0 11px 0 9px;
   border-radius: 999px;
-  border: 1px solid #26303d;
+  border: 1px solid #33332f;
   background: rgba(10, 14, 19, 0.94);
   backdrop-filter: blur(12px);
-  color: #e8ecf1;
+  color: #efefed;
   font: 600 12px/1 "Ubuntu Sans", system-ui, -apple-system, sans-serif;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   cursor: pointer;
@@ -46,7 +46,7 @@
 }
 
 .rw-pill:hover {
-  border-color: #3a4657;
+  border-color: #4a4a45;
 }
 
 .rw-pill:active {
@@ -64,7 +64,7 @@
   height: 7px;
   border-radius: 999px;
   flex-shrink: 0;
-  background: #465366;
+  background: #55554f;
 }
 
 .rw-lamp-go {
@@ -98,13 +98,13 @@
 }
 
 .rw-muted {
-  color: #8d98a9;
+  color: #a3a39e;
 }
 
 .rw-sep {
   width: 1px;
   height: 14px;
-  background: #242e3b;
+  background: #30302d;
 }
 
 .rw-chip {
@@ -112,17 +112,17 @@
   align-items: center;
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid #2b3544;
-  background: #141a23;
-  color: #cfd7e3;
+  border: 1px solid #373733;
+  background: #1d1d1c;
+  color: #d6d6d3;
   font-size: 10.5px;
   font-weight: 600;
 }
 
 .rw-chip-prod {
-  background: #e8ecf1;
-  border-color: #e8ecf1;
-  color: #0a0e13;
+  background: #efefed;
+  border-color: #efefed;
+  color: #121211;
 }
 
 .rw-drawer {
@@ -132,15 +132,15 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: 14px;
-  border: 1px solid #232c38;
-  background: #0d1117;
+  border: 1px solid #2f2f2c;
+  background: #161615;
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .rw-head {
   padding: 12px 13px 10px;
-  background: #0a0e13;
-  border-bottom: 1px solid #1e2630;
+  background: #121211;
+  border-bottom: 1px solid #2b2b29;
 }
 
 .rw-head-top {
@@ -160,7 +160,7 @@
 .rw-title {
   font-size: 13.5px;
   font-weight: 700;
-  color: #e8ecf1;
+  color: #efefed;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -180,13 +180,13 @@
   flex-wrap: wrap;
   gap: 6px;
   font-size: 11.5px;
-  color: #8d98a9;
+  color: #a3a39e;
 }
 
 .rw-commit-msg {
   margin-top: 4px;
   font-size: 11.5px;
-  color: #aeb8c7;
+  color: #c4c4c0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -197,8 +197,8 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 2px;
   padding: 6px 10px 0;
-  background: #0a0e13;
-  border-bottom: 1px solid #1e2630;
+  background: #121211;
+  border-bottom: 1px solid #2b2b29;
 }
 
 .rw-tab {
@@ -206,18 +206,18 @@
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #8d98a9;
+  color: #a3a39e;
   padding: 7px 6px 8px;
   font: 600 11.5px/1 "Ubuntu Sans", system-ui, sans-serif;
   cursor: pointer;
 }
 
 .rw-tab:hover {
-  color: #e8ecf1;
+  color: #efefed;
 }
 
 .rw-tab.rw-active {
-  color: #e8ecf1;
+  color: #efefed;
   border-bottom-color: #ff4d00;
 }
 
@@ -232,7 +232,7 @@
 .rw-section-label {
   font-size: 11px;
   font-weight: 600;
-  color: #8d98a9;
+  color: #a3a39e;
   margin-bottom: 6px;
   display: flex;
   align-items: center;
@@ -254,20 +254,20 @@
 .rw-card {
   padding: 9px 10px;
   border-radius: 9px;
-  border: 1px solid #1e2630;
-  background: #12171f;
+  border: 1px solid #2b2b29;
+  background: #1d1d1c;
 }
 
 .rw-stat-k {
   font-size: 10.5px;
-  color: #8d98a9;
+  color: #a3a39e;
 }
 
 .rw-stat-v {
   margin-top: 3px;
   font-size: 15px;
   font-weight: 700;
-  color: #e8ecf1;
+  color: #efefed;
   font-variant-numeric: tabular-nums;
 }
 
@@ -284,17 +284,17 @@
   height: 28px;
   padding: 0 10px;
   border-radius: 7px;
-  border: 1px solid #2b3544;
-  background: #161c25;
-  color: #e8ecf1;
+  border: 1px solid #373733;
+  background: #20201f;
+  color: #efefed;
   font: 600 11.5px/1 "Ubuntu Sans", system-ui, sans-serif;
   text-decoration: none;
   cursor: pointer;
 }
 
 .rw-btn:hover {
-  background: #1f2733;
-  border-color: #3a4657;
+  background: #2a2a28;
+  border-color: #4a4a45;
 }
 
 .rw-btn:disabled {
@@ -322,13 +322,13 @@
 .rw-btn-ghost {
   border-color: transparent;
   background: transparent;
-  color: #8d98a9;
+  color: #a3a39e;
   padding: 0 7px;
 }
 
 .rw-btn-ghost:hover {
-  color: #e8ecf1;
-  background: #1a212b;
+  color: #efefed;
+  background: #242423;
 }
 
 .rw-actions {
@@ -353,9 +353,9 @@
   padding: 7px 10px;
   border-radius: 7px;
   font-size: 11.5px;
-  border: 1px solid #26303d;
-  background: #141a23;
-  color: #cfd7e3;
+  border: 1px solid #33332f;
+  background: #1d1d1c;
+  color: #d6d6d3;
 }
 
 .rw-notice-ok {
@@ -373,10 +373,10 @@
 .rw-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid #1e2630;
+  border: 1px solid #2b2b29;
   border-radius: 9px;
   overflow: hidden;
-  background: #12171f;
+  background: #1d1d1c;
 }
 
 .rw-row {
@@ -384,8 +384,8 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-top: 1px solid #1e2630;
-  color: #e8ecf1;
+  border-top: 1px solid #2b2b29;
+  color: #efefed;
   text-decoration: none;
   font-size: 12px;
 }
@@ -411,7 +411,7 @@
 
 .rw-row-meta {
   font-size: 10.5px;
-  color: #8d98a9;
+  color: #a3a39e;
   display: flex;
   gap: 6px;
 }
@@ -421,8 +421,8 @@
   overflow: auto;
   padding: 9px 10px;
   border-radius: 9px;
-  border: 1px solid #1e2630;
-  background: #0a0e13;
+  border: 1px solid #2b2b29;
+  background: #121211;
   color: #c8d2e0;
   font: 400 10.5px/1.45 "Ubuntu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap;
@@ -442,8 +442,8 @@
   justify-content: space-between;
   padding: 7px 9px;
   border-radius: 7px;
-  border: 1px solid #1e2630;
-  background: #12171f;
+  border: 1px solid #2b2b29;
+  background: #1d1d1c;
   color: #d6dde8;
   text-decoration: none;
   font-size: 12px;
@@ -457,7 +457,7 @@
 
 .rw-empty {
   font-size: 11.5px;
-  color: #8d98a9;
+  color: #a3a39e;
   line-height: 1.45;
 }
 

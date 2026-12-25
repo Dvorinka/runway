@@ -1,4 +1,4 @@
-// Airfield icons used by the shell and common primitives. Page-only
+// Icons used by the shell and common primitives. Page-only
 // icons live in components/icons-extra.tsx.
 import { icon, Dot, Pip, TRIANGLE, GEAR } from "./icons-base";
 export type { IconProps, Icon } from "./icons-base";

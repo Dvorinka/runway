@@ -33,7 +33,7 @@ function TeamCard({ t, projects, light }: { t: Team; projects: Project[]; light:
         {t.has_avatar ? (
           <Avatar kind="team" id={t.id} name={t.name} hasAvatar className="h-11 w-11 rounded-[12px] text-[15px]" />
         ) : (
-          <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-border bg-gradient-to-br from-raised to-sunken text-[16px] font-semibold text-foreground shadow-card">
+          <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-border bg-raised text-[16px] font-semibold text-muted-foreground">
             {t.name.charAt(0).toUpperCase()}
           </div>
         )}

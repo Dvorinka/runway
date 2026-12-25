@@ -171,7 +171,7 @@ export function LivePreview({
         ) : probe && !probe.embeddable ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-5 text-center">
             {ogTitle || ogDesc || (ogImage && !ogImgFailed) ? (
-              <div className="flex w-full max-w-[360px] flex-col overflow-hidden rounded-card border border-white/10 bg-[#12171f] text-left">
+              <div className="flex w-full max-w-[360px] flex-col overflow-hidden rounded-card border border-white/10 bg-[#1d1d1c] text-left">
                 {ogImage && !ogImgFailed && (
                   <img
                     src={ogImage}
@@ -181,9 +181,9 @@ export function LivePreview({
                   />
                 )}
                 <div className="space-y-1 p-3.5">
-                  {ogTitle && <p className="line-clamp-1 text-[13.5px] font-semibold text-[#e8ecf1]">{ogTitle}</p>}
-                  {ogDesc && <p className="line-clamp-2 text-[12px] text-[#8d98a9]">{ogDesc}</p>}
-                  <p className="pt-1 flex items-center gap-2 text-[11px] text-[#8d98a9]">
+                  {ogTitle && <p className="line-clamp-1 text-[13.5px] font-semibold text-[#efefed]">{ogTitle}</p>}
+                  {ogDesc && <p className="line-clamp-2 text-[12px] text-[#a3a39e]">{ogDesc}</p>}
+                  <p className="pt-1 flex items-center gap-2 text-[11px] text-[#a3a39e]">
                     <Lamp tone={lampTone} size={6} />
                     <span>{probe.reason || "Live embed unavailable"}</span>
                   </p>
@@ -191,19 +191,19 @@ export function LivePreview({
               </div>
             ) : (
               <div className="flex max-w-[320px] flex-col items-center gap-2.5">
-                <div className="flex items-center gap-2 font-mono text-[12px] text-[#e8ecf1]">
+                <div className="flex items-center gap-2 font-mono text-[12px] text-[#efefed]">
                   <Lamp tone={lampTone} size={7} />
                   {statusCode ? `HTTP ${statusCode}` : "Preview unavailable"}
                   {probe.content_type && (
-                    <span className="truncate text-[#8d98a9]">{probe.content_type.split(";")[0]}</span>
+                    <span className="truncate text-[#a3a39e]">{probe.content_type.split(";")[0]}</span>
                   )}
                 </div>
-                <p className="text-[12.5px] text-[#8d98a9]">
+                <p className="text-[12.5px] text-[#a3a39e]">
                   {probe.reason || "This deployment cannot be embedded right now."}
                 </p>
                 {openHref && (
                   <a href={openHref} target="_blank" rel="noreferrer">
-                    <Button variant="outline" size="sm" className="border-white/15 bg-white/5 text-[#e8ecf1] hover:bg-white/10">
+                    <Button variant="outline" size="sm" className="border-white/15 bg-white/5 text-[#efefed] hover:bg-white/10">
                       Open site <ArrowUpRight />
                     </Button>
                   </a>

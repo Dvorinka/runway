@@ -27,7 +27,7 @@ export function ProjectCard({ p, deps }: { p: Project; deps: Deployment[] }) {
       data-testid="project-card"
       onPointerEnter={() => prefetchRoute(`/projects/${p.id}`)}
     >
-      <RunwayCover id={p.id} deployments={strip} preset={p.preset} className="h-[92px] w-full" />
+      <RunwayCover id={p.id} deployments={strip} className="h-[92px] w-full" />
       <div className="flex flex-1 flex-col px-4 pb-4">
         <div className="-mt-5 flex items-end justify-between gap-3">
           <Avatar
@@ -35,9 +35,9 @@ export function ProjectCard({ p, deps }: { p: Project; deps: Deployment[] }) {
             id={p.id}
             name={p.name}
             hasAvatar={p.has_avatar}
-            className="relative h-10 w-10 rounded-[10px] text-[15px] ring-[3px] ring-card"
+            className="relative h-10 w-10 text-[15px] ring-4 ring-card"
           />
-          {latest && <StatusLabel d={latest} className="mb-0.5 shrink-0 text-[12.5px]" />}
+          {latest && <StatusLabel d={latest} className="-mb-1 shrink-0 text-[12.5px]" />}
         </div>
         <Link
           to={`/projects/${p.id}`}

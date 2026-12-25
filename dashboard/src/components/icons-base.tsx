@@ -1,4 +1,4 @@
-// Shared Airfield icon primitives: 24px grid, 1.6 stroke, round joins,
+// Shared icon primitives: 24px grid, 1.6 stroke, round joins,
 // one lit part per icon. Kept in its own module so page-only icons can
 // split into a lazy chunk without duplicating the wrapper.
 

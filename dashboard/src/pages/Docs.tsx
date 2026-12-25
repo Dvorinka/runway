@@ -183,7 +183,7 @@ function MarkdownView({ body, currentPath, knownPaths }: { body: string; current
                 className="h-6 w-6 text-[var(--t-muted)] hover:bg-white/10 hover:text-white"
               />
             </div>
-            <pre className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-[#e8ecf1]">
+            <pre className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-[#efefed]">
               <code>{raw}</code>
             </pre>
           </div>,

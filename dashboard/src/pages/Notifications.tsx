@@ -43,7 +43,7 @@ function Row({ n, onOpen }: { n: AppNotification; onOpen: () => void }) {
             kind="project"
             id={n.project_id}
             name={n.title.split(": ").pop() ?? "?"}
-            className="absolute -bottom-1 -right-1 h-4 w-4 rounded-[4px] text-[8px] ring-2 ring-card"
+            className="absolute -bottom-1 -right-1 h-4 w-4 text-[8px] ring-2 ring-card"
           />
         )}
       </span>

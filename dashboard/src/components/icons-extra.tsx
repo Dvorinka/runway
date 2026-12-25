@@ -1,4 +1,4 @@
-// Airfield icons used by lazy pages and secondary cards. Kept separate
+// Icons used by lazy pages and secondary cards. Kept separate
 // from the shell icon module so initial loads do not parse every glyph.
 import { icon, Dot, Pip, FOLDER, SHIELD, EYE } from "./icons-base";
 import { AlertTriangle } from "./icons";

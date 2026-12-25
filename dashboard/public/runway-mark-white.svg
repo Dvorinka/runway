@@ -1,10 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Runway">
-  <title>Runway</title>
-  <g transform="translate(0 -14) rotate(22.5 120 120)">
-    <g fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round">
-      <path d="M56 204 L196 64"/>
-      <path d="M44 160 C 94 160 122 140 150 110"/>
-    </g>
-    <circle cx="150" cy="110" r="13" fill="#FF4D00"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Runway"><title>Runway</title><path fill="#FF4D00" d="M66 216.4A108 108 0 1 1 190 216.4L135 74H121Z"/><path fill="#FF4D00" d="M124.5 104H131.5L132.9 122H123.1ZM121.9 138H134.1L136.2 164H119.8ZM118.5 182H137.5L140.2 216H115.8Z"/></svg>

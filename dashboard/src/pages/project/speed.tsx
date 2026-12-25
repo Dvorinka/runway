@@ -119,7 +119,7 @@ export function Speed({ id, project: parentProject }: { id: string; project?: Pr
       </Card>
 
       {enabled && (data?.views ?? 0) === 0 && (
-        <Card className="plate p-6 text-center text-[13.5px] text-muted-foreground">
+        <Card className="p-6 text-center text-[13.5px] text-muted-foreground">
           No telemetry yet in the last {days} days. Redeploy to inject the beacon and visits will report automatically.
         </Card>
       )}
