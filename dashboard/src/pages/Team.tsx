@@ -284,7 +284,7 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <Badge variant={s.status === "ready" ? "success" : "warning"}>{s.status}</Badge>
+                <Badge variant={s.status === "ready" || s.status === "active" ? "success" : "warning"}>{s.status}</Badge>
                 {admin && (
                   <>
                     <Button

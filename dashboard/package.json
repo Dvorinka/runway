@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "showcase": "bash ../scripts/showcase/render.sh"
   },
   "dependencies": {
     "@fontsource-variable/host-grotesk": "^5.3.1",
