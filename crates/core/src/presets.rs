@@ -6,27 +6,104 @@
 //! `any_files`/`all_files`/`none_files`/`package_check` + priority.
 
 /// Runner slug → image.
+pub const RUNNER_SLUGS: [&str; 13] = [
+    "python-3.12",
+    "pypy-3.11",
+    "node-20",
+    "node-22",
+    "node-24",
+    "bun-1.3",
+    "go-1.25",
+    "php-fpm-8.3",
+    "php-fpm-node-8.3",
+    "frankenphp-8.3",
+    "frankenphp-node-8.3",
+    "frankenphp-node-worker-8.3",
+    "static-web",
+];
+
+/// Pinned source-fetch image for Dockerfile builds. Overridable with
+/// `fetch_image` in `data_dir/runner-overrides.json`.
+pub const FETCH_IMAGE: &str =
+    "alpine/git:latest@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5";
+/// Node base used to build the on-demand functions/esbuild image.
+pub const FUNCTIONS_NODE_IMAGE: &str =
+    "node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f";
+/// Local tag of the functions/esbuild base image built once per daemon.
+/// Overridable with `functions_base` in `runner-overrides.json`.
+pub const FUNCTIONS_BASE_TAG: &str = "runway-functions-base:0.25.10";
+/// esbuild version baked into the base image (never fetched per deploy).
+pub const ESBUILD_VERSION: &str = "0.25.10";
+
+/// Runner slug -> image. Common runners use official images pinned by
+/// digest so a default install needs no third-party ghcr.io images; the
+/// specialized php/frankenphp composites stay overridable until their
+/// own images are mirrored.
 pub fn runner_image(slug: &str) -> Option<&'static str> {
     Some(match slug {
-        "python-3.12" => "ghcr.io/devpushhq/runner-python-3.12:1.0.1",
-        "pypy-3.11" => "ghcr.io/devpushhq/runner-pypy-3.11:1.0.1",
-        "node-20" => "ghcr.io/devpushhq/runner-node-20:1.0.1",
-        // jarvis: official images until dedicated node-22/24 runners ship;
+        "python-3.12" => {
+            "python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3"
+        }
+        "pypy-3.11" => {
+            "pypy:3.11-bookworm@sha256:e204074b5b012986a4b00c29f3977c2cdae270a49ea0b07e31353b381ade5c18"
+        }
+        "node-20" => "node:20-bookworm@sha256:8f693eaa7e0a8e71560c9a82b55fd54c2ae920a2ba5d2cde28bac7d1c01c9ba5",
         // bookworm (not slim) carries git + a C toolchain.
-        "node-22" => "node:22-bookworm",
-        "node-24" => "node:24-bookworm",
-        "bun-1.3" => "ghcr.io/devpushhq/runner-bun-1.3:1.0.1",
-        "go-1.25" => "ghcr.io/devpushhq/runner-go-1.25:1.0.1",
-        "php-fpm-8.3" => "ghcr.io/devpushhq/runner-php-fpm-8.3:1.0.4",
+        "node-22" => "node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63",
+        "node-24" => "node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f",
+        "bun-1.3" => "oven/bun:1.3-debian@sha256:9dba1a1b43ce28c9d7931bfc4eb00feb63b0114720a0277a8f939ae4dfc9db6f",
+        "go-1.25" => "golang:1.25-bookworm@sha256:3b4a11519ad929d1e1d261a12cff056f0c85b735253d7d861346b9c6f8b36437",
+        "php-fpm-8.3" => {
+            "php:8.3-fpm-bookworm@sha256:9fb1ae5da3e6593cf37d1194317f3334325f5fbd8f75f7c6d9dba6467e1ceba5"
+        }
         "php-fpm-node-8.3" => "ghcr.io/devpushhq/runner-php-fpm-node-8.3:1.0.4",
-        "frankenphp-8.3" => "ghcr.io/devpushhq/runner-frankenphp-8.3:1.0.2",
+        "frankenphp-8.3" => {
+            "dunglas/frankenphp:1-php8.3-bookworm@sha256:cc4156a7d18e28d6cd9f70263caf1577a7e78061dda7abb0388430c2d0a12c01"
+        }
         "frankenphp-node-8.3" => "ghcr.io/devpushhq/runner-frankenphp-node-8.3:1.0.2",
         "frankenphp-node-worker-8.3" => "ghcr.io/devpushhq/runner-frankenphp-node-worker-8.3:1.0.2",
         // Static deployments: build in a runner container, then serve
         // output_directory through this tiny file server.
-        "static-web" => "joseluisq/static-web-server:2-alpine",
+        "static-web" => {
+            "joseluisq/static-web-server:2-alpine@sha256:aea1e92c0356af5e512845dee98823bf684e6fa89959f274c62f9c052d27aa58"
+        }
         _ => return None,
     })
+}
+
+fn named_override(data_dir: &str, key: &str, default_image: &str) -> Option<String> {
+    let overrides: Option<serde_json::Value> =
+        std::fs::read_to_string(std::path::Path::new(data_dir).join("runner-overrides.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok());
+    let Some(entry) = overrides.as_ref().and_then(|o| o.get(key)) else {
+        return Some(default_image.to_string());
+    };
+    if entry.get("enabled").and_then(|v| v.as_bool()) == Some(false) {
+        return None;
+    }
+    if let Some(img) = entry
+        .get("image")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+    {
+        return Some(img.to_string());
+    }
+    if let Some(img) = entry.as_str().filter(|s| !s.trim().is_empty()) {
+        return Some(img.to_string());
+    }
+    Some(default_image.to_string())
+}
+
+/// Source-fetch image for Dockerfile builds (`fetch_image` override).
+pub fn fetch_image_resolved(data_dir: &str) -> Option<String> {
+    named_override(data_dir, "fetch_image", FETCH_IMAGE)
+}
+
+/// Functions base image with esbuild preinstalled (`functions_base`
+/// override). The default local tag is built once per daemon on demand.
+pub fn functions_base_resolved(data_dir: &str) -> Option<String> {
+    named_override(data_dir, "functions_base", FUNCTIONS_BASE_TAG)
 }
 
 /// `runner_image` with `runner-overrides.json` applied — a file under
@@ -486,10 +563,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let d = dir.to_str().unwrap();
 
-        // No file → static mapping.
+        // No file → pinned official image.
         assert_eq!(
             runner_image_resolved(d, "node-20").as_deref(),
-            Some("ghcr.io/devpushhq/runner-node-20:1.0.1")
+            runner_image("node-20")
+        );
+        assert_eq!(fetch_image_resolved(d).as_deref(), Some(FETCH_IMAGE));
+        assert_eq!(
+            functions_base_resolved(d).as_deref(),
+            Some(FUNCTIONS_BASE_TAG)
         );
 
         std::fs::write(
@@ -497,7 +579,10 @@ mod tests {
             r#"{"runners": {
                 "node-20": {"image": "registry.local/node:20"},
                 "bun-1.3": {"enabled": false}
-            }}"#,
+            },
+            "fetch_image": {"image": "registry.local/alpine-git:1"},
+            "functions_base": {"enabled": false}
+            }"#,
         )
         .unwrap();
         assert_eq!(
@@ -505,6 +590,11 @@ mod tests {
             Some("registry.local/node:20")
         );
         assert_eq!(runner_image_resolved(d, "bun-1.3"), None);
+        assert_eq!(
+            fetch_image_resolved(d).as_deref(),
+            Some("registry.local/alpine-git:1")
+        );
+        assert_eq!(functions_base_resolved(d), None);
         // Unmentioned slugs pass through.
         assert!(runner_image_resolved(d, "static-web").is_some());
 

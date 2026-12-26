@@ -1,7 +1,8 @@
 import { api } from "@/lib/api";
 import { Button, Input, Segmented } from "@/components/ui";
 import { ApproachLights, RunwayMark, Wordmark } from "@/components/brand";
-import { Eye, EyeOff, GitBranch, KeyRound, Mail } from "@/components/icons";
+import { KeyRound } from "@/components/icons";
+import { Eye, EyeOff, GitBranch, Mail } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
 
 const POINTS = [

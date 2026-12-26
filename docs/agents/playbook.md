@@ -11,10 +11,10 @@ Self-contained execution guide for finishing the remaining items in
   (binary package name `runway`).
 - Dashboard: `dashboard/` (React 19, Vite, Tailwind v4, Airfield design
   system in `dashboard/DESIGN.md`).
-- Migrations applied: `0001` through `0029_scoped_api_keys.sql`.
-  **Next migration number: `0030`.** Never edit an existing migration.
+- Migrations applied: `0001` through `0032_perf_indexes.sql`.
+  **Next migration number: `0033`.** Never edit an existing migration.
 - Framework presets: **25** (`crates/core/src/presets.rs`).
-- MCP tools: **38** (`crates/api/src/routes/mcp.rs`).
+- MCP tools: **41** (`crates/api/src/routes/mcp.rs`).
 - Shipped beyond original Phase 8:
   - Phase 9: HTTP cron (`cron_job.kind='http'`), project-scoped `ak_`
     API keys (`api_key.project_id` + `api_key.scopes`).
@@ -205,3 +205,24 @@ Run this loop for every Task Card below:
   2. Add optional billing webhook/hook emit on `GET /api/v1/teams/{id}/usage` rollup snapshots.
   3. Live-verify Bitbucket deploys against a real `bitbucket.org` workspace (requires user-provided workspace credentials - mark blocked if unavailable).
 - **Done when:** ADR + billing hooks shipped (or explicitly argued as non-goal in `DESIGN.md`), and Bitbucket status recorded honestly.
+
+## Phase 11 Continuation (`T-11`..`T-18`)
+
+See `ROADMAP.md` Phase 11 and `docs/external-dependencies.md` for the full
+dependency audit, ownership exit paths, and measured baseline targets.
+
+- **Next migration number:** `0033` (Phase 11 added `0032_perf_indexes.sql`). Never edit `0001..0032`.
+- **Base commit state (`feat/airfield-overdrive`):** built on top of PR #159 (`8264017`); frontend foundation for `/docs`, `Airspace & deps`, Deployment `Flight Manifest`, Team `KERN executor`, ETag `304`, Tower SSE, single-call `Usage.tsx`, `/*#__PURE__*/` icon annotations, and zero-warning `oxlint` is already drafted and build-verified.
+- **Baseline measurements on `8264017` (10 projects, 60 deployments, 120 metrics, 60 rum, 60 analytics, 20 notifications):**
+  - `cargo test --workspace`: 126 passed, 0 failed (`2 + 38 + 83 + 3`).
+  - Dashboard `dist/`: `788K` total JS (`index` 68K, `icons` 61K), `96K` CSS; `oxlint`: 7 warnings -> 0 warnings.
+  - `GET /api/v1/projects`: avg `5.80ms`, `8990 B`.
+  - `GET /api/v1/deployments?limit=500&hours=336`: avg `13.35ms`, `55649 B`.
+  - `GET /api/v1/notifications`: avg `4.06ms`, `6168 B`.
+  - `GET /api/v1/projects/:id/speed?days=30`: avg `4.56ms`, `373 B`.
+  - `GET /api/v1/projects/:id/analytics?days=30`: avg `4.92ms`, `412 B`.
+  - Usage N+1 (`teamUsage` + 10 `projectUsage`, 11 reqs): avg `28.63ms`, p95 `66.81ms`, `2049 B` vs single `teamUsage`: avg `4.12ms`, `189 B`.
+  - `GET /api/v1/deployments/:id/preview`: avg `4.27ms`, `145 B`.
+  - Job queue polling: `POLL_MS = 500` ms (`crates/worker/src/jobs.rs`).
+- **Execution order:** `T-12` + `T-13` + `T-14` (Rust) + `T-11` (backend/CLI/MCP/embed `external-dependencies.md`) in parallel with `T-15` + `T-16` + `T-17` (frontend review/redo/polish), then `T-18` (gates, before/after bench, Playwright Night/Day 1440/390 visual QA).
+- **Important:** Do not touch `main`, sibling worktrees, or unrelated Docker containers. Use a uniquely named throwaway Postgres container (for example `runway-p11-pg`) and remove it after QA.

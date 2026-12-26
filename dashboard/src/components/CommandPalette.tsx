@@ -5,24 +5,8 @@ import { cn } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
 import { toast } from "@/components/Toast";
 import { Avatar, Kbd, deployTone } from "@/components/ui";
-import {
-  Bell,
-  Copy,
-  CornerDownLeft,
-  ExternalLink,
-  FolderKanban,
-  LayoutDashboard,
-  Moon,
-  PanelLeftClose,
-  PieChart,
-  Plus,
-  Rocket,
-  ScrollText,
-  Search,
-  Settings,
-  Sun,
-  Users,
-} from "@/components/icons";
+import { Bell, BookOpen, Copy, FolderKanban, LayoutDashboard, Moon, PanelLeftClose, PieChart, Plus, Rocket, ScrollText, Search, Settings, Sun, Users } from "@/components/icons";
+import { CornerDownLeft, ExternalLink, HardDrive } from "@/components/icons-extra";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -44,6 +28,8 @@ const PAGES: Item[] = [
   { id: "nav:teams", label: "Teams", icon: <Users className="h-4 w-4" />, to: "/teams" },
   { id: "nav:notifications", label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/notifications" },
   { id: "nav:settings", label: "Settings", icon: <Settings className="h-4 w-4" />, to: "/settings" },
+  { id: "nav:dependencies", label: "Airspace and dependencies", hint: "external services, latency", icon: <HardDrive className="h-4 w-4" />, to: "/settings#account-dependencies" },
+  { id: "nav:docs", label: "Documentation", hint: "self-hosted guides", icon: <BookOpen className="h-4 w-4" />, to: "/docs" },
 ];
 
 const PROJECT_TABS: [string, string][] = [
@@ -56,6 +42,7 @@ const PROJECT_TABS: [string, string][] = [
   ["Environment", "environment"],
   ["Redirects", "redirects"],
   ["Cron", "cron"],
+  ["Services", "services"],
   ["Webhooks", "webhooks"],
   ["Settings", "settings"],
 ];
@@ -89,7 +76,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return <>{out}</>;
 }
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandPalette({ open, onClose, isAdmin = false }: { open: boolean; onClose: () => void; isAdmin?: boolean }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const tower = useTowerData();
@@ -121,6 +108,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const { scopedProject, groups, items } = useMemo(() => {
     const projects = tower.projects ?? [];
     const deployments = tower.deployments ?? [];
+    const pages = isAdmin ? PAGES : PAGES.filter((i) => i.id !== "nav:dependencies");
     const match = (i: Item) =>
       !query || fuzzy(query, i.label) || (i.hint ? fuzzy(query, i.hint) : false);
 
@@ -283,7 +271,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       },
     ].filter(match);
 
-    const pageItems = PAGES.filter(match);
+    const pageItems = pages.filter(match);
 
     const grouped: [string, Item[]][] = [
       [scopedProj?.name ?? "", scopedItems],
@@ -297,7 +285,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       groups: grouped,
       items: grouped.flatMap(([, list]) => list),
     };
-  }, [tower, query, pathname, resolved, setTheme, nav]);
+  }, [tower, query, pathname, resolved, setTheme, nav, isAdmin]);
 
   if (!open) return null;
 

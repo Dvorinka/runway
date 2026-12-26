@@ -3,7 +3,7 @@ import { prefetchRoute } from "@/lib/prefetch";
 import { ApproachLights } from "@/components/brand";
 import { Avatar, EnvChip, StatusLabel, TimeAgo, isRunning } from "@/components/ui";
 import { cn, duration, elapsed, firstLine } from "@/lib/utils";
-import { GitBranch, GitCommitHorizontal } from "@/components/icons";
+import { GitBranch, GitCommitHorizontal } from "@/components/icons-extra";
 import { Link } from "react-router-dom";
 
 /** Rows live in a DeploymentList: one panel, hairline dividers. */

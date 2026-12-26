@@ -23,7 +23,8 @@ pub(crate) async fn notify_denied(state: &AppState, email: &str, provider: &str)
     let Some(url) = &state.settings.access_denied_webhook else {
         return;
     };
-    let _ = reqwest::Client::new()
+    let _ = state
+        .http
         .post(url)
         .json(&json!({ "email": email, "provider": provider }))
         .send()
@@ -74,10 +75,9 @@ pub async fn login(
                 let wait = until
                     .saturating_duration_since(std::time::Instant::now())
                     .as_secs();
-                return Err(ApiError(
-                    axum::http::StatusCode::TOO_MANY_REQUESTS,
+                return Err(ApiError::rate_limited(
                     format!("too many attempts — try again in {}m", wait / 60 + 1),
-                    "rate_limited",
+                    wait,
                 ));
             }
         }
@@ -111,7 +111,10 @@ pub async fn login(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&email);
-    let user = user.unwrap();
+    let user = match user {
+        Some(u) => u,
+        None => return Err(ApiError::unauthorized("invalid email or password")),
+    };
     if user.totp_enabled {
         // Password verified — second factor required. The pending
         // token is a short-lived JWT with a distinct audience; it can
@@ -562,10 +565,9 @@ pub async fn totp_challenge(
                 let wait = until
                     .saturating_duration_since(std::time::Instant::now())
                     .as_secs();
-                return Err(ApiError(
-                    axum::http::StatusCode::TOO_MANY_REQUESTS,
+                return Err(ApiError::rate_limited(
                     format!("too many attempts — try again in {}m", wait / 60 + 1),
-                    "rate_limited",
+                    wait,
                 ));
             }
         }
@@ -781,7 +783,7 @@ pub async fn email_login(
             if fresh {
                 let raw = mint_email_token(&state, Some(user.id), &email, "login", 900.0).await?;
                 if let Err(e) = send_token_mail(&state, &email, "login", &raw).await {
-                    tracing::warn!(error = %e.1, "magic-link mail failed");
+                    tracing::warn!(error = %e.message, "magic-link mail failed");
                 }
             }
         }

@@ -87,7 +87,15 @@ pub async fn usage(
     Path(id): Path<String>,
     axum::extract::Query(q): axum::extract::Query<crate::routes::projects::UsageQuery>,
 ) -> ApiResult<Response> {
-    Ok(Json(team_usage(&state, user.user.id, &id, q.days).await?).into_response())
+    let snapshot = team_usage(&state, user.user.id, &id, q.days).await?;
+    if state.settings.billing_webhook_url.is_some() {
+        let settings = state.settings.clone();
+        let payload = snapshot.clone();
+        tokio::spawn(async move {
+            runway_core::webhook::emit_usage_rollup(&settings, payload).await;
+        });
+    }
+    Ok(Json(snapshot).into_response())
 }
 
 /// Team usage aggregate shared by the REST route and the MCP tool.
@@ -99,39 +107,110 @@ pub(crate) async fn team_usage(
 ) -> ApiResult<Value> {
     let team_id = accessible_team(state, user_id, id).await?;
     let days = days.clamp(1, 365);
-    let row: (i64, i64, i64, f64, i64, i64) = sqlx::query_as(
-        "SELECT count(*),
-                count(*) FILTER (WHERE d.conclusion = 'succeeded'),
-                count(*) FILTER (WHERE d.conclusion = 'failed'),
-                coalesce(sum(extract(epoch from d.concluded_at - d.created_at)), 0)::float8,
-                coalesce(sum((d.config->>'artifact_bytes')::bigint)
-                    FILTER (WHERE d.config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
-                coalesce(sum((d.config->>'image_bytes')::bigint)
-                    FILTER (WHERE d.config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
-         FROM deployment d
-         JOIN project p ON p.id = d.project_id
-         WHERE p.team_id = $1 AND d.created_at > now() - make_interval(days => $2)",
-    )
-    .bind(&team_id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
-    let bw: (i64,) = sqlx::query_as(
-        "SELECT coalesce(sum(delta), 0)::bigint FROM (
-             SELECT (max(m.net_tx) - min(m.net_tx))
-                  + (max(m.net_rx) - min(m.net_rx)) AS delta
-             FROM deployment_metric m
-             JOIN deployment d ON d.id = m.deployment_id
-             JOIN project p ON p.id = d.project_id
-             WHERE p.team_id = $1
-               AND m.ts > now() - make_interval(days => $2)
-             GROUP BY m.deployment_id
-         ) t",
-    )
-    .bind(&team_id)
-    .bind(days as i32)
-    .fetch_one(&state.db)
-    .await?;
+    let (row, bw, project_rows, project_bw) = tokio::try_join!(
+        async {
+            sqlx::query_as::<_, (i64, i64, i64, f64, i64, i64)>(
+                "SELECT count(*),
+                        count(*) FILTER (WHERE d.conclusion = 'succeeded'),
+                        count(*) FILTER (WHERE d.conclusion = 'failed'),
+                        coalesce(sum(extract(epoch from d.concluded_at - d.created_at)), 0)::float8,
+                        coalesce(sum((d.config->>'artifact_bytes')::bigint)
+                            FILTER (WHERE d.config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
+                        coalesce(sum((d.config->>'image_bytes')::bigint)
+                            FILTER (WHERE d.config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
+                 FROM deployment d
+                 JOIN project p ON p.id = d.project_id
+                 WHERE p.team_id = $1 AND p.status = 'active'
+                   AND d.created_at > now() - make_interval(days => $2)",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, (i64,)>(
+                "SELECT coalesce(sum(delta), 0)::bigint FROM (
+                     SELECT (max(m.net_tx) - min(m.net_tx))
+                          + (max(m.net_rx) - min(m.net_rx)) AS delta
+                     FROM deployment_metric m
+                     JOIN deployment d ON d.id = m.deployment_id
+                     JOIN project p ON p.id = d.project_id
+                     WHERE p.team_id = $1 AND p.status = 'active'
+                       AND m.ts > now() - make_interval(days => $2)
+                     GROUP BY m.deployment_id
+                 ) t",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_one(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, (String, i64, i64, i64, f64, i64, i64)>(
+                "SELECT p.id,
+                        count(d.id)::bigint,
+                        count(d.id) FILTER (WHERE d.conclusion = 'succeeded')::bigint,
+                        count(d.id) FILTER (WHERE d.conclusion = 'failed')::bigint,
+                        coalesce(sum(extract(epoch from d.concluded_at - d.created_at)), 0)::float8,
+                        coalesce(sum((d.config->>'artifact_bytes')::bigint)
+                            FILTER (WHERE d.config->>'artifact_bytes' ~ '^[0-9]+$'), 0)::bigint,
+                        coalesce(sum((d.config->>'image_bytes')::bigint)
+                            FILTER (WHERE d.config->>'image_bytes' ~ '^[0-9]+$'), 0)::bigint
+                 FROM project p
+                 LEFT JOIN deployment d ON d.project_id = p.id
+                     AND d.created_at > now() - make_interval(days => $2)
+                 WHERE p.team_id = $1 AND p.status = 'active'
+                 GROUP BY p.id
+                 ORDER BY p.name",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, (String, i64)>(
+                "SELECT p.id,
+                        coalesce(sum(per.delta), 0)::bigint
+                 FROM project p
+                 LEFT JOIN (
+                     SELECT d.project_id,
+                            (max(m.net_tx) - min(m.net_tx))
+                          + (max(m.net_rx) - min(m.net_rx)) AS delta
+                     FROM deployment_metric m
+                     JOIN deployment d ON d.id = m.deployment_id
+                     WHERE m.ts > now() - make_interval(days => $2)
+                     GROUP BY d.id, d.project_id
+                 ) per ON per.project_id = p.id
+                 WHERE p.team_id = $1 AND p.status = 'active'
+                 GROUP BY p.id",
+            )
+            .bind(&team_id)
+            .bind(days as i32)
+            .fetch_all(&state.db)
+            .await
+        },
+    )?;
+    let bw_by_project: std::collections::HashMap<String, i64> = project_bw.into_iter().collect();
+    let projects: Vec<Value> = project_rows
+        .into_iter()
+        .map(
+            |(project_id, deployments, succeeded, failed, build_seconds, artifact, image)| {
+                json!({
+                    "project_id": project_id,
+                    "days": days,
+                    "deployments": deployments,
+                    "succeeded": succeeded,
+                    "failed": failed,
+                    "build_seconds": build_seconds as i64,
+                    "artifact_bytes": artifact,
+                    "image_bytes": image,
+                    "bandwidth_bytes": bw_by_project.get(&project_id).copied().unwrap_or(0),
+                })
+            },
+        )
+        .collect();
     Ok(json!({
         "team_id": team_id,
         "days": days,
@@ -142,7 +221,109 @@ pub(crate) async fn team_usage(
         "artifact_bytes": row.4,
         "image_bytes": row.5,
         "bandwidth_bytes": bw.0,
+        "projects": projects,
     }))
+}
+
+// -- Team KERN executor credentials (T-09) -----------------------------------
+
+/// `GET /api/v1/teams/{id}/kern` — credential metadata, never the token.
+pub async fn get_kern(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let (team_id, _) = crate::routes::cloudflare::team_role(&state, user.user.id, &id).await?;
+    let cred: Option<runway_core::models::KernCredential> =
+        sqlx::query_as("SELECT * FROM kern_credential WHERE team_id = $1")
+            .bind(&team_id)
+            .fetch_optional(&state.db)
+            .await?;
+    Ok(Json(match cred {
+        Some(c) => json!({
+            "configured": true,
+            "url": c.url,
+            "project": c.project,
+            "has_token": true,
+            "updated_at": c.updated_at,
+        }),
+        None => json!({ "configured": false, "has_token": false }),
+    })
+    .into_response())
+}
+
+#[derive(Deserialize)]
+pub struct PutKern {
+    pub url: String,
+    pub token: String,
+    pub project: String,
+}
+
+/// `PUT /api/v1/teams/{id}/kern` — store encrypted team KERN credentials (admin+).
+pub async fn put_kern(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<PutKern>,
+) -> ApiResult<Response> {
+    let (team_id, role) = crate::routes::cloudflare::team_role(&state, user.user.id, &id).await?;
+    crate::routes::cloudflare::require_admin(&role)?;
+    let url = body.url.trim().trim_end_matches('/').to_string();
+    let project = body.project.trim().to_string();
+    if !(url.starts_with("http://") || url.starts_with("https://")) || url.len() > 2048 {
+        return Err(ApiError::bad_request("kern url must be http(s)"));
+    }
+    if body.token.trim().is_empty() {
+        return Err(ApiError::bad_request("kern token required"));
+    }
+    if project.is_empty() || project.len() > 255 {
+        return Err(ApiError::bad_request("kern project required"));
+    }
+    let token_enc = state
+        .crypto
+        .encrypt(body.token.trim())
+        .map_err(ApiError::internal)?;
+    sqlx::query(
+        "INSERT INTO kern_credential (team_id, url, token_enc, project, updated_by_user_id)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (team_id) DO UPDATE SET
+           url = EXCLUDED.url, token_enc = EXCLUDED.token_enc,
+           project = EXCLUDED.project, updated_by_user_id = EXCLUDED.updated_by_user_id,
+           updated_at = now()",
+    )
+    .bind(&team_id)
+    .bind(&url)
+    .bind(&token_enc)
+    .bind(&project)
+    .bind(user.user.id)
+    .execute(&state.db)
+    .await?;
+    let mut a = runway_core::audit::Audit::new("team.kern_credential");
+    a.user_id = Some(user.user.id);
+    a.team_id = Some(team_id);
+    runway_core::audit::log(&state.db, a).await;
+    Ok(Json(json!({
+        "configured": true,
+        "url": url,
+        "project": project,
+        "has_token": true,
+    }))
+    .into_response())
+}
+
+/// `DELETE /api/v1/teams/{id}/kern` — remove team credentials (fall back to instance).
+pub async fn delete_kern(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let (team_id, role) = crate::routes::cloudflare::team_role(&state, user.user.id, &id).await?;
+    crate::routes::cloudflare::require_admin(&role)?;
+    sqlx::query("DELETE FROM kern_credential WHERE team_id = $1")
+        .bind(&team_id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 // -- Team webhooks -----------------------------------------------------------

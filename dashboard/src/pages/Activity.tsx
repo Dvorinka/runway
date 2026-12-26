@@ -1,7 +1,8 @@
 import { api, type AuditEntry, type Team } from "@/lib/api";
 import { AuditFeed, AUDIT_ACTIONS, actionLabel } from "@/components/AuditFeed";
 import { Button, Card, ComboBox, EmptyState, PageHeader, Skeleton } from "@/components/ui";
-import { Download, ScrollText } from "@/components/icons";
+import { ScrollText } from "@/components/icons";
+import { Download } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
 
 const PAGE = 50;

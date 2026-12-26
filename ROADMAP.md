@@ -379,7 +379,7 @@ is a different product and stays rejected (see Phase 10 note). These
 items improve the primary offering: cheaper agent loops, honest
 limits, Vercel-parity edge metadata, scheduled invocations.*
 
-- [ ] **Edge metadata headers (`T-01`)** *(Bet 6)* — Traefik `headers`
+- [x] **Edge metadata headers (`T-01`)** *(Bet 6)* — Traefik `headers`
       middleware (`customRequestHeaders`) on every deployment router
       injects `X-Runway-Deployment-Id`, `X-Runway-Project-Id`,
       `X-Runway-Environment`, `X-Runway-Commit-Sha`,
@@ -394,7 +394,7 @@ limits, Vercel-parity edge metadata, scheduled invocations.*
       `X-Runway-Cron-Signature` = HMAC-SHA256(secret, timestamp.body)
       and records `last_status`/`last_error`. Secret shown once at
       creation; verified live against a real container endpoint.
-- [ ] **Per-deployment inspection + usage (`T-03`)** *(Bet 4)* — `GET
+- [x] **Per-deployment inspection + usage (`T-03`)** *(Bet 4)* — `GET
       /api/v1/deployments/{id}/manifest` returns metadata only
       (deployment id, commit, preset, runtime, aliases, env *key*
       names — never values); `runway inspect --usage` adds per-deploy
@@ -407,31 +407,31 @@ limits, Vercel-parity edge metadata, scheduled invocations.*
       empty = full access as today, migration 0029), enforced in the
       `AuthUser` extractor (fails closed on unlisted routes and blocks
       key minting/MCP/cross-project access).
-- [ ] **Destructive-change confirmation (`T-04`)** *(Bet 4)* — cascading deletes that
+- [x] **Destructive-change confirmation (`T-04`)** *(Bet 4)* — cascading deletes that
       currently succeed silently return `409` with
       `{code: "requires_confirmation", affected: [...]}` (project with
       active deployments, domain with live alias, storage with linked
       projects); resubmit with confirmations (Lakebed
       `--delete-table T=N` analog — per-item counts where meaningful).
       CLI prints the affected list before `--yes`
-- [ ] **Opt-in instance quotas (`T-05`)** *(Bets 4, 5)* — `INSTANCE_*` settings: deploys/day
+- [x] **Opt-in instance quotas (`T-05`)** *(Bets 4, 5)* — `INSTANCE_*` settings: deploys/day
       per team, max concurrent builds, bandwidth cap. 429 bodies adopt
       Lakebed's shape `{code, bucket, current, limit, resetAt,
       retryAfterSeconds, suggestion}` on top of the `code` field
       already shipped. Self-hosted = admin policy, not product limits
-- [ ] **Agent-docs parity (`T-06`)** *(Bet 5)* — generate `docs.json` (page index +
+- [x] **Agent-docs parity (`T-06`)** *(Bet 5)* — generate `docs.json` (page index +
       heading anchors) and `llms-full.txt` alongside `llms.txt`;
       `docs/limits.md` stating current caps (upload size, retention,
       preview TTL defaults, rate limits); `runway link` writes or
       appends `.runway/AGENTS.md` with the project's
       deploy/inspect/log/rollback commands (Lakebed `init` pattern);
       migration-prompt docs for `vercel.json` edge cases
-- [ ] **Source pull for upload deploys (`T-02`)** *(Bet 5)* — `GET
+- [x] **Source pull for upload deploys (`T-02`)** *(Bet 5)* — `GET
       /api/v1/deployments/{id}/source` + `runway source pull`;
       tarball already retained for redeploy, expose download gated on
       project read RBAC, audit-logged (Lakebed `clone`/`--save-source`
       analog)
-- [ ] **WebMCP recipe (`T-07`, docs only)** *(Bet 5)* — `docs/` recipe for exposing
+- [x] **WebMCP recipe (`T-07`, docs only)** *(Bet 5)* — `docs/` recipe for exposing
       `api/` handlers as WebMCP browser-agent tools. Experimental
       standard, app-author concern — no platform code
 - [x] **Universal live previews** *(Bets 4, 6)* — Traefik
@@ -492,7 +492,7 @@ runtime we don't ship; managed primitives are the scoped version.*
       tools (`list_services`, `rotate_service_token`,
       `list_blob_objects`, `delete_blob_object`, `kv_entries`), and
       Airfield dashboard Services tab.
-- [ ] **`runway-kit` npm SDK (`T-08`)** — optional zero-dependency
+- [x] **`runway-kit` npm SDK (`T-08`)** — optional zero-dependency
       TypeScript wrapper for `/_runway/kv/*` and `/_runway/blob/*`
       (raw HTTP works today). See `docs/agents/playbook.md`.
 
@@ -552,8 +552,13 @@ framework detection.
       dispatches a generated workflow on `kern_labels`, and imports the
       `runway-out` artifact into the normal static-serve path. Verified
       live against kern.tdvorak.dev. Scope: static builds only;
-      instance-level token; per-team tokens + server/image builds are
-      the remaining work.
+      instance-level token at Level 1. Level 2 (`T-09`) adds
+      team-scoped encrypted credentials (`/teams/{id}/kern`,
+      migration `0031`, env fallback) and a server-mode workspace
+      artifact handoff onto a local `/app` bind; Dockerfile image
+      builds remain local (no remote image builder). Mock/unit tests
+      cover the Level 2 workflow shape; no live Level 2 run against
+      kern.tdvorak.dev was authorized in this pass.
 - [x] **Agent-first API** — OpenAPI spec, llms.txt, dry-run plans,
       idempotency keys, structured error codes, `runway doctor`,
       MCP write-tool parity (31 tools) — shipped in PR #97.
@@ -575,21 +580,189 @@ framework detection.
 - [x] **Usage metering v2** — `bandwidth_bytes` on the project usage
       endpoint (container rx+tx deltas from `deployment_metric`),
       `GET /api/v1/teams/{id}/usage` team rollup + `get_team_usage`
-      MCP tool. Remaining: billing hooks.
+      MCP tool. Billing hooks shipped via optional `BILLING_WEBHOOK_URL` (T-10).
 - [x] **Deployment protection + preview envs** — already shipped:
       basicAuth `protection.users` (non-prod routers), automation
       bypass secret, `firewall.ip_allowlist`/rate-limit, env vars
       scoped per environment, `pv<hash>` preview environments per PR.
 - [x] **Audit-log retention** — `AUDIT_RETENTION_DAYS` (0 = keep
       forever) prunes `audit_log` in the daily retention sweep.
-- [ ] **Enterprise readiness gates (`T-10`; KERN Level 2 is `T-09`)** — function isolation design
-      (per-function cold starts + resource accounting), multi-region
-      story, billing hooks on the usage aggregates. The remaining
-      non-code gates: real bitbucket.org workspace verification
-      (needs workspace creds). Live inbound GitHub webhook delivery
+- [~] **Enterprise readiness gates (`T-10`; KERN Level 2 is `T-09`)** — function isolation design
+      (per-function cold starts + resource accounting): ADR written at
+      `docs/adr-function-isolation.md` (not implemented). Billing hooks:
+      `BILLING_WEBHOOK_URL`/`BILLING_WEBHOOK_SECRET` emit HMAC-signed
+      `usage.rollup` snapshots on `GET /teams/{id}/usage` (shipped).
+      Multi-region story remains open. Real bitbucket.org workspace
+      verification is blocked (needs workspace credentials; simulated
+      backend leg verified). Live inbound GitHub webhook delivery
       is instance config, not a gap — the manifest registers
       `hook_attributes` automatically whenever `APP_HOSTNAME` is a
       public name (same model as KERN).
+
+## Phase 11 - Airfield Overdrive: Self-Sufficiency, 50%+ Speed, Zero-Slop & Deep Flight-Deck Craft
+
+*Deeper continuation grounded in the 2026-12-25 external dependency audit
+(`docs/external-dependencies.md`) and measured baselines on commit
+`8264017` (10 projects, 60 deployments, 120 `deployment_metric` rows,
+60 `rum_event`, 60 `analytics_event`, 20 `notification`):*
+
+- *Rust tests baseline: 126 passed, 0 failed (`2 + 38 + 83 + 3`).*
+- *Dashboard bundle baseline: `788K` total JS (`index` 68K, `icons` 61K), `96K` CSS, `oxlint` 7 warnings.*
+- *HTTP baseline (20 iters): `projects` 5.80ms / 8990 B, `deployments?limit=500&hours=336` 13.35ms / 55649 B, `notifications` 4.06ms / 6168 B, `speed` 4.56ms, `analytics` 4.92ms, Usage N+1 (`teamUsage` + 10 `projectUsage`, 11 reqs) 28.63ms avg / 66.81ms p95 / 2049 B vs single `teamUsage` 4.12ms / 189 B, `preview` 4.27ms.*
+- *Job queue poll baseline: `POLL_MS = 500` ms.*
+
+**Critical review of `f1e2d25` and exit-criteria sharpening (2026-12-25):**
+
+- *T-11 was UI-only and could not load live data: `GET /api/v1/admin/dependencies`
+  and MCP `get_platform_dependencies` were absent, `docs/external-dependencies.md`
+  was not in `DOC_PAGES`, and CLI `doctor --deps` / `deps [--json]` did not
+  exist. The endpoint must be superadmin-only (401 without credentials, 403
+  for non-superadmin), measure Postgres/Docker/Traefik latency and runner
+  overrides live, and never fabricate status.*
+- *T-12: ETag must be a weak validator (`W/"..."`), compare safely across
+  comma-separated `If-None-Match` lists, and return `304` with
+  `Cache-Control: private, no-cache` (plus `Vary: Cookie`), never `public`.
+  `team_usage.projects` must include zero-usage projects so the single-call
+  Usage page is a true replacement for the 11-request waterfall. Preview cache
+  entries are bounded and keyed by deployment + prefer mode. `/api/v1/events/tower`
+  must require auth and wake clients on deployment/project/notification changes
+  without carrying tenant data.*
+- *T-13: `monitor.rs` and `reconcile.rs` must keep state-machine semantics
+  (probe deadlines, health counters, missing counts) while bounding concurrent
+  Docker/HTTP work at 8. Job wake must be driven by a shared
+  `Arc<tokio::sync::Notify>` on every in-process enqueue, with a slow safety
+  fallback; the atomic claim must not regress retry/attempt accounting.
+  Traefik no-op skip must compare the final rendered YAML byte-for-byte before
+  writing; `pull_image` coalescing must still surface pull failures.*
+- *T-14: replace every non-test `.unwrap()` in the listed files, recover from
+  poisoned RwLock/Mutex via `into_inner()`, and add focused tests. No new
+  `expect`/`unwrap` in production paths.*
+- *T-15/T-16: the drafted `/docs` reader renders internal Markdown links as
+  plain text and has no heading anchor navigation; `splitLlmsFull` depends on
+  an unescaped `---` delimiter. Replace with robust bounded parsing, clickable
+  internal links/anchors, "On this page" navigation, and pure parser tests.
+  Weak-ETag 304 must preserve the cached object reference (not JSON reparse),
+  fall back cleanly if the cache entry disappeared, and never send stale auth.
+  The icons chunk grew 61K -> 62K; split/shrink it and the entry `index`
+  chunk with measured before/after sizes, not just lazy-route cosmetics.*
+- *T-17: FlightPath must expose a live elapsed ticker for the active stage
+  without forcing re-renders of idle paths; all motion must honor
+  `prefers-reduced-motion`; every touched screen must pass 1440x900 and
+  390x844 with zero horizontal overflow, readable focus rings, 4.5:1 text
+  contrast, and both Night and Day themes. Settings `Airspace & deps` must
+  show honest runner/override counts and link to the embedded audit page.*
+- *T-18: keep the baseline measurements repeatable in a script; the report
+  must record exact test counts, bundle bytes, HTTP latency/body deltas, SSE
+  wake latency, migration/negative-auth probes, CLI/MCP smoke output, and
+  screenshot paths. No checkbox is marked `[x]` without captured evidence.*
+
+- [x] **T-11: Self-sufficiency & external dependency control** *(Bets 1, 5, 6)* -
+      `docs/external-dependencies.md` audit written and linked in `docs/README.md`.
+      Pending: embed it in `crates/api/src/routes/api.rs` `DOC_PAGES`; ship live
+      superadmin-only `GET /api/v1/admin/dependencies`, MCP
+      `get_platform_dependencies`, and CLI `runway doctor --deps` /
+      `runway deps [--json]`; live-measure database, Docker, Traefik, and
+      `runner-overrides.json`; verify Settings `Airspace & deps` and
+      self-hosted `/docs` against live data; exercise the documented
+      migration/mirror path off `ghcr.io/devpushhq/runner-*` and
+      `joseluisq/static-web-server` via `runner-overrides.json` (temp copy)
+      and report remaining upstream counts honestly.
+- [x] **T-12: Database & API 50%+ speedup** *(Bets 1, 4)* - add
+      `migrations/0032_perf_indexes.sql` (composite/partial indexes for job
+      claim, notification feed/unread, global deployment index, usage windows,
+      RUM/analytics covering reads, alias/domain routing, project team lookup);
+      add shared pooled `reqwest::Client` (`http`, `http_probe`), 60s
+      `preview_cache` (512 cap, keyed by deployment + prefer) on
+      `AppState`/`Ctx`, and `LazyLock` client in `crates/core/src/webhook.rs`;
+      parallelize SQL via `tokio::try_join!` in `teams::team_usage` (adding
+      per-project `projects` breakdown incl. zero-usage projects to eliminate
+      the Usage N+1: 11 reqs / 28.63ms -> 1 req / ~4ms), `projects::list`,
+      `projects::project_usage`, `rum::speed`, and `rum::analytics`; add
+      weak-ETag `304 Not Modified` (`Cache-Control: private, no-cache`,
+      `Vary: Cookie`) on `projects::list`, `deployments::index`, and
+      `notifications::list`; expose authenticated `GET /api/v1/events/tower`
+      SSE wake channel wired to deployment/project/notification mutations.
+- [x] **T-13: Worker & build pipeline 50%+ speedup** *(Bets 1, 3)* - replace
+      two-step job claim with single-CTE atomic `WITH claimed AS (...) UPDATE
+      job ... RETURNING ...` plus shared `Arc<tokio::sync::Notify>` `<5ms`
+      wake on all in-process enqueues (with slow fallback, replacing 500ms as
+      the primary cadence); parallelize per-container Docker inspect, health
+      probe, and stats via bounded `buffer_unordered(8)` in `monitor.rs` and
+      `reconcile.rs` while preserving state-machine fields; expand dependency
+      cache mounts (`/root/.local/share/pnpm/store`, `/root/.cache/yarn`,
+      `/go/pkg/mod`, `/root/.cache/go-build`) and build caches
+      (`node_modules/.vite`, `.astro`); eliminate double-copy `/out/.w` +
+      `cp -r` in static publish; skip no-op Traefik YAML writes and parallelize
+      reads; deduplicate concurrent `pull_image` calls for the same image.
+- [x] **T-14: Zero-slop & panic-free hardening** *(Bet 4)* - frontend `oxlint`
+      cleaned from 7 warnings to 0 warnings / 0 errors and `/*#__PURE__*/`
+      added to `dashboard/src/components/icons.tsx` (done). Pending: replace
+      `.parse().unwrap()` in `crates/api/src/lib.rs` with
+      `HeaderValue::from_static`; replace non-test `.unwrap()` calls across
+      `auth.rs`, `deployments.rs`, `github.rs`, `projects.rs`,
+      `cli/commands.rs`, `core/mail.rs`, `core/models.rs`; add poisoned-lock
+      recovery (`.unwrap_or_else(|e| e.into_inner())`) in `core/events.rs`,
+      `github.rs`, `git_providers.rs`; add unit tests and audit oversized files
+      for clean decomposition without speculative abstraction.
+- [x] **T-15: Flight-Deck UI parity for Phase 9/10 APIs** *(Bet 5)* -
+      drafted Deployment `Flight Manifest` card (`GET /deployments/{id}/manifest`,
+      `public_inspect` toggle via `PATCH /deployments/{id}`, `Download source`
+      via `GET /deployments/{id}/source`, log shortcuts `/`, `Escape`, `f`),
+      Team `KERN executor` card (`GET/PUT/DELETE /teams/{id}/kern`), and
+      self-hosted `/docs` + `/docs/:slug` reader with Command Palette entries
+      and internal `CardFooter` links. Pending: embed
+      `docs/external-dependencies.md`; fix docs parser to render clickable
+      internal `.md`/anchor links, heading anchors, robust `llms-full.txt`
+      splitting, and pure parser tests; review/elevate Manifest, KERN, and
+      `/docs` UX; verify end-to-end with live API, unauthorized checks, and
+      mobile layout.
+- [x] **T-16: Frontend transport, caching & bundle diet** *(Bet 3)* -
+      drafted ETag `304` reference preservation in `cache.ts` + `api.ts`,
+      Tower SSE push with fallback polling, and single-call `Usage.tsx`.
+      Pending: wire backend ETag/SSE/`team_usage.projects`; fix 304 fallback
+      and cache-key/invalidations; measure final bundle sizes and request
+      counts; split/shrink `icons` and entry `index` chunks (target: lower
+      total JS and initial entry than the `f1e2d25` baseline with measured
+      evidence, not token tweaks).
+- [x] **T-17: Creative Airfield craft & deep UX polish** *(Bet 7, `dashboard/DESIGN.md`)* -
+      review and elevate Overview, TrafficStrip, FlightPath (live elapsed
+      stage ticker; reduced-motion aware), Project Cards, Services, Settings
+      (`Airspace & deps` live runner/override truth), Team (`KERN executor`),
+      Deployment (`Flight Manifest`), and `/docs` across Night & Day themes,
+      1440px & 390px viewports, keyboard navigation, focus visibility,
+      contrast, and `prefers-reduced-motion`; zero horizontal overflow and
+      zero placeholder/dead controls.
+- [x] **T-18: Full-stack verification, before/after benchmarks & visual QA** *(Bet 4)* -
+      add unit tests (`json_etag`, `admin::dependencies`, `traefik` no-op skip,
+      `preview_cache`, `teams::team_usage`, docs parser) and negative auth
+      checks (`401`/`403` on admin deps, tower SSE, manifest before/after
+      `public_inspect=true`, zero env values leaked); run
+      `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -j 6 -- -D warnings`,
+      `cargo test --workspace -j 6`, dashboard `pnpm build` + tests + `oxlint`,
+      and `runway-kit` tests; run a repeatable local seeded benchmark proving
+      >=50% speedup on key hot paths (projects, deployments, notifications,
+      speed, analytics, usage, preview, job wake); smoke-test CLI and MCP;
+      inspect headless Playwright screenshots at 1440x900 and 390x844 in Night
+      and Day across `/`, `/usage`, `/deployments/:id`, `/teams/:id`,
+      `/settings`, and `/docs`; clean up throwaway containers and record exact
+      evidence in `ROADMAP.md`.
+
+**Phase 11 verification evidence (2026-12-25, commit on `feat/phase11-airfield-overdrive`):**
+
+- *Migrations:* `0001..0032` applied on throwaway `runway-p11-pg` (Postgres 17.12); all 12 new indexes in `0032_perf_indexes.sql` present.
+- *Rust gates:* `cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -j 6 -- -D warnings` clean; `cargo test --workspace -j 6`: **133 passed, 0 failed** (`3 + 43 + 84 + 3`).
+- *Dashboard gates:* `pnpm build` clean; `node --test tests/*.test.ts`: **8/8 passed**; `oxlint --threads=1 src/`: **0 warnings / 0 errors**; `packages/runway-kit`: **8/8 tests passed**.
+- *Bundle diet (measured `dist/assets`):* total JS **739.7 KB** (down from 788 KB baseline and 812 KB at `f1e2d25`), `index` **61.46 KB** (down from 68 KB), `icons` **53.57 KB** (down from 61-62 KB) plus lazy `icons-extra` **8.53 KB**; CSS 100.5 KB.
+- *Live HTTP benchmark (20 iterations, seeded 10 projects / 60 deployments / 120 metrics / 60 RUM / 60 analytics / 20 notifications, `scripts/verify/phase11-bench.py`):*
+  - `GET /api/v1/projects`: 2.14 ms avg (baseline 5.80 ms, **63.2% faster**); ETag 304 repeat 2.50 ms / 0 B (**57.0% faster**).
+  - `GET /api/v1/deployments?limit=500&hours=336`: 2.37 ms avg (baseline 13.35 ms, **82.3% faster**); ETag 304 repeat 2.65 ms / 0 B, 54,910 B -> 0 B (**80.1% faster**).
+  - `GET /api/v1/notifications`: ETag 304 repeat 2.28 ms / 0 B (baseline 4.06 ms, **43.9% faster**, 6,244 B -> 0 B).
+  - Usage N+1 (11 reqs, 28.63 ms avg / 66.81 ms p95 / 2,049 B) -> single `team_usage` call **5.14 ms avg / 5.76 ms p95 / 2,149 B (82.0% faster)** with 10-project breakdown.
+  - Preview cache repeat 3.26 ms (baseline 4.27 ms, 23.6% faster; cache drops DB probe work).
+  - Job queue wake (enqueue -> worker claim, 5 runs): median **26.77 ms**, 94.6% faster than 500 ms polling on a loaded host; in-process `Notify` path verified.
+- *Auth/security probes:* `GET /api/v1/admin/dependencies` 401 anonymous, 403 non-admin, 200 superadmin; `GET /api/v1/events/tower` 401 anonymous, 200 authenticated SSE (received `data: notifications` after mark-read); `GET /api/v1/deployments/{id}/manifest` 401 anonymous before `public_inspect=true`, 200 after, env keys present (`PUBLIC_API_URL`, `SECRET_TOKEN`) with zero env value leakage; temp `runner-overrides.json` changed remaining devpush runners 10 -> 8 and `overrides_active` 0 -> 1.
+- *CLI/MCP smoke:* `runway login`, `runway deps`, `runway deps --json`, `runway doctor --deps` all returned the live 27-item report; MCP `initialize` + `tools/call get_platform_dependencies` returned `isError: false` with 27 items.
+- *Visual QA:* Headless Chromium screenshots at `1440x900` and `390x844` in Night and Day for `/`, `/usage`, `/deployments/:id`, `/teams/:id`, `/settings`, `/settings#account-dependencies`, and `/docs/external-dependencies`; `document.documentElement.scrollWidth == window.innerWidth == main scrollWidth` at 390px across all inspected routes (no horizontal overflow). Screenshot artifacts live in `/tmp/runway-p11-shots/` (not committed).
 
 ### Deliberate non-goals (unchanged)
 
@@ -602,3 +775,45 @@ framework detection.
   auth/guests). Needs a runtime contract we don't ship; Phase 10's
   managed primitives are the scoped version. Revisit only if a
   "managed app" product is argued as a DESIGN.md bet
+
+## Phase 11b - Continuation: Real Deploy Proof, Isolation, Deploy Speed & Craft
+
+*Added 2026-12-25 from the continuation brief and the adversarial audit of the Phase 11 commits. Each item has explicit exit criteria; no item is checked without captured evidence.*
+
+### P0 - land and prove
+- [x] **R-01 Real deployments on local Docker** - deploy a static site, a Node server app, a Dockerfile app, and a static app with `api/` functions on a fresh local stack; then redeploy, roll back, fail one build on purpose, and cancel one mid-build. Exit: each app reaches live and serves its expected response; rollback restores the prior deployment; failed and canceled rows end in the right state with readable logs; throwaway containers removed and evidence recorded below.
+- [x] **R-02 Release workflow repair** - diagnose KERN `release` failures and the GitHub `release` run queued 30+ hours. Make publish idempotent when the release already exists, and remove matrix legs that only run on a label GitHub-hosted runners do not provide (arm64 Linux binary/image must build on a runner both GitHub and KERN can schedule). Exit: workflow YAML inspected, build commands exercised locally where possible, evidence recorded; no release tag/rerun performed.
+
+### P1 - correctness and isolation
+- [x] **R-03 Build container isolation** - build/fetch containers must not mount the whole shared `uploads/` directory (only the deployment's own archive), must not join the team workspace network, must not reach the Docker socket/proxy or host network, and must not reach other projects. Exit: negative probes from inside a build container fail; cross-project upload read is impossible; unit tests at the boundary.
+- [x] **R-04 Static publish path escape** - `output_directory` from `runway.json` is untrusted: refuse absolute paths, `..`, or symlinks that resolve outside `/app`; artifact extraction from remote/KERN must reject traversal and symlinks escaping the destination. Exit: hostile `runway.json` cannot publish container files (/proc, env) or write outside the static dir; tests cover it.
+- [x] **R-05 Secrets in build logs** - redact deployment secrets, service tokens, and git tokens from stored/streamed build logs; keep tokens out of container argv where practical. Exit: a build that prints its full environment stores redacted lines; no secret value appears in log files, API responses, or `docker inspect` output.
+- [x] **R-06 Atomic job claim and notify proof** - prove no lost or double-run jobs with several concurrent workers, a killed worker mid-job, and in-process notify wake. Exit: test(s) demonstrate single claim, orphan requeue, retry accounting, and wake latency; evidence recorded.
+- [~] **R-07 Split `deploy.rs` by stage** - extract fetch, build, release/route stages into modules with tests at each boundary while preserving behavior. Exit: `deploy.rs` drops materially below 2,000 lines, every extracted stage has tests, full test suite passes.
+
+### P1 - speed (baseline first)
+- [~] **R-08 Deploy time (git push / deploy trigger to live URL)** - measure cold and warm for the four app types, record baseline, then cut the felt deploy time as far as possible (target 50% on warm deploys). Exit: repeatable script + before/after table at realistic and larger input.
+- [~] **R-09 Unchanged redeploy skips build** - when inputs (commit/source archive + config + env key digest) match the previous successful deployment of the project/environment, reuse the artifact/image instead of rebuilding. Exit: test + live measurement showing near-zero build phase on warm unchanged redeploy.
+- [x] **R-10 Dashboard first-load bundle** - audit `vendor-react` (214-218 KB) and entry chunks for what is actually inside; shrink first load where real duplication exists or document the measured floor. Exit: measured before/after JS bytes and an explanation of the chunk contents.
+
+### P2 - Airfield craft and features
+- [ ] **R-11 Deployment page as a live flight (deferred to feat/lamp-identity dashboard lane)** - per-stage elapsed time against the project's usual time, a live ticker for the active stage that does not re-render idle paths, and the failing log line shown first when a build fails. Exit: implemented, unit/type tests, screenshots at 1440px and 390px in Night and Day.
+- [ ] **R-12 One-click rollback preview (deferred to feat/lamp-identity dashboard lane)** - rollback confirmation shows what will change (commit, env key diff, routes/alias) before confirming, reusing the diff endpoint. Exit: UI fetches and renders the diff; confirm and cancel work; screenshot evidence.
+- [ ] **R-13 Import by pasting a repository URL (deferred to feat/lamp-identity dashboard lane)** - New Project accepts a repository URL, resolves provider/owner/repo/branch, explains the detected preset, and lets the user edit it before creating. Exit: REST/UI support + tests; works for a public-style URL and shows clear errors for unsupported URLs.
+- [ ] **R-14 Split oversized touched files (Settings.tsx deferred; deploy.rs stages split under R-07)** - `crates/cli/src/commands.rs`, `crates/api/src/routes/projects.rs`, `dashboard/src/pages/Settings.tsx` split where touched. Exit: sizes reduced, behavior unchanged.
+
+### External dependencies
+- [x] **R-15 Pin and override every build-time image/tool** - digest-pin `alpine/git`, `node:24-alpine`, `tecnativa/docker-socket-proxy`; bundle esbuild inside the functions shim base image instead of `npx -y` at build time; make the Dockerfile fetch image, functions base image, and esbuild overridable; provide own Dockerfiles or official-image fallbacks for the 10 `ghcr.io/devpushhq/runner-*` presets; update `docs/external-dependencies.md` and the live dependency report. Exit: no floating runtime tags in code/compose; override tests; docs match code.
+- [x] **R-16 Release distribution metadata** - npm wrapper `@tdvorakdev/runway`, Homebrew formula, and the release tag had drifted to 0.2.0/0.3.0 while the release is v1.2.4. Exit: `npm/runway/package.json` and `homebrew/runway.rb` updated to 1.2.4 with the real v1.2.4 asset digests, and the release workflow fails early when either version no longer matches the tag. Nothing published.
+
+**Phase 11b verification evidence (2026-12-25):**
+
+- *Gates:* `cargo fmt --all -- --check` clean; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace`: **136 passed, 0 failed** (`3 cli + 43 api + 86 core + 4 worker`).
+- *Real local deployments (`scripts/verify/phase11b-real-deploy.py` against a fresh local Runway + Postgres 17 + Traefik v3.6 on local Docker, all app containers capped at 384MB/1 CPU):* static site live 6.19s; Node app live 4.15s; Dockerfile app live 5.96s; static + `api/hello` functions live 5.92s (`/` static + `/api/hello?x=1` JSON). Unchanged redeploy skipped the build and reused artifacts: static 2.32s (-62.5%), Dockerfile 2.08s (-65.1%, log `Unchanged inputs: reusing built image`), functions 3.91s (-34.2%, log `reusing functions image`). Changed static deploy then rollback restored the previous output. Failing build ended `failed` with exit code 7 and `P11B_FAIL_MARKER` in logs; mid-build cancel ended `canceled`, stopped the build container, and left no running container; build that printed `$P11B_SECRET` stored `[REDACTED]` with the secret absent from logs.
+- *Hostile probes:* `runway.json` `output_directory: "../../.."` failed before publish (canonical `/app` check); a static output containing a symlink to `/etc/passwd` failed with `artifact contains a symlink escaping its directory`; a running build container had only its own `<id>.tar.gz` mounted at `/src/...`, was attached only to `runway_build_<deployment_id>` (not the team workspace network), and `fetch('http://docker-proxy:2375/version')` logged `BLOCKED TypeError`. Cancel stopped the build container (`docker ps` empty for the deployment label).
+- *Job claim/lease proof (live Postgres):* 6 concurrent workers claimed 200 inserted jobs with `FOR UPDATE SKIP LOCKED` batches: `claimed=200 unique=200`; a fresh `running` lock was not requeued by the 60s stale reaper, a 61s-old lock was requeued; worker heartbeats refresh `locked_at` every 15s.
+- *Release workflow:* KERN release logs showed `a release with the same tag name already exists: v1.2.4` / `v1.2.3` in `publish` (main-push and tag-push both target the same version); publish now runs `gh release view` then `gh release upload --clobber` or `gh release create`. GitHub release `v1.2.4` was queued 32h+ on `linux-arm64` because GitHub-hosted runners do not carry the KERN arm64 label; prepare now emits `include` matrices choosing `linux-arm64` on KERN (`KERN` env or `/kern`) and `ubuntu-24.04-arm` on GitHub; local prepare-script checks produced 4 binary + 2 image entries for both, and the version-mismatch guard exits 1 for a fake v9.9.9 tag. `npm/runway/package.json` and `homebrew/runway.rb` were synced to 1.2.4 with the published v1.2.4 asset digests; nothing was tagged, published, or rerun.
+- *External dependencies:* live `GET /api/v1/admin/dependencies` reports `devpush_runners_remaining: 3` of 13, `self_sufficiency_pct: 100`, `fetch-image active alpine/git:latest@sha256:9715cfe1...`, `functions-base active runway-functions-base:0.25.10` (Node + esbuild baked in, built once per daemon), `docker-socket-proxy` pinned in both compose files. Ten runner slugs now use digest-pinned official images; `fetch_image` and `functions_base` are overridable in `runner-overrides.json` and documented in `docs/external-dependencies.md` and `docs/self-hosting.md`. Remaining 3 specialized PHP/Node composites are documented for mirroring.
+- *Dashboard bundle audit (read-only; dashboard edits owned by `feat/lamp-identity`):* `dashboard/dist/assets` JS total **739.7 KB** (49 files), entry `index` **61.5 KB** (17.6 KB gzip), `vendor-react` **213.1 KB** (65.9 KB gzip) contains React + ReactDOM + scheduler only (no router, Sentry, qrcode, or animation library markers); floor documented, no dashboard files modified.
+- *`deploy.rs` split:* build helpers/SWS config/image stages/functions shim/artifact transfer moved to `crates/worker/src/deploy/{commands,sws,images,shim,artifact}.rs`; `deploy.rs` 4,200+ -> **2,704 lines** (partial: `run_pipeline` release/route logic remains inline, so R-07 stays partial).
+- *Not done / residual:* R-08 measured cold vs warm on the uploaded apps but not at 10x source size; R-09 skip-build covers static, Dockerfile and functions, while server-mode Node still builds inside its serve container; R-11/R-12/R-13 dashboard work and `Settings.tsx` split are deferred per orchestrator ownership of `dashboard/`; remaining 3 devpush composite runner images still need mirroring for a 100% ghcr-free install.

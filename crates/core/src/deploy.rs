@@ -4,6 +4,7 @@
 //! management, env-var flattening, cancel/skip/rollback, and job enqueue.
 
 use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 use bollard::Docker;
 use chrono::{Duration, Utc};
@@ -22,6 +23,7 @@ use crate::traefik;
 
 pub const EDGE_NETWORK_PREFIX: &str = "runway_edge_";
 pub const WORKSPACE_NETWORK_PREFIX: &str = "runway_ws_";
+pub const BUILD_NETWORK_PREFIX: &str = "runway_build_";
 
 pub fn edge_network_name(deployment_id: &str) -> String {
     format!("{EDGE_NETWORK_PREFIX}{deployment_id}")
@@ -29,6 +31,13 @@ pub fn edge_network_name(deployment_id: &str) -> String {
 
 pub fn workspace_network_name(team_id: &str) -> String {
     format!("{WORKSPACE_NETWORK_PREFIX}{team_id}")
+}
+
+/// Per-deployment egress-only network for throwaway build/fetch
+/// containers. Isolates builds from the team workspace network and from
+/// each other while still giving them outbound package registry access.
+pub fn build_network_name(deployment_id: &str) -> String {
+    format!("{BUILD_NETWORK_PREFIX}{deployment_id}")
 }
 
 /// Commit info passed at creation — normalized shape used by
@@ -122,6 +131,15 @@ pub async fn resolve_commit(
     }
 }
 
+static JOB_NOTIFY: OnceLock<Arc<tokio::sync::Notify>> = OnceLock::new();
+
+/// Process-wide job wake signal shared by the API and worker loops.
+pub fn job_notify() -> Arc<tokio::sync::Notify> {
+    JOB_NOTIFY
+        .get_or_init(|| Arc::new(tokio::sync::Notify::new()))
+        .clone()
+}
+
 pub async fn enqueue(db: &PgPool, kind: &str, payload: Value, defer_seconds: i64) -> Result<i64> {
     let run_at = Utc::now() + Duration::seconds(defer_seconds);
     let (id,): (i64,) =
@@ -131,7 +149,59 @@ pub async fn enqueue(db: &PgPool, kind: &str, payload: Value, defer_seconds: i64
             .bind(run_at)
             .fetch_one(db)
             .await?;
+    if defer_seconds <= 0 {
+        job_notify().notify_one();
+    }
     Ok(id)
+}
+
+/// Fingerprint the build inputs of a deployment: source commit, branch,
+/// provider/repo, resolved runner image, user env values, and config
+/// (minus per-deploy metadata). Identical key => a previous successful
+/// deployment's artifact/image can be reused without rebuilding.
+pub fn build_fingerprint(
+    deployment: &Deployment,
+    project: &Project,
+    runner_image: &str,
+    config: &Value,
+    env: &[(String, String)],
+) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    let mut feed = |label: &str, value: &str| {
+        h.update((label.len() as u64).to_le_bytes());
+        h.update(label.as_bytes());
+        h.update((value.len() as u64).to_le_bytes());
+        h.update(value.as_bytes());
+    };
+    feed("sha", &deployment.commit_sha);
+    feed("branch", &deployment.branch);
+    feed("provider", &deployment.repo_provider);
+    feed("repo", &deployment.repo_full_name);
+    feed("project", &project.id);
+    feed("runner", runner_image);
+    feed("environment", &deployment.environment_id);
+    let mut cfg = config.clone();
+    if let Some(obj) = cfg.as_object_mut() {
+        for k in [
+            "artifact_bytes",
+            "image_bytes",
+            "kern_run_id",
+            "build_key",
+            "built_image",
+            "source_archive",
+        ] {
+            obj.remove(k);
+        }
+    }
+    feed("config", &serde_json::to_string(&cfg).unwrap_or_default());
+    let mut pairs: Vec<(&String, &String)> = env.iter().map(|(k, v)| (k, v)).collect();
+    pairs.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(b.1)));
+    for (k, v) in pairs {
+        feed("env:k", k);
+        feed("env:v", v);
+    }
+    hex::encode(&h.finalize()[..16])
 }
 
 /// Return any currently in-flight deployment for `project` + `branch`'s
@@ -313,6 +383,7 @@ pub async fn update_status(
                 "timestamp": Utc::now().to_rfc3339(),
             }),
         );
+        bus.wake_tower("deployments");
     }
     Ok(())
 }
@@ -328,6 +399,7 @@ fn publish_update(bus: &EventBus, project_id: &str, deployment_id: &str, status:
             "timestamp": Utc::now().to_rfc3339(),
         }),
     );
+    bus.wake_tower("deployments");
 }
 
 /// Subdomain map for a deployment — port of get_alias_domains.
@@ -662,6 +734,28 @@ pub async fn cancel(
     )
     .await?;
 
+    // Stop the serve container plus any throwaway build/fetch container
+    // (tagged with the deployment label) so cancel works mid-build.
+    let filters = HashMap::from([(
+        "label".to_string(),
+        vec![format!("runway.deployment_id={}", deployment.id)],
+    )]);
+    if let Ok(list) = docker
+        .list_containers(Some(bollard::query_parameters::ListContainersOptions {
+            all: false,
+            filters: Some(filters),
+            ..Default::default()
+        }))
+        .await
+    {
+        for c in list {
+            if let Some(id) = c.id {
+                let _ = docker
+                    .stop_container(&id, None::<bollard::query_parameters::StopContainerOptions>)
+                    .await;
+            }
+        }
+    }
     if let Some(container_id) = &deployment.container_id {
         let _ = docker.stop_container(container_id, None).await;
         update_status(db, bus, &deployment.id, None, None, None, Some("stopped")).await?;
@@ -672,8 +766,8 @@ pub async fn cancel(
             settings.container_delete_grace_seconds as i64,
         )
         .await?;
-        let _ = dkr::remove_network_if_empty(docker, &edge_network_name(&deployment.id)).await;
     }
+    let _ = cleanup_edge_network(docker, &deployment.id).await;
     Ok(())
 }
 
@@ -767,6 +861,7 @@ pub async fn rollback(
             "timestamp": Utc::now().to_rfc3339(),
         }),
     );
+    bus.wake_tower("deployments");
 
     sqlx::query_as("SELECT * FROM alias WHERE id = $1")
         .bind(alias.id)
@@ -796,7 +891,7 @@ pub async fn promote(
     let alias = environment_alias(db, project, environment_id).await?;
     if let Some(a) = &alias {
         if a.deployment_id == deployment.id {
-            return Ok(alias.unwrap());
+            return Ok(a.clone());
         }
     }
     let previous = alias.as_ref().map(|a| a.deployment_id.clone());
@@ -823,6 +918,7 @@ pub async fn promote(
             "timestamp": Utc::now().to_rfc3339(),
         }),
     );
+    bus.wake_tower("deployments");
 
     sqlx::query_as("SELECT * FROM alias WHERE subdomain = $1")
         .bind(&subdomain)
@@ -837,6 +933,7 @@ pub async fn cleanup_edge_network(docker: &Docker, deployment_id: &str) -> Resul
     let traefik_id = dkr::service_container_id(docker, "traefik").await;
     dkr::disconnect_from_network(docker, traefik_id.as_deref(), Some(&edge)).await?;
     let _ = dkr::remove_network_if_empty(docker, &edge).await;
+    let _ = dkr::remove_network_if_empty(docker, &build_network_name(deployment_id)).await;
     Ok(())
 }
 
@@ -865,6 +962,7 @@ mod tests {
             error: None,
             container_id: None,
             container_status: None,
+            public_inspect: false,
             observed_status: None,
             observed_exit_code: None,
             observed_at: None,
@@ -999,5 +1097,20 @@ mod tests {
             .collect();
         assert!(!forked.contains_key("SECRET_DB_PASS"));
         assert_eq!(forked.get("RUNWAY").map(String::as_str), Some("true"));
+    }
+
+    #[test]
+    fn build_fingerprint_ignores_volatile_config_and_env_order() {
+        let d = deployment("prod", "main");
+        let p = project();
+        let cfg = serde_json::json!({"runner":"node-20","build_command":"npm run build","artifact_bytes":12});
+        let env = vec![("B".into(), "2".into()), ("A".into(), "1".into())];
+        let k1 = build_fingerprint(&d, &p, "node:20", &cfg, &env);
+        let cfg2 = serde_json::json!({"runner":"node-20","build_command":"npm run build","artifact_bytes":999,"build_key":"old","built_image":"x"});
+        let env2 = vec![("A".into(), "1".into()), ("B".into(), "2".into())];
+        assert_eq!(k1, build_fingerprint(&d, &p, "node:20", &cfg2, &env2));
+        let cfg3 = serde_json::json!({"runner":"node-20","build_command":"npm run build 2"});
+        assert_ne!(k1, build_fingerprint(&d, &p, "node:20", &cfg3, &env));
+        assert_ne!(k1, build_fingerprint(&d, &p, "node:24", &cfg, &env));
     }
 }

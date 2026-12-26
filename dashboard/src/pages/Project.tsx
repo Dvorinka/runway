@@ -6,7 +6,8 @@ import { Avatar, Button, CopyButton, EmptyState, Skeleton, StatusLabel } from "@
 import { Overview } from "@/pages/project/overview";
 import { DeployButton } from "@/components/DeployButton";
 import { cn } from "@/lib/utils";
-import { ArrowUpRight, GitBranch, Rocket } from "@/components/icons";
+import { ArrowUpRight, Rocket } from "@/components/icons";
+import { GitBranch } from "@/components/icons-extra";
 import { lazy, Suspense } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 

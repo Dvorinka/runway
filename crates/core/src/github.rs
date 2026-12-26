@@ -106,17 +106,21 @@ impl GithubService {
     /// Hot-patch app credentials (post-registration). Shared clones see
     /// the update immediately — no restart required.
     pub fn configure(&self, app: RegisteredApp) {
-        *self.creds.write().unwrap() = Some(AppCreds {
+        let mut map = self.creds.write().unwrap_or_else(|e| e.into_inner());
+        *map = Some(AppCreds {
             app_id: app.app_id,
             private_key: app.private_key,
             slug: Some(app.slug),
             webhook_secret: Some(app.webhook_secret),
         });
-        *self.jwt_cache.lock().unwrap() = None;
+        *self.jwt_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     pub fn configured(&self) -> bool {
-        self.creds.read().unwrap().is_some()
+        self.creds
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
     }
 
     /// `Some(&self)` when configured — preserves the old Option ergonomics
@@ -128,7 +132,7 @@ impl GithubService {
     pub fn slug(&self) -> Option<String> {
         self.creds
             .read()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .as_ref()
             .and_then(|c| c.slug.clone())
     }
@@ -142,7 +146,7 @@ impl GithubService {
     pub fn webhook_secret(&self) -> Option<String> {
         self.creds
             .read()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .as_ref()
             .and_then(|c| c.webhook_secret.clone())
     }
@@ -150,13 +154,13 @@ impl GithubService {
     /// App JWT, cached for ~10 minutes (port of jwt_token property).
     pub fn jwt(&self) -> Result<String> {
         let (app_id, private_key) = {
-            let creds = self.creds.read().unwrap();
+            let creds = self.creds.read().unwrap_or_else(|e| e.into_inner());
             let Some(c) = creds.as_ref() else {
                 return Err(Error::Config("GitHub App is not configured".into()));
             };
             (c.app_id.clone(), c.private_key.clone())
         };
-        let mut cache = self.jwt_cache.lock().unwrap();
+        let mut cache = self.jwt_cache.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((token, created)) = cache.as_ref() {
             if created.elapsed() < Duration::from_secs(9 * 60) {
                 return Ok(token.clone());

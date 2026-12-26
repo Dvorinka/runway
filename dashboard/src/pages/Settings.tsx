@@ -5,14 +5,19 @@ import {
   type GitConnection,
   type Me,
   type NodeTlsProvision,
+  type PlatformDependencies,
   type RemoteNode,
 } from "@/lib/api";
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel } from "@/lib/gitproviders";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, CopyButton, Field, Input, SectionHead, Skeleton } from "@/components/ui";
+import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, CopyButton, Field, Input, SectionHead, Segmented, Skeleton } from "@/components/ui";
+import { Lamp } from "@/components/brand";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
-import { fmtBytes, timeAgo } from "@/lib/utils";
-import { AppWindow, BookOpen, CheckCircle2, GitBranch, HardDrive, KeyRound, ListChecks, ListOrdered, Server, ShieldCheck, Smartphone, Trash2, User } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
+import { cn, fmtBytes, timeAgo } from "@/lib/utils";
+import { BookOpen, KeyRound, User } from "@/components/icons";
+import { AppWindow, CheckCircle2, Cloud, GitBranch, HardDrive, ListChecks, ListOrdered, RefreshCw, Server, ShieldCheck, Smartphone, Trash2 } from "@/components/icons-extra";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { prefetchRoute } from "@/lib/prefetch";
 
 function GitProviders() {
   const [provider, setProvider] = useState("gitea");
@@ -837,6 +842,228 @@ function Nodes() {
   );
 }
 
+type DepFilter = "all" | "external" | "self_hosted" | "dormant";
+
+function depStatusMeta(status: PlatformDependencies["items"][number]["status"]) {
+  if (status === "unavailable") return { tone: "stop" as const, chip: "stop" as const, label: "Unavailable" };
+  if (status === "dormant") return { tone: "off" as const, chip: "off" as const, label: "Dormant" };
+  if (status === "overridden") return { tone: "go" as const, chip: "go" as const, label: "Overridden" };
+  return { tone: "go" as const, chip: "go" as const, label: "Active" };
+}
+
+function AirspaceDependencies() {
+  const [data, setData] = useState<PlatformDependencies | null>(null);
+  const [filter, setFilter] = useState<DepFilter>("all");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+  const requestSeq = useRef(0);
+
+  const load = useCallback(() => {
+    const seq = ++requestSeq.current;
+    setLoading(true);
+    setError("");
+    api
+      .adminDependencies()
+      .then((next) => {
+        if (seq !== requestSeq.current) return;
+        setData(next);
+        setFetchedAt(Date.now());
+      })
+      .catch((e) => {
+        if (seq !== requestSeq.current) return;
+        setError(e instanceof Error ? e.message : "Failed to load dependencies");
+      })
+      .finally(() => {
+        if (seq === requestSeq.current) setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    load();
+    return () => {
+      requestSeq.current++;
+    };
+  }, [load]);
+
+  const items = (data?.items ?? []).filter((it) => {
+    if (filter === "external")
+      return (it.control === "external_saas" || it.control === "external_registry") && it.status === "active";
+    if (filter === "self_hosted") return it.control === "self_hosted_third_party";
+    if (filter === "dormant") return it.status === "dormant";
+    return true;
+  });
+
+  const layers = Array.from(new Set(items.map((it) => it.layer)));
+  const s = data?.summary;
+  const totalParts = s ? Math.max(1, s.owned_count + s.self_hosted_third_party_count + s.external_active_count) : 1;
+  const postgresItem = data?.items.find((it) => it.id === "postgres");
+  const postgresUp = postgresItem?.status === "active";
+  const dockerUp = s?.docker_ms !== null && s?.docker_ms !== undefined;
+
+  return (
+    <Card className="overflow-hidden p-0" data-testid="airspace-dependencies">
+      <div className="asphalt p-5 text-[#e8ecf1]">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-[14px] font-semibold text-[#e8ecf1]">Airspace and dependencies</h2>
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="designator text-[38px] leading-none tabular">
+                {s ? `${s.self_sufficiency_pct}%` : "--"}
+              </span>
+              <span className="text-[13px] text-[#8d98a9]">self-controlled runtime</span>
+            </div>
+            <p className="mt-1 text-[12px] text-[#8d98a9]">
+              Owned plus self-hosted third-party among active runtime components. Secrets are never read.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {s && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 font-mono">
+                  <Lamp tone={postgresUp ? "go" : "stop"} size={6} />
+                  {postgresUp
+                    ? `Postgres ${s.postgres_ms}ms`
+                    : "Postgres unavailable"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 font-mono">
+                  <Lamp tone={dockerUp ? "go" : "hold"} size={6} />
+                  {dockerUp ? `Docker ${s.docker_ms}ms` : "Docker down"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 font-mono">
+                  <Lamp tone={s.traefik_up ? "go" : "hold"} size={6} />
+                  Traefik {s.traefik_up ? "up" : "unknown"}
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={load}
+              disabled={loading}
+              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-white/15 bg-white/[0.06] px-2.5 text-[12px] font-medium text-[#e8ecf1] transition-colors hover:bg-white/[0.12] disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", loading && "motion-safe:animate-spin")} />
+              {loading ? "Probing..." : "Refresh"}
+            </button>
+          </div>
+        </div>
+        {s && (
+          <div className="mt-4 space-y-2">
+            <div
+              className="flex h-2 w-full overflow-hidden rounded-full bg-white/[0.1]"
+              role="img"
+              aria-label={`${s.owned_count} owned, ${s.self_hosted_third_party_count} self-hosted third-party, ${s.external_active_count} external active`}
+            >
+              <span style={{ width: `${(s.owned_count / totalParts) * 100}%`, background: "var(--rw-go)" }} />
+              <span style={{ width: `${(s.self_hosted_third_party_count / totalParts) * 100}%`, background: "var(--rw-taxi)" }} />
+              <span style={{ width: `${(s.external_active_count / totalParts) * 100}%`, background: "var(--rw-hold)" }} />
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[#a8b2c1]">
+              <span>Owned: {s.owned_count}</span>
+              <span>Self-hosted third-party: {s.self_hosted_third_party_count}</span>
+              <span>External active: {s.external_active_count}</span>
+              <span>Dormant optional: {s.external_optional_off_count}</span>
+              <span>
+                devpush runners remaining: {s.devpush_runners_remaining}/{s.total_runners}
+              </span>
+              <span>Runner overrides active: {s.overrides_active}</span>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <Segmented
+            label="Filter dependencies"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "All" },
+              { value: "external", label: "External active" },
+              { value: "self_hosted", label: "Self-hosted" },
+              { value: "dormant", label: "Dormant" },
+            ]}
+          />
+          <div className="flex items-center gap-3">
+            {fetchedAt && (
+              <span className="hidden font-mono text-[11.5px] text-faint sm:inline">
+                probed {new Date(fetchedAt).toLocaleTimeString()}
+              </span>
+            )}
+            <Link
+              to="/docs/external-dependencies"
+              onPointerEnter={() => prefetchRoute("/docs")}
+              className="text-[12.5px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            >
+              Full dependency audit
+            </Link>
+          </div>
+        </div>
+        {error && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-stop/30 bg-stop/10 px-3 py-2">
+            <span className="text-xs text-stop">{error}</span>
+            <Button variant="outline" size="sm" onClick={load}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {!data && !error && (
+          <div className="grid grid-cols-1 gap-2">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-12" />
+            ))}
+          </div>
+        )}
+        {data && (
+          <>
+            {layers.length === 0 ? (
+              <p className="py-6 text-center text-[13px] text-muted-foreground">No items match this filter.</p>
+            ) : (
+              <div className="space-y-5">
+                {layers.map((layer) => (
+                  <div key={layer}>
+                    <h3 className="mb-2 text-[12.5px] font-semibold text-foreground">{layer}</h3>
+                    <div className="divide-y divide-border rounded-card border border-border">
+                      {items
+                        .filter((it) => it.layer === layer)
+                        .map((it) => {
+                          const meta = depStatusMeta(it.status);
+                          return (
+                            <div
+                              key={it.id}
+                              className="grid grid-cols-1 gap-1.5 px-3.5 py-2.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] sm:items-center sm:gap-3"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+                                  <Lamp tone={meta.tone} size={6} />
+                                  <span className="break-words">{it.name}</span>
+                                </div>
+                                <p className="mt-0.5 break-words text-[12px] text-muted-foreground">{it.note}</p>
+                              </div>
+                              <div className="min-w-0">
+                                <code className="block break-all font-mono text-[11.5px] text-foreground">{it.target}</code>
+                                <span className="mt-0.5 block break-words text-[11.5px] text-faint">
+                                  Exit: {it.replacement}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center">
+                                <Chip tone={meta.chip}>{meta.label}</Chip>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function System() {
   const [data, setData] = useState<Awaited<ReturnType<typeof api.adminSystem>> | null>(null);
   const [error, setError] = useState("");
@@ -1223,7 +1450,7 @@ function ProfileHeader({ me }: { me: Me }) {
               <Chip tone={me.email_verified ? "go" : "hold"}>{me.email_verified ? "Email verified" : "Email not verified"}</Chip>
             </button>
           )}
-          {me.id === 1 && <Chip tone="intent">Instance admin</Chip>}
+          {me.id === 1 && <Chip tone="go">Instance admin</Chip>}
         </div>
       </div>
     </div>
@@ -1255,6 +1482,7 @@ export default function SettingsPage({ me }: { me: Me }) {
       { id: "allowlist", title: "Sign-up allowlist", icon: ListChecks, bare: true, body: <Allowlist /> },
       { id: "jobs", title: "Job queue", icon: ListOrdered, bare: true, body: <JobQueue /> },
       { id: "nodes", title: "Nodes", icon: Server, bare: true, body: <Nodes /> },
+      { id: "dependencies", title: "Airspace & deps", icon: Cloud, bare: true, body: <AirspaceDependencies /> },
       { id: "system", title: "System", icon: HardDrive, bare: true, body: <System /> },
     );
   groups.push({ id: "danger", title: "Delete account", icon: Trash2, danger: true, bare: true, body: <DeleteAccount /> });

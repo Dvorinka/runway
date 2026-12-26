@@ -61,6 +61,26 @@ Auth endpoints are throttled in-process: five failed password or TOTP
 attempts lock the account for 15 minutes (`429`), and magic-link mail
 is limited to one send per address per minute.
 
+## Optional instance policy and hooks
+
+All off by default (unset = unlimited/no-op):
+
+| Var | Purpose |
+|---|---|
+| `INSTANCE_MAX_DEPLOYS_PER_DAY_PER_TEAM` | Cap deployments per team per UTC day |
+| `INSTANCE_MAX_CONCURRENT_BUILDS` | Cap in-flight deployments instance-wide |
+| `INSTANCE_BANDWIDTH_CAP_BYTES` | Cap per-team monthly container bandwidth (rx+tx) |
+| `BILLING_WEBHOOK_URL` | POST a signed `usage.rollup` snapshot on `GET /api/v1/teams/{id}/usage` |
+| `BILLING_WEBHOOK_SECRET` | HMAC-SHA256 key for `X-Runway-Signature` on billing hooks |
+| `AUDIT_RETENTION_DAYS` | Prune `audit_log` after N days (0 = keep forever) |
+
+Rejected deployments return `429` with `Retry-After` and the structured
+`quota_exceeded` body; see `docs/limits.md`.
+
+KERN builds can use per-team credentials stored encrypted via
+`PUT /api/v1/teams/{id}/kern`; the instance fallback envs are
+`RUNWAY_KERN_URL`, `RUNWAY_KERN_TOKEN`, `RUNWAY_KERN_PROJECT`.
+
 ## Networking
 
 Two ways to get traffic in:
@@ -194,17 +214,27 @@ Upload/static deploys stay local (artifacts are host files).
 
 ## Runner images
 
-Builds run in per-runtime `ghcr.io/devpushhq/runner-*` images, pulled
-on demand. Private registries, mirrors, or an air-gapped host override
-them per slug via `$DATA_DIR/runner-overrides.json`:
+Common runtimes use official images pinned by digest (`node`, `python`,
+`pypy`, `golang`, `oven/bun`, `php-fpm`, `dunglas/frankenphp`, and
+`static-web-server`). The remaining specialized composite slugs still
+pull `ghcr.io/devpushhq/runner-*` on demand. Private registries, mirrors,
+or an air-gapped host override any runner and the two build helpers via
+`$DATA_DIR/runner-overrides.json`:
 
 ```json
-{ "runners": { "node-20": { "image": "registry.internal/runner-node-20:1.0.1" },
-              "bun-1.3": { "enabled": false } } }
+{
+  "runners": { "node-20": { "image": "registry.internal/node:20@sha256:..." },
+               "bun-1.3": { "enabled": false } },
+  "fetch_image": { "image": "registry.internal/alpine-git@sha256:..." },
+  "functions_base": { "image": "registry.internal/runway-functions-base:0.25.10" }
+}
 ```
 
-`enabled: false` blocks a preset entirely. The file is read per call —
-edits take effect without a restart.
+`enabled: false` blocks a slug/image with a clear deploy error. The
+functions base image is built once per daemon from a pinned
+`node:24-alpine` digest with esbuild baked in; set `functions_base` to a
+prebuilt mirrored image to avoid npm access on first functions deploy.
+The file is read per call - edits take effect without a restart.
 
 ## Upgrades
 

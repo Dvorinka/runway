@@ -662,6 +662,562 @@ pub async fn prune_jobs(
     Ok(Json(json!({ "ok": true, "deleted": res.rows_affected() })).into_response())
 }
 
+/// `GET /api/v1/admin/dependencies` — live self-sufficiency report.
+///
+/// Every field is observed or derived from settings; no secret values are
+/// ever included. Superadmin only.
+pub async fn dependencies(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
+    require_superadmin(&user)?;
+    Ok(Json(collect_dependencies(&state).await).into_response())
+}
+
+/// Shared by the REST route and the MCP `get_platform_dependencies` tool.
+pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
+    let pg_start = std::time::Instant::now();
+    let ping = sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(&state.db)
+        .await;
+    let ping_ok = ping.is_ok();
+    let postgres_ms = if ping_ok {
+        pg_start.elapsed().as_millis() as u64
+    } else {
+        0
+    };
+    let postgres_version =
+        sqlx::query_scalar::<_, String>("SELECT current_setting('server_version')")
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or_else(|_| "unknown".into());
+
+    let (docker_ms, docker_version, traefik_up) = match state.docker.as_ref() {
+        Some(docker) => {
+            let start = std::time::Instant::now();
+            let ping = tokio::time::timeout(std::time::Duration::from_secs(2), docker.ping())
+                .await
+                .ok()
+                .and_then(|r| r.ok());
+            let ms = ping.as_ref().map(|_| start.elapsed().as_millis() as u64);
+            let version = if ping.is_some() {
+                tokio::time::timeout(std::time::Duration::from_secs(2), docker.version())
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .and_then(|v| v.version)
+            } else {
+                None
+            };
+            let traefik = if ping.is_some() {
+                runway_core::docker::service_container_id(docker, "traefik")
+                    .await
+                    .is_some()
+            } else {
+                false
+            };
+            (ms, version, traefik)
+        }
+        None => (None, None, false),
+    };
+
+    let overrides = read_runner_overrides(&state.settings.data_dir).await;
+    let fetch_image = runway_core::presets::fetch_image_resolved(&state.settings.data_dir);
+    let functions_base = runway_core::presets::functions_base_resolved(&state.settings.data_dir);
+    let fetch_custom = fetch_image.as_deref() != Some(runway_core::presets::FETCH_IMAGE);
+    let functions_custom =
+        functions_base.as_deref() != Some(runway_core::presets::FUNCTIONS_BASE_TAG);
+    let mut devpush_remaining = 0usize;
+    let mut overridden = 0usize;
+    let mut disabled = 0usize;
+    let mut static_web_overridden = false;
+    for slug in runway_core::presets::RUNNER_SLUGS {
+        let base = runway_core::presets::runner_image(slug);
+        let entry = overrides.get(slug);
+        let enabled = entry
+            .and_then(|e| e.get("enabled"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let custom = entry.and_then(|e| e.get("image")).and_then(|v| v.as_str());
+        if !enabled {
+            disabled += 1;
+        } else if custom.is_some() {
+            overridden += 1;
+        }
+        let resolved = if !enabled {
+            None
+        } else if let Some(img) = custom {
+            Some(img)
+        } else {
+            base
+        };
+        if resolved.is_some_and(|img| img.starts_with("ghcr.io/devpushhq/")) {
+            devpush_remaining += 1;
+        }
+        if slug == "static-web"
+            && resolved.is_some_and(|img| !img.starts_with("joseluisq/static-web-server"))
+        {
+            static_web_overridden = true;
+        }
+    }
+    let total_runners = runway_core::presets::RUNNER_SLUGS.len();
+
+    let git_conns: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM gitea_connection)
+              + (SELECT count(*) FROM gitlab_connection)
+              + (SELECT count(*) FROM bitbucket_connection)",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or(0);
+    let team_kern: i64 = sqlx::query_scalar("SELECT count(*) FROM kern_credential")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
+
+    let s = &state.settings;
+    let sentry_on = std::env::var("SENTRY_DSN")
+        .ok()
+        .is_some_and(|v| !v.trim().is_empty());
+    let oauth_on = s.oauth_configured("github")
+        || s.oauth_configured("google")
+        || (s.oidc_client_id.is_some() && s.oidc_discovery_url.is_some());
+    let smtp_on = runway_core::mail::smtp_configured(s);
+    let kern_on = (s.kern_url.is_some() && s.kern_token.is_some()) || team_kern > 0;
+    let cf_on = s.cf_configured();
+    let acme_on = !s.disable_tls && s.url_scheme == "https";
+
+    let mut items = Vec::new();
+    let mut push = |id: &str,
+                    name: &str,
+                    layer: &str,
+                    control: &str,
+                    status: &str,
+                    target: &str,
+                    note: &str,
+                    replacement: &str| {
+        items.push(json!({
+            "id": id, "name": name, "layer": layer, "control": control,
+            "status": status, "target": target, "note": note, "replacement": replacement,
+        }));
+    };
+
+    // Frontend — all owned at runtime.
+    push(
+        "fonts",
+        "Ubuntu Sans / Mono",
+        "Frontend",
+        "owned",
+        "active",
+        "local @fontsource-variable woff2",
+        "Bundled with the dashboard; zero font CDN requests",
+        "None needed",
+    );
+    push(
+        "icons",
+        "Airfield icon set",
+        "Frontend",
+        "owned",
+        "active",
+        "dashboard/src/components/icons.tsx",
+        "Own 24px SVG set, no icon library",
+        "None needed",
+    );
+    push(
+        "docs",
+        "Self-hosted docs reader",
+        "Frontend",
+        "owned",
+        "active",
+        "/docs.json + /llms-full.txt",
+        "Embedded from this repository",
+        "None needed",
+    );
+    push(
+        "telemetry",
+        "Speed Insights + Analytics",
+        "Frontend",
+        "owned",
+        "active",
+        "/_runway-rum -> instance Postgres",
+        "First-party RUM and privacy-preserving pageviews",
+        "None needed",
+    );
+    push(
+        "sentry",
+        "@sentry/react",
+        "Frontend",
+        "external_saas",
+        if sentry_on { "active" } else { "dormant" },
+        "VITE_SENTRY_DSN",
+        "Optional error reporting; unset leaves the dashboard inert",
+        "Leave unset or self-host Rustrak",
+    );
+    push(
+        "cloudflare-insights",
+        "Cloudflare Insights CSP",
+        "Frontend",
+        "external_saas",
+        if cf_on { "active" } else { "dormant" },
+        "static.cloudflareinsights.com",
+        "Only reached when the instance sits behind a Cloudflare proxy",
+        "Remove CSP allowlist when not proxied",
+    );
+
+    // Backend / self-hosted containers.
+    push(
+        "docker",
+        "Docker Engine",
+        "Backend",
+        "self_hosted_third_party",
+        if docker_ms.is_some() {
+            "active"
+        } else {
+            "unavailable"
+        },
+        &state.settings.docker_host,
+        &format!(
+            "Executes builds, app containers and sidecars{}",
+            docker_version
+                .as_ref()
+                .map(|v| format!(" (dockerd {v})"))
+                .unwrap_or_default()
+        ),
+        "Podman or remote Docker API",
+    );
+    push(
+        "docker-socket-proxy",
+        "Docker socket proxy",
+        "Backend",
+        "self_hosted_third_party",
+        "active",
+        "tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774",
+        "Compose privilege boundary so Runway never mounts the raw socket",
+        "Mirror image internally",
+    );
+    push(
+        "traefik",
+        "Traefik edge router",
+        "Backend",
+        "self_hosted_third_party",
+        if traefik_up { "active" } else { "unavailable" },
+        "traefik:v3.6",
+        "Reads atomic dynamic YAML files from data_dir/traefik",
+        "Mirror image internally",
+    );
+    push(
+        "static-web",
+        "Static Web Server",
+        "Backend",
+        "self_hosted_third_party",
+        if static_web_overridden {
+            "overridden"
+        } else {
+            "active"
+        },
+        "joseluisq/static-web-server:2-alpine",
+        "Serves static deployment output directories",
+        "Override via runner-overrides.json",
+    );
+    push(
+        "runner-images",
+        "Runner base images",
+        "Backend",
+        "self_hosted_third_party",
+        if devpush_remaining > 0 { "active" } else { "overridden" },
+        &format!(
+            "{devpush_remaining} of {total_runners} runner slugs still on ghcr.io/devpushhq"
+        ),
+        &format!(
+            "{overridden} custom override(s), {disabled} disabled; static-web overridden={static_web_overridden}"
+        ),
+        "Mirror or rebuild images and map slugs in data_dir/runner-overrides.json",
+    );
+    push(
+        "fetch-image",
+        "Dockerfile source fetch image",
+        "Backend",
+        "self_hosted_third_party",
+        if fetch_image.is_none() {
+            "unavailable"
+        } else if fetch_custom {
+            "overridden"
+        } else {
+            "active"
+        },
+        fetch_image
+            .as_deref()
+            .unwrap_or("disabled in runner-overrides.json"),
+        "Pinned alpine/git digest; overridable with fetch_image",
+        "Set fetch_image in runner-overrides.json to a mirrored digest",
+    );
+    push(
+        "functions-base",
+        "Functions base image (Node + esbuild)",
+        "Backend",
+        "self_hosted_third_party",
+        if functions_base.is_none() {
+            "unavailable"
+        } else if functions_custom {
+            "overridden"
+        } else {
+            "active"
+        },
+        functions_base
+            .as_deref()
+            .unwrap_or("disabled in runner-overrides.json"),
+        &format!(
+            "Pinned node:24-alpine digest with esbuild@{} baked in; built once per daemon",
+            runway_core::presets::ESBUILD_VERSION
+        ),
+        "Set functions_base in runner-overrides.json to a prebuilt mirrored image",
+    );
+    push(
+        "storage-containers",
+        "Provisioned team storage images",
+        "Backend",
+        "self_hosted_third_party",
+        "dormant",
+        "postgres:16-alpine, mongo:7, redis:7-alpine, alpine:3",
+        "Only pulled when a container storage row is provisioned",
+        "Use Phase 10 managed kv/blob primitives",
+    );
+    push(
+        "cloudflare",
+        "Cloudflare API + cloudflared",
+        "Backend",
+        "external_saas",
+        if cf_on { "active" } else { "dormant" },
+        "api.cloudflare.com/client/v4 + cloudflare/cloudflared:2025.2.0",
+        "Optional tunnel and one-click DNS records",
+        "Direct IP + ACME or pre-installed cloudflared",
+    );
+    push(
+        "acme",
+        "Let's Encrypt ACME",
+        "Backend",
+        "external_saas",
+        if acme_on { "active" } else { "dormant" },
+        "TLS-ALPN-01 via Traefik",
+        "Only active when serving direct HTTPS certificates",
+        "Set DISABLE_TLS=true behind edge TLS",
+    );
+    push(
+        "git-providers",
+        "Git providers",
+        "Backend",
+        "external_saas",
+        if state.github.configured() || git_conns > 0 {
+            "active"
+        } else {
+            "dormant"
+        },
+        "api.github.com / gitlab.com / api.bitbucket.org / self-hosted Gitea",
+        &format!(
+            "GitHub App configured={}; stored provider connections={git_conns}",
+            state.github.configured()
+        ),
+        "Self-hosted Gitea/Forgejo or upload deploys",
+    );
+    push(
+        "identity",
+        "OAuth / OIDC sign-in",
+        "Backend",
+        "external_saas",
+        if oauth_on { "active" } else { "dormant" },
+        "GitHub / Google OAuth or OIDC discovery",
+        "Built-in Argon2id email+password, TOTP and ak_ keys always work",
+        "Use built-in password + TOTP",
+    );
+    push(
+        "smtp",
+        "SMTP relay",
+        "Backend",
+        "external_saas",
+        if smtp_on { "active" } else { "dormant" },
+        "SMTP_HOST / SMTP_FROM",
+        "Magic links, invites and notifications; logs locally when unset",
+        "Self-hosted mail relay or log mode",
+    );
+    push(
+        "error-tracking",
+        "Sentry / Rustrak",
+        "Backend",
+        "external_saas",
+        if sentry_on { "active" } else { "dormant" },
+        "SENTRY_DSN",
+        "API + worker error reporting; inert when unset",
+        "Self-host Rustrak or leave unset",
+    );
+    push(
+        "kern",
+        "KERN remote CI",
+        "Backend",
+        "self_hosted_third_party",
+        if kern_on { "active" } else { "dormant" },
+        "RUNWAY_KERN_URL / team kern_credential",
+        "Optional remote build offload; local Docker builds always work",
+        "Build locally on the Docker host",
+    );
+    push(
+        "hooks",
+        "Outbound webhooks and billing hook",
+        "Backend",
+        "external_saas",
+        if s.billing_webhook_url.is_some() {
+            "active"
+        } else {
+            "dormant"
+        },
+        "project/team webhooks + BILLING_WEBHOOK_URL",
+        "Only called when configured by an operator or project owner",
+        "Leave unset",
+    );
+
+    // Database / storage.
+    push(
+        "postgres",
+        "PostgreSQL",
+        "Database",
+        "self_hosted_third_party",
+        if ping_ok { "active" } else { "unavailable" },
+        &format!("postgres:17-alpine (server {postgres_version})"),
+        &format!("Sole datastore and job queue; ping {postgres_ms}ms"),
+        "Managed Postgres via DATABASE_URL",
+    );
+    push(
+        "filesystem",
+        "Local filesystem",
+        "Storage",
+        "owned",
+        "active",
+        "DATA_DIR / HOST_DATA_DIR",
+        "Logs, uploads, Traefik configs, static output and blob payloads",
+        "Back up with scripts/backup.sh",
+    );
+
+    // Build / ops.
+    push(
+        "base-images",
+        "Dockerfile base images",
+        "Build & Ops",
+        "external_registry",
+        "dormant",
+        "node:22-bookworm-slim, rust:1-bookworm, debian:bookworm-slim",
+        "Contacted only when building the Runway image",
+        "Mirror in a private registry",
+    );
+    push(
+        "registries",
+        "Package registries",
+        "Build & Ops",
+        "external_registry",
+        "dormant",
+        "crates.io, registry.npmjs.org, app package registries",
+        "Compile-time and user-project build dependencies",
+        "Vendoring / registry cache",
+    );
+    push(
+        "distribution",
+        "Distribution and auto-update",
+        "Build & Ops",
+        "external_saas",
+        "dormant",
+        "GitHub Releases + ghcr.io/dvorinka/runway",
+        "Only used by install and update scripts; building from source removes it",
+        "Build and load images locally",
+    );
+    push(
+        "node-bootstrap",
+        "get.docker.com bootstrap",
+        "Build & Ops",
+        "external_saas",
+        "dormant",
+        "scripts/node-install.sh",
+        "Fetched only when enrolling a node without Docker",
+        "Pre-install Docker on the node",
+    );
+    push(
+        "ci",
+        "CI and supply-chain checks",
+        "Build & Ops",
+        "external_saas",
+        "dormant",
+        "GitHub Actions, KERN, Trivy, OSV, Gitleaks, HEXU, Mira",
+        "Repository CI only, never part of the runtime",
+        "Run checks locally or on KERN",
+    );
+
+    let owned_count = items
+        .iter()
+        .filter(|i| i["control"] == "owned" && i["status"] != "dormant")
+        .count();
+    let self_hosted_third_party_count = items
+        .iter()
+        .filter(|i| {
+            i["control"] == "self_hosted_third_party"
+                && matches!(i["status"].as_str(), Some("active" | "overridden"))
+        })
+        .count();
+    let external_active_count = items
+        .iter()
+        .filter(|i| {
+            matches!(
+                i["control"].as_str(),
+                Some("external_saas" | "external_registry")
+            ) && i["status"] == "active"
+        })
+        .count();
+    let external_optional_off_count = items
+        .iter()
+        .filter(|i| {
+            matches!(
+                i["control"].as_str(),
+                Some("external_saas" | "external_registry")
+            ) && i["status"] == "dormant"
+        })
+        .count();
+    let total = (owned_count + self_hosted_third_party_count + external_active_count).max(1);
+    let self_sufficiency_pct = ((owned_count + self_hosted_third_party_count) * 100 / total) as u64;
+
+    json!({
+        "summary": {
+            "self_sufficiency_pct": self_sufficiency_pct,
+            "owned_count": owned_count,
+            "self_hosted_third_party_count": self_hosted_third_party_count,
+            "external_active_count": external_active_count,
+            "external_optional_off_count": external_optional_off_count,
+            "postgres_ms": postgres_ms,
+            "postgres_version": postgres_version,
+            "docker_ms": docker_ms,
+            "docker_version": docker_version,
+            "traefik_up": traefik_up,
+            "devpush_runners_remaining": devpush_remaining,
+            "total_runners": total_runners,
+            "overrides_active": overridden
+                + usize::from(static_web_overridden)
+                + usize::from(fetch_custom)
+                + usize::from(functions_custom),
+        },
+        "items": items,
+    })
+}
+
+fn parse_runner_overrides(raw: Option<String>) -> std::collections::HashMap<String, Value> {
+    let parsed: Option<Value> = raw.and_then(|s| serde_json::from_str(&s).ok());
+    parsed
+        .as_ref()
+        .and_then(|v| v.get("runners"))
+        .and_then(|v| v.as_object())
+        .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default()
+}
+
+async fn read_runner_overrides(data_dir: &str) -> std::collections::HashMap<String, Value> {
+    let raw =
+        tokio::fs::read_to_string(std::path::Path::new(data_dir).join("runner-overrides.json"))
+            .await
+            .ok();
+    parse_runner_overrides(raw)
+}
+
 /// `GET /api/v1/admin/system` — docker disk-usage inventory for the
 /// host node. Self-hosted ops surface: runner images and build cache
 /// accumulate; this is the only place that footprint is visible.
@@ -698,4 +1254,20 @@ pub async fn system(user: AuthUser, State(state): State<AppState>) -> ApiResult<
         },
     }))
     .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runner_overrides_parse_entries() {
+        let map = parse_runner_overrides(Some(
+            r#"{"runners":{"node-20":{"image":"registry.internal/node:20","enabled":true}}}"#
+                .to_string(),
+        ));
+        assert_eq!(map["node-20"]["image"], "registry.internal/node:20");
+        assert!(parse_runner_overrides(Some("not json".into())).is_empty());
+        assert!(parse_runner_overrides(None).is_empty());
+    }
 }

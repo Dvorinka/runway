@@ -1,6 +1,6 @@
 # Service plane — managed app primitives
 
-Bet 8 (`DESIGN.md`). Status: **spec, not implemented**. Reference:
+Bet 8 (`DESIGN.md`). Status: **implemented (Phase 10)**. Reference:
 Lakebed's built-in storage/database/auth (`docs.lakebed.dev`) — we
 adopt the primitives and the sharp edges, not the capsule contract.
 

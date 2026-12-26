@@ -10,7 +10,7 @@ pub mod state;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderValue, Request};
+use axum::http::{HeaderValue, Method, Request};
 use axum::middleware::Next;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
@@ -24,6 +24,9 @@ pub fn router(state: AppState) -> Router {
     let web_dir = std::path::PathBuf::from(&state.settings.web_dir);
     Router::new()
         .route("/health", get(health))
+        .route("/llms.txt", get(routes::api::llms_txt))
+        .route("/llms-full.txt", get(routes::api::llms_full))
+        .route("/docs.json", get(routes::api::docs_json))
         // Auth — email + password
         .route("/api/auth/login", post(routes::auth::login))
         .route("/api/auth/register", post(routes::auth::register))
@@ -79,6 +82,10 @@ pub fn router(state: AppState) -> Router {
             post(routes::admin::retry_job),
         )
         .route("/api/v1/admin/system", get(routes::admin::system))
+        .route(
+            "/api/v1/admin/dependencies",
+            get(routes::admin::dependencies),
+        )
         // Admin — remote Docker nodes
         .route(
             "/api/v1/admin/nodes",
@@ -391,6 +398,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/teams/{id}/usage", get(routes::teams::usage))
         .route(
+            "/api/v1/teams/{id}/kern",
+            get(routes::teams::get_kern)
+                .put(routes::teams::put_kern)
+                .delete(routes::teams::delete_kern),
+        )
+        .route(
             "/api/v1/teams/{id}/members/{user_id}",
             axum::routing::patch(routes::teams::update_member).delete(routes::teams::remove_member),
         )
@@ -486,11 +499,22 @@ pub fn router(state: AppState) -> Router {
             get(routes::deployments::events),
         )
         .route(
+            "/api/v1/events/tower",
+            get(routes::deployments::tower_events),
+        )
+        .route(
             "/api/v1/projects/{id}/deployments/upload",
             post(routes::deployments::upload).layer(DefaultBodyLimit::disable()),
         )
         .route("/api/v1/deployments", get(routes::deployments::index))
-        .route("/api/v1/deployments/{id}", get(routes::deployments::get))
+        .route(
+            "/api/v1/deployments/{id}",
+            get(routes::deployments::get).patch(routes::deployments::patch),
+        )
+        .route(
+            "/api/v1/deployments/{id}/manifest",
+            get(routes::deployments::manifest),
+        )
         .route(
             "/api/v1/deployments/{id}/preview",
             get(routes::deployments::preview),
@@ -540,6 +564,10 @@ pub fn router(state: AppState) -> Router {
             get(routes::deployments::files),
         )
         .route(
+            "/api/v1/deployments/{id}/source",
+            get(routes::deployments::source),
+        )
+        .route(
             "/api/v1/deployments/{id}/reconcile",
             post(routes::deployments::reconcile),
         )
@@ -557,6 +585,7 @@ pub fn router(state: AppState) -> Router {
         .fallback_service(tower_http::services::ServeDir::new(&web_dir).fallback(
             tower_http::services::ServeFile::new(web_dir.join("index.html")),
         ))
+        .layer(axum::middleware::from_fn(bump_revision_on_mutation))
         .layer(axum::middleware::from_fn(response_headers))
         .layer(CompressionLayer::new().compress_when(
             DefaultPredicate::new().and(NotForContentType::new("text/event-stream")),
@@ -611,6 +640,23 @@ fn cache_control_for(
     None
 }
 
+/// Any non-GET API call may mutate state; bump the generation so private
+/// ETag response caches revalidate immediately.
+async fn bump_revision_on_mutation(
+    req: Request<axum::body::Body>,
+    next: Next,
+) -> axum::response::Response {
+    let mutates = !matches!(
+        req.method(),
+        &Method::GET | &Method::HEAD | &Method::OPTIONS
+    );
+    let res = next.run(req).await;
+    if mutates {
+        runway_core::events::bump_revision();
+    }
+    res
+}
+
 async fn response_headers(req: Request<axum::body::Body>, next: Next) -> axum::response::Response {
     let path = req.uri().path().to_owned();
     let mut res = security_headers(next.run(req).await).await;
@@ -645,20 +691,23 @@ async fn security_headers(mut res: axum::response::Response) -> axum::response::
             // embed and probe arbitrary operator-controlled origins.
             // github.com on form-action: the App manifest flow POSTs to
             // github.com/settings/apps/new.
-            "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; \
+            HeaderValue::from_static(
+                "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; \
          style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
          connect-src 'self' https: http:; font-src 'self'; object-src 'none'; \
          base-uri 'self'; form-action 'self' https://github.com; \
-         frame-src 'self' https: http:; frame-ancestors 'none'"
-                .parse()
-                .unwrap(),
+         frame-src 'self' https: http:; frame-ancestors 'none'",
+            ),
         );
-        h.insert("x-frame-options", "DENY".parse().unwrap());
+        h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     }
-    h.insert("x-content-type-options", "nosniff".parse().unwrap());
+    h.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
     h.insert(
         "referrer-policy",
-        "strict-origin-when-cross-origin".parse().unwrap(),
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
     );
     res
 }
@@ -745,6 +794,7 @@ mod tests {
                     Sse::new(s).keep_alive(KeepAlive::default())
                 }),
             )
+            .layer(axum::middleware::from_fn(bump_revision_on_mutation))
             .layer(axum::middleware::from_fn(response_headers))
             .layer(CompressionLayer::new().compress_when(
                 DefaultPredicate::new().and(NotForContentType::new("text/event-stream")),

@@ -146,7 +146,9 @@ pub async fn connect(
     .await?;
 
     // Tunnel create + container start — same shape as devpush _ensure_tunnel.
-    let conn = connection(&state, &team_id).await?.expect("just upserted");
+    let conn = connection(&state, &team_id)
+        .await?
+        .ok_or_else(|| ApiError::not_found("cloudflare connection"))?;
     ensure_tunnel(&state, conn).await?;
 
     Ok(StatusCode::CREATED.into_response())

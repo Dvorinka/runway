@@ -1,7 +1,8 @@
 import { api, type DeploymentPreview } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
-import { ArrowUpRight, Monitor, RefreshCw, Smartphone } from "@/components/icons";
+import { ArrowUpRight, Monitor } from "@/components/icons";
+import { RefreshCw, Smartphone } from "@/components/icons-extra";
 import { Button, CopyButton, Skeleton } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
 

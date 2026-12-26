@@ -13,7 +13,8 @@ import { RunwayStrip } from "@/components/viz/RunwayStrip";
 import { ProjectCard } from "@/components/ProjectCard";
 import type { Deployment } from "@/lib/api";
 import { cn, firstLine, timeAgo } from "@/lib/utils";
-import { ArrowUpRight, BookOpen, FolderPlus, LayoutGrid, List, Plus, Search, X } from "@/components/icons";
+import { ArrowUpRight, BookOpen, Plus, Search, X } from "@/components/icons";
+import { FolderPlus, LayoutGrid, List } from "@/components/icons-extra";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 

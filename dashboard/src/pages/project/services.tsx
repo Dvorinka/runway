@@ -2,9 +2,10 @@ import { api, type Service } from "@/lib/api";
 import { Lamp } from "@/components/brand";
 import { toast } from "@/components/Toast";
 import { Button, Card, CardFooter, CopyButton, EmptyState, Input, SectionHead, Skeleton, TimeAgo } from "@/components/ui";
-import { AlertTriangle, Database, HardDrive, KeyRound, RefreshCw } from "@/components/icons";
+import { AlertTriangle, KeyRound } from "@/components/icons";
+import { Database, HardDrive, RefreshCw } from "@/components/icons-extra";
 import { fmtBytes } from "@/lib/utils";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DOCS, Err } from "./shared";
 
 type Kind = "blob" | "kv";
@@ -40,6 +41,8 @@ export function Services({ id }: { id: string }) {
   const [services, setServices] = useState<Service[] | null>(null);
   const [error, setError] = useState("");
   const [secret, setSecret] = useState("");
+  const [rotateConfirm, setRotateConfirm] = useState(false);
+  const [rotating, setRotating] = useState(false);
 
   const load = useCallback(
     () =>
@@ -57,10 +60,15 @@ export function Services({ id }: { id: string }) {
   }, [load]);
 
   async function rotate() {
+    setRotating(true);
     try {
       setSecret((await api.rotateService(id, "kv")).secret);
+      setRotateConfirm(false);
+      toast("Service tokens rotated", "go");
     } catch (e) {
       toast(message(e), "stop");
+    } finally {
+      setRotating(false);
     }
   }
 
@@ -87,14 +95,31 @@ export function Services({ id }: { id: string }) {
             icon={KeyRound}
             title="Access tokens"
             action={
-              <Button variant="outline" size="sm" onClick={rotate}>
-                Rotate
-              </Button>
+              rotateConfirm ? (
+                <span className="flex gap-1">
+                  <Button variant="destructive" size="sm" disabled={rotating} onClick={rotate}>
+                    {rotating ? "Rotating..." : "Rotate both tokens"}
+                  </Button>
+                  <Button variant="ghost" size="sm" disabled={rotating} onClick={() => setRotateConfirm(false)}>
+                    Cancel
+                  </Button>
+                </span>
+              ) : (
+                <Button variant="outline" size="sm" onClick={() => setRotateConfirm(true)}>
+                  Rotate both tokens
+                </Button>
+              )
             }
           >
             Server code reads <code className="font-mono text-[12px]">RUNWAY_SERVICE_TOKEN</code> from its environment. Browsers
             get a public token from <code className="font-mono text-[12px]">/_runway/config</code>.
           </SectionHead>
+          {rotateConfirm && (
+            <p className="mb-3 rounded-control border border-hold/40 bg-hold/10 px-3 py-2 text-[12.5px] text-foreground">
+              Rotating replaces both the secret and publishable tokens. Running deployments keep the old
+              secret until redeployed.
+            </p>
+          )}
           {secret && (
             <div className="rounded-control border border-hold/40 bg-hold/10 p-3">
               <p className="text-[12.5px] text-foreground">
@@ -157,12 +182,13 @@ function Primitive({
               variant="outline"
               size="sm"
               disabled={busy}
+              aria-label={`Turn off ${title}`}
               onClick={() => run(() => api.disableService(id, kind), `${title} turned off, data kept`, "off")}
             >
               Turn off
             </Button>
           ) : (
-            <Button size="sm" disabled={busy} onClick={() => run(() => api.enableService(id, kind), `${title} is on`)}>
+            <Button size="sm" disabled={busy} aria-label={`Turn on ${title}`} onClick={() => run(() => api.enableService(id, kind), `${title} is on`)}>
               Turn on
             </Button>
           )
@@ -200,7 +226,7 @@ function Primitive({
                   placeholder={`Type ${kind} to confirm`}
                   className="h-8 w-44"
                 />
-                <Button type="submit" variant="destructive" size="sm" disabled={busy || typed !== kind}>
+                <Button type="submit" variant="destructive" size="sm" disabled={busy || typed !== kind} aria-label={`Delete all ${title} data`}>
                   Delete all data
                 </Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setPurging(false)}>
@@ -208,7 +234,7 @@ function Primitive({
                 </Button>
               </form>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => setPurging(true)}>
+              <Button variant="ghost" size="sm" aria-label={`Delete all ${title} data`} onClick={() => setPurging(true)}>
                 Delete all data
               </Button>
             )}
@@ -236,11 +262,14 @@ function Browser({
   const [prefix, setPrefix] = useState("");
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState("");
+  const [removing, setRemoving] = useState("");
+  const seqRef = useRef(0);
 
   const load = useCallback(
     async (p: string) => {
+      const seq = ++seqRef.current;
       try {
-        setRows(
+        const next =
           kind === "blob"
             ? (await api.blobObjects(id, p)).objects.map((o) => ({
                 id: o.id,
@@ -255,10 +284,12 @@ function Browser({
                 size: e.size,
                 type: e.contentType,
                 at: e.updatedAt,
-              })),
-        );
+              }));
+        if (seq !== seqRef.current) return;
+        setRows(next);
         setError("");
       } catch (e) {
+        if (seq !== seqRef.current) return;
         setError(message(e));
       }
     },
@@ -269,23 +300,30 @@ function Browser({
   }, [load]);
 
   async function remove(objectId: string) {
-    setConfirming("");
+    if (removing) return;
+    setRemoving(objectId);
     try {
       await api.deleteBlobObject(id, objectId);
+      setConfirming("");
       toast("File deleted", "off");
-      load(prefix);
+      await load(prefix);
       onChange();
     } catch (e) {
       toast(message(e), "stop");
+    } finally {
+      setRemoving("");
     }
   }
 
   if (error) {
     return (
-      <p className="mt-4 flex items-center gap-2 text-[13px] text-stop">
-        <AlertTriangle className="h-4 w-4" />
-        {error}
-      </p>
+      <div role="alert" className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-stop">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        <span>{error}</span>
+        <Button variant="outline" size="sm" onClick={() => load(prefix)}>
+          Retry
+        </Button>
+      </div>
     );
   }
   if (!rows) return <Skeleton className="mt-4 h-24" />;
@@ -346,8 +384,8 @@ function Browser({
               {kind === "blob" &&
                 (confirming === r.id ? (
                   <span className="flex shrink-0 gap-1">
-                    <Button variant="destructive" size="sm" onClick={() => remove(r.id)}>
-                      Delete
+                    <Button variant="destructive" size="sm" disabled={removing === r.id} onClick={() => remove(r.id)}>
+                      {removing === r.id ? "Deleting..." : "Delete"}
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => setConfirming("")}>
                       Keep

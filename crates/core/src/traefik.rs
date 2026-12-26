@@ -86,6 +86,60 @@ fn attach_preview_routers(
     }
 }
 
+/// Attach `meta-<deployment_id>` request-header middlewares to every router
+/// serving a deployment. `customRequestHeaders` overwrites client-supplied
+/// values, so apps can trust `X-Runway-*` for analytics/debugging.
+fn attach_meta_middlewares(
+    routers: &mut serde_json::Map<String, Value>,
+    middlewares: &mut serde_json::Map<String, Value>,
+    deployments: &std::collections::HashMap<String, (String, String)>,
+    project: &Project,
+    settings: &Settings,
+) {
+    let slug = project.slug.as_deref().unwrap_or(&project.id);
+    for (deployment_id, (environment, commit_sha)) in deployments {
+        let short = deployment_id.get(..7).unwrap_or(deployment_id);
+        let url = format!(
+            "{}://{}-id-{}.{}",
+            settings.url_scheme, slug, short, settings.deploy_domain
+        );
+        let mw = format!("meta-{deployment_id}");
+        middlewares.insert(
+            mw.clone(),
+            json!({
+                "headers": {
+                    "customRequestHeaders": {
+                        "X-Runway-Deployment-Id": deployment_id,
+                        "X-Runway-Project-Id": project.id,
+                        "X-Runway-Environment": environment,
+                        "X-Runway-Commit-Sha": commit_sha,
+                        "X-Runway-Deployment-Url": url,
+                        "X-Runway-Instance": settings.app_hostname,
+                    }
+                }
+            }),
+        );
+        let svc_name = format!("deployment-{deployment_id}");
+        let svc_docker = format!("{svc_name}@docker");
+        for router in routers.values_mut() {
+            let Some(svc) = router["service"].as_str() else {
+                continue;
+            };
+            if svc != svc_name && svc != svc_docker {
+                continue;
+            }
+            let mut mws: Vec<Value> = router["middlewares"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if !mws.iter().any(|m| m.as_str() == Some(mw.as_str())) {
+                mws.push(json!(mw.clone()));
+            }
+            router["middlewares"] = json!(mws);
+        }
+    }
+}
+
 /// Write a YAML config atomically (temp + rename).
 pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -122,42 +176,76 @@ pub async fn update_project_config(
         Option<String>,
         Option<String>,
         bool,
+        String,
+        String,
     );
-    let aliases: Vec<AliasRow> = if include_deployment_ids.is_empty() {
-        sqlx::query_as(
-            "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
+    let aliases_fut = async {
+        if include_deployment_ids.is_empty() {
+            sqlx::query_as::<_, AliasRow>(
+                "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
                     d.config->>'output_directory',
-                    COALESCE((d.config->>'pr_fork')::boolean, false)
+                    COALESCE((d.config->>'pr_fork')::boolean, false),
+                    d.environment_id, d.commit_sha
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1 AND d.conclusion = 'succeeded'",
-        )
-        .bind(&project.id)
-        .fetch_all(db)
-        .await?
-    } else {
-        sqlx::query_as(
-            "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
+            )
+            .bind(&project.id)
+            .fetch_all(db)
+            .await
+        } else {
+            sqlx::query_as::<_, AliasRow>(
+                "SELECT a.subdomain, a.deployment_id, a.type, a.value, a.id,
                     d.remote_node_id, d.remote_port, n.host,
                     d.config->>'output_directory',
-                    COALESCE((d.config->>'pr_fork')::boolean, false)
+                    COALESCE((d.config->>'pr_fork')::boolean, false),
+                    d.environment_id, d.commit_sha
              FROM alias a JOIN deployment d ON a.deployment_id = d.id
              LEFT JOIN remote_node n ON n.id = d.remote_node_id
              WHERE d.project_id = $1
                AND (d.conclusion = 'succeeded' OR d.id = ANY($2))",
-        )
-        .bind(&project.id)
-        .bind(include_deployment_ids)
-        .fetch_all(db)
-        .await?
+            )
+            .bind(&project.id)
+            .bind(include_deployment_ids)
+            .fetch_all(db)
+            .await
+        }
     };
 
-    let domains: Vec<Domain> =
-        sqlx::query_as("SELECT * FROM domain WHERE project_id = $1 AND status = 'active'")
+    type RuleRow = (String, String, String, i32);
+    let (aliases, domains, service_plane, rules) = tokio::try_join!(
+        aliases_fut,
+        async {
+            sqlx::query_as::<_, Domain>(
+                "SELECT * FROM domain WHERE project_id = $1 AND status = 'active'",
+            )
             .bind(&project.id)
             .fetch_all(db)
-            .await?;
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(
+                   SELECT 1 FROM storage_project sp
+                   JOIN storage s ON s.id = sp.storage_id
+                   WHERE sp.project_id = $1 AND s.type IN ('blob','kv') AND s.status = 'active'
+                 )",
+            )
+            .bind(&project.id)
+            .fetch_one(db)
+            .await
+        },
+        async {
+            sqlx::query_as::<_, RuleRow>(
+                "SELECT id, source_path, target_url, status_code
+                 FROM redirect_rule WHERE project_id = $1 AND enabled",
+            )
+            .bind(&project.id)
+            .fetch_all(db)
+            .await
+        },
+    )?;
 
     // Nothing to route → drop the file entirely.
     if aliases.is_empty() && domains.is_empty() {
@@ -256,24 +344,25 @@ pub async fn update_project_config(
     let mut rum_hosts: Vec<String> = Vec::new();
     // `/_runway/` service-plane hosts — only when the project has an
     // active primitive link, never for fork-PR preview deployments.
-    let service_plane: bool = sqlx::query_scalar(
-        "SELECT EXISTS(
-           SELECT 1 FROM storage_project sp
-           JOIN storage s ON s.id = sp.storage_id
-           WHERE sp.project_id = $1 AND s.type IN ('blob','kv') AND s.status = 'active'
-         )",
-    )
-    .bind(&project.id)
-    .fetch_one(db)
-    .await
-    .unwrap_or(false);
     let mut service_hosts: Vec<String> = Vec::new();
     // Router keys exempt from deployment protection — the prod
     // environment alias and prod-bound custom domains stay public.
     let mut unprotected: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    for (subdomain, deployment_id, ty, value, alias_id, rnode, rport, rhost, outdir, pr_fork) in
-        &aliases
+    for (
+        subdomain,
+        deployment_id,
+        ty,
+        value,
+        alias_id,
+        rnode,
+        rport,
+        rhost,
+        outdir,
+        pr_fork,
+        _env,
+        _sha,
+    ) in &aliases
     {
         let svc = service_ref(deployment_id, rnode, *rport, rhost, &mut services);
         let host = format!("{subdomain}.{}", settings.deploy_domain);
@@ -318,10 +407,13 @@ pub async fn update_project_config(
             .as_deref()
             .filter(|e| !e.is_empty())
             .unwrap_or("prod");
-        let env_alias = aliases.iter().find(|(_, _, ty, value, _, _, _, _, _, _)| {
-            ty == "environment_id" && value.as_deref() == Some(wanted)
-        });
-        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir, _)) = env_alias else {
+        let env_alias = aliases
+            .iter()
+            .find(|(_, _, ty, value, _, _, _, _, _, _, _, _)| {
+                ty == "environment_id" && value.as_deref() == Some(wanted)
+            });
+        let Some((_, deployment_id, _, _, _, rnode, rport, rhost, outdir, _, _, _)) = env_alias
+        else {
             continue;
         };
 
@@ -385,13 +477,6 @@ pub async fn update_project_config(
 
     // Path-level redirect rules → redirectRegex middlewares attached to
     // every router serving this project (devpush parity).
-    let rules: Vec<(String, String, String, i32)> = sqlx::query_as(
-        "SELECT id, source_path, target_url, status_code
-         FROM redirect_rule WHERE project_id = $1 AND enabled",
-    )
-    .bind(&project.id)
-    .fetch_all(db)
-    .await?;
     for (rule_id, source_path, target_url, status_code) in &rules {
         let mw = format!("redirect-rule-{rule_id}");
         middlewares.insert(
@@ -552,6 +637,14 @@ pub async fn update_project_config(
         }
     }
 
+    let meta: std::collections::HashMap<String, (String, String)> = aliases
+        .iter()
+        .map(|(_, deployment_id, _, _, _, _, _, _, _, _, env, sha)| {
+            (deployment_id.clone(), (env.clone(), sha.clone()))
+        })
+        .collect();
+    attach_meta_middlewares(&mut routers, &mut middlewares, &meta, project, settings);
+
     let preview_tok = preview_token(&settings.secret_key, &project.id);
     let dash_origin = dashboard_origin(settings);
     attach_preview_routers(&mut routers, &mut middlewares, &dash_origin, &preview_tok);
@@ -634,7 +727,20 @@ pub async fn update_project_config(
     let doc = json!({ "http": http });
     let yaml = serde_yaml::to_string(&doc)
         .map_err(|e| crate::error::Error::Config(format!("traefik yaml: {e}")))?;
-    write_atomic(&path, &yaml)
+    write_if_changed(&path, &yaml).await?;
+    Ok(())
+}
+
+/// Write only when the rendered YAML differs from the existing file so
+/// Traefik's file provider is not woken for no-op reconciles.
+async fn write_if_changed(path: &Path, contents: &str) -> Result<bool> {
+    if let Ok(existing) = tokio::fs::read_to_string(path).await {
+        if existing == contents {
+            return Ok(false);
+        }
+    }
+    write_atomic(path, contents)?;
+    Ok(true)
 }
 
 /// Hostname an environment's domain redirects/routes to.
@@ -708,6 +814,28 @@ pub async fn sweep_stale_configs(data_dir: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn write_if_changed_skips_identical_yaml() {
+        let dir =
+            std::env::temp_dir().join(format!("runway-traefik-noop-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let path = dir.join("project_x.yml");
+        assert!(write_if_changed(&path, "http:\n  routers: {}\n")
+            .await
+            .unwrap());
+        assert!(!write_if_changed(&path, "http:\n  routers: {}\n")
+            .await
+            .unwrap());
+        assert!(write_if_changed(&path, "http:\n  routers: {a: b}\n")
+            .await
+            .unwrap());
+        assert_eq!(
+            tokio::fs::read_to_string(&path).await.unwrap(),
+            "http:\n  routers: {a: b}\n"
+        );
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
 
     #[tokio::test]
     async fn sweep_removes_malformed_keeps_valid() {
@@ -793,6 +921,111 @@ mod tests {
         );
         assert!(!routers.contains_key("router-assets-1-preview"));
         assert!(!routers.contains_key("router-alias-1-bypass-preview"));
+    }
+
+    #[test]
+    fn meta_headers_cover_deployments_not_service_routers() {
+        let settings = crate::config::test_settings();
+        let project = Project {
+            id: "proj1".into(),
+            team_id: "team1".into(),
+            name: "demo".into(),
+            slug: Some("demo".into()),
+            description: String::new(),
+            repo_provider: "upload".into(),
+            repo_id: None,
+            repo_full_name: String::new(),
+            repo_base_url: String::new(),
+            repo_branch: "main".into(),
+            repo_status: "ok".into(),
+            github_installation_id: None,
+            gitea_connection_id: None,
+            gitlab_connection_id: None,
+            bitbucket_connection_id: None,
+            remote_node_id: None,
+            has_avatar: false,
+            config: serde_json::json!({}),
+            environments: serde_json::json!([]),
+            env_vars: String::new(),
+            status: "active".into(),
+            created_by_user_id: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+        let mut routers = serde_json::Map::new();
+        let mut middlewares = serde_json::Map::new();
+        for (key, svc, mws) in [
+            (
+                "router-alias-1",
+                "deployment-abcdef123456@docker",
+                vec!["cdn-html"],
+            ),
+            (
+                "router-assets-1",
+                "deployment-abcdef123456@docker",
+                vec!["cdn-assets"],
+            ),
+            ("router-domain-1", "deployment-abcdef123456", vec![]),
+            ("router-rum-site-deploy-test", "runway@docker", vec![]),
+            ("router-svc-site-deploy-test", "runway@docker", vec![]),
+            ("router-toolbar-site-deploy-test", "runway@docker", vec![]),
+            ("router-redirect-1", "noop@internal", vec![]),
+        ] {
+            routers.insert(
+                key.into(),
+                serde_json::json!({
+                    "rule": "Host(`x`)",
+                    "service": svc,
+                    "middlewares": mws,
+                }),
+            );
+        }
+        let deployments = std::collections::HashMap::from([(
+            "abcdef123456".to_string(),
+            ("prod".to_string(), "deadbeef".to_string()),
+        )]);
+        attach_meta_middlewares(
+            &mut routers,
+            &mut middlewares,
+            &deployments,
+            &project,
+            &settings,
+        );
+
+        let headers = &middlewares["meta-abcdef123456"]["headers"]["customRequestHeaders"];
+        assert_eq!(headers["X-Runway-Deployment-Id"], "abcdef123456");
+        assert_eq!(headers["X-Runway-Project-Id"], "proj1");
+        assert_eq!(headers["X-Runway-Environment"], "prod");
+        assert_eq!(headers["X-Runway-Commit-Sha"], "deadbeef");
+        assert_eq!(
+            headers["X-Runway-Deployment-Url"],
+            "https://demo-id-abcdef1.deploy.test"
+        );
+        assert_eq!(headers["X-Runway-Instance"], "runway.test");
+
+        for key in ["router-alias-1", "router-assets-1", "router-domain-1"] {
+            let mws = routers[key]["middlewares"].as_array().unwrap();
+            assert!(
+                mws.iter().any(|m| m.as_str() == Some("meta-abcdef123456")),
+                "{key} missing meta middleware: {mws:?}"
+            );
+        }
+        for key in [
+            "router-rum-site-deploy-test",
+            "router-svc-site-deploy-test",
+            "router-toolbar-site-deploy-test",
+            "router-redirect-1",
+        ] {
+            assert!(
+                routers[key].get("middlewares").is_none()
+                    || !routers[key]["middlewares"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|m| m.as_str() == Some("meta-abcdef123456")),
+                "{key} must not carry meta headers"
+            );
+        }
     }
 
     #[test]

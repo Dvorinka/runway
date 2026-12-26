@@ -60,6 +60,16 @@ pub struct Settings {
     pub service_gid: u32,
     /// Days to keep `audit_log` rows; 0 keeps them forever.
     pub audit_retention_days: i64,
+    /// Opt-in instance quotas (None = unlimited). Admin policy, not a
+    /// product limit: deploys/day per team, max concurrent builds
+    /// instance-wide, and per-team monthly bandwidth cap.
+    pub max_deploys_per_day_per_team: Option<i64>,
+    pub max_concurrent_builds: Option<i64>,
+    pub instance_bandwidth_cap_bytes: Option<i64>,
+    /// Optional billing hook: POST team usage rollup snapshots to this URL
+    /// (HMAC-signed when `BILLING_WEBHOOK_SECRET` is set).
+    pub billing_webhook_url: Option<String>,
+    pub billing_webhook_secret: Option<String>,
 
     // GitHub App (repos + webhooks) — env creds are an alternative to
     // DB registration via the app-manifest flow.
@@ -175,6 +185,14 @@ impl Settings {
             service_uid: env_u64("SERVICE_UID", 1000) as u32,
             service_gid: env_u64("SERVICE_GID", 1000) as u32,
             audit_retention_days: env_i64("AUDIT_RETENTION_DAYS", 0),
+            max_deploys_per_day_per_team: opt("INSTANCE_MAX_DEPLOYS_PER_DAY_PER_TEAM")
+                .and_then(|v| v.parse().ok()),
+            max_concurrent_builds: opt("INSTANCE_MAX_CONCURRENT_BUILDS")
+                .and_then(|v| v.parse().ok()),
+            instance_bandwidth_cap_bytes: opt("INSTANCE_BANDWIDTH_CAP_BYTES")
+                .and_then(|v| v.parse().ok()),
+            billing_webhook_url: opt("BILLING_WEBHOOK_URL"),
+            billing_webhook_secret: opt("BILLING_WEBHOOK_SECRET"),
             github_app_id: opt("GITHUB_APP_ID"),
             github_app_name: opt("GITHUB_APP_NAME"),
             github_app_private_key: opt("GITHUB_APP_PRIVATE_KEY"),
@@ -330,6 +348,11 @@ pub(crate) fn test_settings() -> Settings {
         deployment_restart_max_retries: 5,
         service_uid: 1000,
         audit_retention_days: 0,
+        max_deploys_per_day_per_team: None,
+        max_concurrent_builds: None,
+        instance_bandwidth_cap_bytes: None,
+        billing_webhook_url: None,
+        billing_webhook_secret: None,
         service_gid: 1000,
         github_app_id: None,
         github_app_name: None,

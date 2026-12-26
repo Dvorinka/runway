@@ -21,7 +21,8 @@ import {
   isRunning,
 } from "@/components/ui";
 import { cn, cssVars, elapsed, firstLine, timeAgo } from "@/lib/utils";
-import { ArrowDownRight, ArrowUpRight, FolderPlus, Plus, Rocket } from "@/components/icons";
+import { ArrowUpRight, Plus, Rocket } from "@/components/icons";
+import { ArrowDownRight, FolderPlus } from "@/components/icons-extra";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -84,6 +85,7 @@ function Delta({
   invert?: boolean;
 }) {
   if (cur === null || prev === null) return <span className="text-[12px] text-faint">No earlier data</span>;
+  if (cur === prev) return <span className="text-[12px] text-muted-foreground">Same as before</span>;
   const diff = unit === "%" ? (prev ? ((cur - prev) / prev) * 100 : null) : cur - prev;
   if (diff === null) return <span className="text-[12px] text-faint">New this window</span>;
   const r = Math.round(diff);
@@ -94,6 +96,7 @@ function Delta({
   return (
     <span className={cn("inline-flex items-center gap-0.5 text-[12px] font-medium", good ? "text-go" : "text-stop")}>
       <Icon className="h-3.5 w-3.5" />
+      <span className="sr-only">{up ? "Increased" : "Decreased"}</span>
       {Math.abs(r)}
       {unit === "%" ? "%" : unit === "pt" ? " pt" : ""}
       <span className="ml-1 font-normal text-muted-foreground">vs previous</span>
@@ -165,6 +168,14 @@ function InFlightBoard({ running }: { running: Deployment[] }) {
           ))}
         </ul>
       )}
+      {running.length > 4 && (
+        <Link
+          to="/deployments"
+          className="border-t border-border px-4 py-2 text-center text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.03] hover:text-foreground"
+        >
+          {running.length - 4} more in flight
+        </Link>
+      )}
     </section>
   );
 }
@@ -208,6 +219,14 @@ function AttentionBoard({ attention }: { attention: Deployment[] }) {
             </li>
           ))}
         </ul>
+      )}
+      {attention.length > 4 && (
+        <Link
+          to="/deployments"
+          className="border-t border-border px-4 py-2 text-center text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.03] hover:text-foreground"
+        >
+          {attention.length - 4} more need a look
+        </Link>
       )}
     </section>
   );

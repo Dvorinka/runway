@@ -23,6 +23,8 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       major_minor: ${{ steps.v.outputs.major_minor }}
       release: ${{ steps.v.outputs.release }}
+      binary_matrix: ${{ steps.v.outputs.binary_matrix }}
+      image_matrix: ${{ steps.v.outputs.image_matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: v
@@ -37,11 +39,30 @@ jobs:
             existing_tag=$(git ls-remote --tags origin "refs/tags/$tag")
             if [ -n "$existing_tag" ]; then
               release=false
-              echo "::notice::$tag already exists — skipping release"
+              echo "::notice::$tag already exists - skipping release"
             fi
           fi
           mm=$(echo "$tag" | sed -E 's/^v([0-9]+\.[0-9]+).*/\1/')
-          { echo "tag=$tag"; echo "major_minor=$mm"; echo "release=$release"; } >> "$GITHUB_OUTPUT"
+          if [ "$release" = true ]; then
+            want="${tag#v}"
+            npm_ver=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' npm/runway/package.json | head -1)
+            brew_ver=$(sed -n 's/^  version "\(.*\)"/\1/p' homebrew/runway.rb | head -1)
+            if [ "$npm_ver" != "$want" ] || [ "$brew_ver" != "$want" ]; then
+              echo "::error::distribution metadata out of sync: release $tag, npm/runway $npm_ver, homebrew/runway.rb $brew_ver"
+              exit 1
+            fi
+          fi
+          # The arm64 runner label differs by scheduler: KERN advertises
+          # `linux-arm64`; GitHub-hosted runners use `ubuntu-24.04-arm`.
+          # KERN sets KERN in every job container, GitHub never does.
+          arm_runner=ubuntu-24.04-arm
+          if [ -n "${KERN:-}" ] || [ -d /kern ]; then
+            arm_runner=linux-arm64
+          fi
+          binary_matrix="{\"include\":[{\"target\":\"x86_64-unknown-linux-gnu\",\"name\":\"linux-x64\",\"runner\":\"ubuntu-24.04\"},{\"target\":\"aarch64-unknown-linux-gnu\",\"name\":\"linux-arm64\",\"runner\":\"$arm_runner\"},{\"target\":\"x86_64-apple-darwin\",\"name\":\"darwin-x64\",\"runner\":\"macos-15-intel\"},{\"target\":\"aarch64-apple-darwin\",\"name\":\"darwin-arm64\",\"runner\":\"macos-15\"}]}"
+          image_matrix="{\"include\":[{\"platform\":\"amd64\",\"runner\":\"ubuntu-24.04\"},{\"platform\":\"arm64\",\"runner\":\"$arm_runner\"}]}"
+          { echo "tag=$tag"; echo "major_minor=$mm"; echo "release=$release"; \
+            echo "binary_matrix=$binary_matrix"; echo "image_matrix=$image_matrix"; } >> "$GITHUB_OUTPUT"
 
   binaries:
     needs: prepare
@@ -55,12 +76,7 @@ jobs:
       KERN_JOB_MEMORY: 8g
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { target: x86_64-unknown-linux-gnu, name: linux-x64, runner: ubuntu-24.04 }
-          - { target: aarch64-unknown-linux-gnu, name: linux-arm64, runner: linux-arm64 }
-          - { target: x86_64-apple-darwin, name: darwin-x64, runner: macos-15-intel }
-          - { target: aarch64-apple-darwin, name: darwin-arm64, runner: macos-15 }
+      matrix: ${{ fromJSON(needs.prepare.outputs.binary_matrix) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -100,10 +116,7 @@ jobs:
     if: needs.prepare.outputs.release == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { platform: amd64, runner: ubuntu-24.04 }
-          - { platform: arm64, runner: linux-arm64 }
+      matrix: ${{ fromJSON(needs.prepare.outputs.image_matrix) }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -172,4 +185,11 @@ jobs:
         run: |
           assets=(dist/runway-{linux,darwin}-{x64,arm64}.tar.gz)
           for asset in "${assets[@]}"; do test -s "$asset"; done
-          gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --generate-notes
+          # Main-push and tag-push runs can target the same version: the
+          # release already exists on rerun, so replace its assets instead
+          # of failing with "a release with the same tag name already exists".
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --generate-notes
+          fi

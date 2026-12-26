@@ -222,6 +222,30 @@ impl FromRequestParts<AppState> for AuthUser {
     }
 }
 
+/// Optional authenticated user — for endpoints that are public on an
+/// opt-in basis (e.g. `public_inspect` deployment manifests).
+pub struct OptionalAuth(pub Option<AuthUser>);
+
+impl FromRequestParts<AppState> for OptionalAuth {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let has_bearer = parts
+            .headers
+            .get(axum::http::header::AUTHORIZATION)
+            .is_some();
+        let has_cookie = parts.headers.get(axum::http::header::COOKIE).is_some();
+        if !has_bearer && !has_cookie {
+            return Ok(Self(None));
+        }
+        let user = AuthUser::from_request_parts(parts, state).await?;
+        Ok(Self(Some(user)))
+    }
+}
+
 /// What a restricted `ak_` key may be granted.
 pub const KEY_SCOPES: [&str; 4] = ["read", "deploy", "env", "manage"];
 
@@ -247,6 +271,7 @@ fn key_access<'a>(method: &axum::http::Method, path: &'a str) -> Option<KeyAcces
         // Export carries decrypted env values, not just keys.
         ("projects", "env" | "export") => "env",
         ("projects", r) if r.starts_with("protection/") => "manage",
+        ("deployments", _) if method == axum::http::Method::PATCH => "manage",
         ("projects" | "deployments", _) if read => "read",
         ("projects", "deployments" | "deployments/upload") => "deploy",
         ("projects", r) if r.starts_with("environments/") && r.ends_with("/rollback") => "deploy",
@@ -431,6 +456,13 @@ mod tests {
             ),
             (Method::POST, format!("{p}/domains"), "manage"),
             (Method::GET, "/api/v1/deployments/d1/logs".into(), "read"),
+            (Method::GET, "/api/v1/deployments/d1/source".into(), "read"),
+            (Method::PATCH, "/api/v1/deployments/d1".into(), "manage"),
+            (
+                Method::GET,
+                "/api/v1/deployments/d1/manifest".into(),
+                "read",
+            ),
             (
                 Method::POST,
                 "/api/v1/deployments/d1/promote".into(),

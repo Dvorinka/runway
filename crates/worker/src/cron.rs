@@ -202,12 +202,10 @@ async fn call(ctx: &Ctx, project: &Project, job: &DueJob) -> anyhow::Result<u16>
         .decrypt(job.secret_enc.as_deref().unwrap_or_default())?;
 
     // Redirects would leave the project's host.
-    let http = reqwest::Client::builder()
-        .timeout(HTTP_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?;
+    let http = &ctx.http;
     let mut req = http
         .request(method, url)
+        .timeout(HTTP_TIMEOUT)
         .header("user-agent", "runway-cron/1")
         .header("x-runway-cron-job", &job.id)
         .header("x-runway-cron-timestamp", timestamp.to_string())

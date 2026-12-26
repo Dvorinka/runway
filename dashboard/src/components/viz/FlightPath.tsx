@@ -4,7 +4,7 @@
 import type { Deployment } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { isRunning } from "@/components/ui";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const W = 1000;
 const H = 168;
@@ -68,7 +68,6 @@ function segment(from: number, to: number): string {
   return [start, ...mid, end].map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
 }
 
-const ROUTE_D = `M${S.x} ${S.y} C${C1.x} ${C1.y} ${C2.x.toFixed(1)} ${C2.y.toFixed(1)} ${M.x} ${M.y} L${B.x.toFixed(1)} ${B.y.toFixed(1)}`;
 const RUNWAY_D = `M${A.x.toFixed(1)} ${A.y.toFixed(1)} L${B.x.toFixed(1)} ${B.y.toFixed(1)}`;
 
 export interface Stage {
@@ -100,7 +99,12 @@ export function flightState(
   const running = isRunning(dep.status, dep.conclusion);
   // error.status carries the failing phase when present.
   const errPhase = typeof dep.error === "object" && dep.error ? dep.error.status : null;
-  const phase = failed ? (errPhase ?? "prepare") : dep.status;
+  const phase = failed
+    ? errPhase ??
+      (dep.status === "deploy" || dep.status === "finalize" || dep.status === "prepare"
+        ? dep.status
+        : "prepare")
+    : dep.status;
   // The worker writes a `prepare` step marker when it claims the job;
   // until then a `prepare` row is still waiting at the gate.
   const queued = running && dep.status === "prepare" && !!marks && !marks.prepare;
@@ -164,7 +168,15 @@ export function FlightPath({
   className?: string;
 }) {
   const { states, current, queued } = flightState(dep, marks);
-  const durations = stageDurations(dep, marks ?? {}, Date.now());
+  const running = isRunning(dep.status, dep.conclusion);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    setNow(Date.now());
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [running]);
+  const durations = stageDurations(dep, marks ?? {}, now);
   const motion = queued ? "var(--rw-taxi)" : "var(--rw-intent)";
   const ok = dep.conclusion === "succeeded";
   const failed = states.includes("failed");
@@ -190,7 +202,7 @@ export function FlightPath({
       <div
         className={cn(
           "truncate font-medium",
-          st === "pending" && "text-[#5b6779]",
+          st === "pending" && "text-[#8b96a7]",
           st === "done" && "text-[#e7ebf0]",
           st === "active" && (queued ? "text-[#5b95ff]" : "text-[#ff7a3d]"),
           st === "failed" && "text-[#ff5c63]",
@@ -207,14 +219,19 @@ export function FlightPath({
           <button
             type="button"
             onClick={() => onStageSelect(s.key)}
-            className="group/stage block w-full cursor-pointer rounded-[4px] px-1 py-0.5 transition-colors hover:bg-white/[0.06]"
+            aria-label={`Show ${s.label} logs`}
+            aria-current={st === "active" ? "step" : undefined}
+            className="group/stage block w-full cursor-pointer rounded-[4px] px-1 py-0.5 transition-colors hover:bg-white/[0.06] focus-visible:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a3d]"
           >
             {title}
           </button>
         ) : (
           title
         )}
-        <div className="font-mono text-[11px] text-[#8b96a7]">{durations[i] ?? (st === "pending" ? "" : "\u00a0")}</div>
+        <div className="font-mono text-[11px] text-[#8b96a7]">
+          {durations[i] ?? (st === "pending" ? "" : "\u00a0")}
+          {st === "active" && durations[i] ? " live" : ""}
+        </div>
       </>
     );
   };
@@ -323,7 +340,7 @@ export function FlightPath({
       </svg>
       {/* Labels sit under their stage on wide screens; on phones the
           stages crowd together, so they fall into five even columns. */}
-      <ol className="relative mt-3 hidden h-10 text-[12px] sm:block" aria-hidden>
+      <ol className="relative mt-3 hidden h-10 text-[12px] sm:block" aria-label="Deployment stages">
         {STAGES.map((s, i) => {
           const left = (at(s.at).x / W) * 100;
           const edge = i === 0 ? "left" : i === STAGES.length - 1 ? "right" : "center";
@@ -342,9 +359,9 @@ export function FlightPath({
           );
         })}
       </ol>
-      <ol className="mt-3 grid grid-cols-5 gap-1 text-center text-[11.5px] sm:hidden" aria-hidden>
+      <ol className="mt-3 grid grid-cols-5 gap-0.5 text-center text-[10.5px] sm:hidden" aria-label="Deployment stages">
         {STAGES.map((s, i) => (
-          <li key={s.key} className="min-w-0 truncate">
+          <li key={s.key} className="min-w-0">
             {label(i)}
           </li>
         ))}

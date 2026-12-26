@@ -1,7 +1,8 @@
 import { api } from "@/lib/api";
 import { Ansi } from "@/lib/ansi";
 import { cn } from "@/lib/utils";
-import { ArrowDown, Pause, Play, Search } from "@/components/icons";
+import { Search } from "@/components/icons";
+import { ArrowDown, Pause, Play } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
 
 /** Merged build and runtime log across recent deployments, polled. */

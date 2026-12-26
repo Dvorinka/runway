@@ -3,7 +3,8 @@ import { useTowerData } from "@/lib/tower";
 import { toast } from "@/components/Toast";
 import { Avatar, Button, EmptyState, PageHeader, Segmented, Skeleton, TimeAgo } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { Bell, CheckCheck, CircleCheck, CircleX, HeartCrack, Mail } from "@/components/icons";
+import { Bell } from "@/components/icons";
+import { CheckCheck, CircleCheck, CircleX, HeartCrack, Mail } from "@/components/icons-extra";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 

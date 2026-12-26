@@ -190,7 +190,7 @@ async fn host_project(state: &AppState, headers: &HeaderMap) -> SResult<(Project
     let host = crate::routes::host::request_host(headers);
     let project = crate::routes::host::project_for_host(state, &host)
         .await
-        .map_err(|e| ServiceError::internal(e.1))?
+        .map_err(|e| ServiceError::internal(e.message))?
         .ok_or_else(ServiceError::not_found)?;
     Ok((project, raw_host))
 }

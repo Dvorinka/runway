@@ -1,10 +1,11 @@
-import { api, type Deployment, type Domain, type Project } from "@/lib/api";
+import { api, ApiRequestError, type AffectedItem, type Deployment, type Domain, type Project } from "@/lib/api";
 import { useCached } from "@/lib/cache";
 import { Lamp } from "@/components/brand";
 import { Chip } from "@/components/SettingsShell";
 import { toast } from "@/components/Toast";
 import { Badge, Button, CopyButton, EmptyState, Input, SectionHead } from "@/components/ui";
-import { ArrowUpRight, Globe, Link2 } from "@/components/icons";
+import { ArrowUpRight, Globe } from "@/components/icons";
+import { Link2 } from "@/components/icons-extra";
 import { useEffect, useState } from "react";
 import { Err } from "./shared";
 
@@ -18,6 +19,11 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
   const deps = parentDeps !== undefined ? (parentDeps ?? []) : (fetchedDeps?.deployments ?? []);
   const [hostname, setHostname] = useState("");
   const [error, setError] = useState("");
+  const [pendingRemove, setPendingRemove] = useState<{
+    id: string;
+    hostname: string;
+    affected: AffectedItem[];
+  } | null>(null);
   const [savingPrimary, setSavingPrimary] = useState(false);
   const [savingToolbar, setSavingToolbar] = useState(false);
   const primaryHost = project.primary_url?.replace(/^https?:\/\//, "");
@@ -49,6 +55,22 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
     if (host && !seen.has(host)) {
       seen.add(host);
       auto.push({ label, host });
+    }
+  }
+
+  async function removeDomain(d: Domain, confirmed: boolean) {
+    setError("");
+    try {
+      await api.deleteDomain(id, d.id, confirmed);
+      setPendingRemove(null);
+      toast("Domain removed", "off");
+      load();
+    } catch (e) {
+      if (e instanceof ApiRequestError && e.code === "requires_confirmation") {
+        setPendingRemove({ id: d.id, hostname: d.hostname, affected: e.affected ?? [] });
+      } else {
+        setError(e instanceof Error ? e.message : "failed");
+      }
     }
   }
 
@@ -191,19 +213,35 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
-                        api
-                          .deleteDomain(id, d.id)
-                          .then(() => {
-                            toast("Domain removed", "off");
-                            load();
-                          })
-                          .catch(() => {})
-                      }
+                      onClick={() => removeDomain(d, false)}
                     >
                       Remove
                     </Button>
                   </div>
+                  {pendingRemove?.id === d.id && (
+                    <div className="mt-2 rounded-md border border-destructive/40 p-2 text-xs">
+                      <p className="font-medium">This domain is serving live traffic:</p>
+                      <ul className="mt-1 list-disc pl-5 font-mono">
+                        {pendingRemove.affected.map((a) => (
+                          <li key={`${a.kind}-${a.id}`}>
+                            {a.kind} {a.label} ({a.id})
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-2 flex gap-2">
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => removeDomain(d, true)}
+                        >
+                          Remove anyway
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setPendingRemove(null)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </li>
               );
             })}

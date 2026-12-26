@@ -51,7 +51,7 @@ pub async fn webhook(
             let installation_id = data["installation"]["id"].as_i64().unwrap_or(0);
             match data["action"].as_str().unwrap_or("") {
                 "deleted" | "suspended" | "unsuspended" => {
-                    let status = data["action"].as_str().unwrap();
+                    let status = data["action"].as_str().unwrap_or("");
                     sqlx::query(
                         "UPDATE github_installation SET status = $1 WHERE installation_id = $2",
                     )
@@ -119,7 +119,7 @@ pub async fn webhook(
                         "UPDATE project SET repo_status = $1
                          WHERE repo_id = $2 AND repo_provider = 'github'",
                     )
-                    .bind(data["action"].as_str().unwrap())
+                    .bind(data["action"].as_str().unwrap_or(""))
                     .bind(repo_id)
                     .execute(&state.db)
                     .await?;

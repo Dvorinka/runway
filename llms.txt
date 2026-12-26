@@ -24,6 +24,10 @@
   rewrites, headers, spa_fallback
 - `docs/presets.md` — framework preset + runner image matrix
 - `docs/self-hosting.md` — install, env vars, runner overrides, nodes
+- `docs/limits.md` — real caps, retention, opt-in `INSTANCE_*` quotas
+- `docs/vercel-migration.md` — `vercel.json` mapping + agent prompt
+- `docs/service-plane.md` — `/_runway/*` KV + Blob service plane
+- `docs/webmcp.md` — WebMCP recipe for `api/` handlers
 - `docs/integration-roadmap.md` — GitHub/preview/CI parity plan
 - `ARCHITECTURE.md` `DESIGN.md` `CONTEXT.md` — system map, bets, terms
 

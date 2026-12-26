@@ -3,15 +3,22 @@
 Everything the dashboard does is reachable headless — one REST API,
 three front doors.
 
+## Machine-readable docs
+
+`GET /llms.txt`, `GET /llms-full.txt` (every doc concatenated), and
+`GET /docs.json` (page index + heading anchors). OpenAPI:
+`GET /api/v1/openapi.json`.
+
 ## CLI
 
 ```bash
 runway login                      # browser or API-key auth
-runway link                       # link cwd → project (.runway/project.json)
+runway link [--force]             # link cwd → project (.runway/project.json + .runway/AGENTS.md)
 runway deploy --follow            # upload source, stream build logs
 runway deploy --root ../..        # monorepo: pack the repo root; project
                                   # config.root_directory picks the app subtree
 runway inspect <deployment-id> --json  # status, preview URL, current and previous targets
+runway inspect <deployment-id> --usage # metadata-only manifest + build/artifact/log usage counters
 runway open <deployment-id> --print    # print that deployment's preview URL
 runway logs --follow              # runtime logs (deployment)
 runway logs --project             # merged tail across recent deployments
@@ -43,13 +50,20 @@ runway service disable kv|blob        # disable (retains data; --purge deletes)
 runway service rotate kv|blob [--json]# rotate rk_/rkp_ token pair
 runway service blob ls|rm             # inspect or delete blob objects
 runway service kv ls                  # inspect KV entries
+runway source pull <id> [--out f]     # download the retained upload source tarball
+runway deps [--json]                  # live dependency/self-sufficiency report (superadmin)
+runway doctor --deps [--json]         # preflight plus dependency probes
 ```
 
 `--json` on the read commands (`projects`, `deployments`, `env`,
 `domains`, `cron`, `nodes`, `whoami`, `status`, `stats`, `inspect`, `audit`) prints the raw API
 payload for scripts. Destructive commands (`nodes rm`,
-`domains remove`, `cron rm`) ask for typed confirmation on a TTY and require
-`--yes` when piped.
+`domains remove`, `cron rm`, `service disable --purge`, `service objects rm`)
+ask for typed confirmation on a TTY and require `--yes` when piped. When a
+delete hits the `409 requires_confirmation` gate the CLI prints the affected
+dependents, then asks again (or requires `--yes` non-interactively) before
+retrying with `?confirm=true`. `runway link` also writes
+`.runway/AGENTS.md` (skipped when present unless `--force`).
 
 Auth config: `~/.config/runway`. Install via release tarball, the npm
 wrapper (`npm i -g @tdvorakdev/runway`), or Homebrew
@@ -69,8 +83,9 @@ keys or call `/api/mcp`.
 `POST /api/mcp` speaks JSON-RPC 2.0 (`initialize` / `tools/list` /
 `tools/call`). Tool surface:
 
-Also: `runway doctor [--json]` (API/auth/link preflight) and
-`runway deploy --dry-run` (resolved plan JSON, nothing deployed).
+Also: `runway doctor [--json] [--deps]` (API/auth/link preflight, with
+optional live dependency probes) and `runway deploy --dry-run` (resolved
+plan JSON, nothing deployed).
 
 ## api/ functions
 
@@ -108,16 +123,20 @@ when enabled the build and runtime containers receive only `RUNWAY_*`
 system vars — project env vars are withheld (Vercel parity).
 
 `list_projects`, `get_project`, `list_deployments`, `get_deployment`,
+`get_deployment_manifest`, `get_deployment_source`,
 `get_deployment_logs`, `deployment_stats`, `get_project_usage`, `get_team_usage`, `deploy_project`,
 `cancel_deployment`, `skip_deployment`, `redeploy_deployment`,
 `promote_deployment`, `promotion_diff`, `rollback_environment`, `list_env`, `set_env`,
 `list_domains`, `list_audit`, `export_audit`,
-`list_cron_jobs`, `create_cron_job`, `set_cron_job`, `delete_cron_job`.
+`list_cron_jobs`, `create_cron_job`, `set_cron_job`, `delete_cron_job`,
 `update_project_config`, `create_deploy_hook`, `delete_deploy_hook`,
 `add_domain`, `verify_domain`, `delete_domain`, `list_storage`,
-`list_storage`, `create_storage`, `link_storage`,
-`list_services`, `rotate_service_token`, `list_blob_objects`,
-`delete_blob_object`, `kv_entries` (38 tools total).
+`create_storage`, `link_storage`, `list_services`,
+`rotate_service_token`, `list_blob_objects`, `delete_blob_object`,
+`kv_entries`, `get_platform_dependencies` (41 tools total).
+`get_platform_dependencies` is superadmin-only and returns the same live
+Postgres/Docker/Traefik and runner-override report as
+`GET /api/v1/admin/dependencies`.
 `deploy_project` accepts `idempotency_key`; REST deploy endpoints take
 an `Idempotency-Key` header (same key → `idempotent_replay: true`).
 `get_deployment`, `GET /api/v1/deployments/{id}`, and `runway inspect --json`
@@ -132,15 +151,64 @@ account with the minimum role the automation needs.
 
 ## KERN build executor (optional)
 
-`project.config.build_executor = "kern"` sends static builds to a
-self-hosted KERN fleet instead of the local Docker runner. Required
-server envs: `RUNWAY_KERN_URL`, `RUNWAY_KERN_TOKEN`,
+`project.config.build_executor = "kern"` sends builds to a
+self-hosted KERN fleet instead of the local Docker runner. Credentials
+resolve per team first (`GET/PUT/DELETE /api/v1/teams/{id}/kern`,
+`token` encrypted at rest and never returned), falling back to the
+instance envs `RUNWAY_KERN_URL`, `RUNWAY_KERN_TOKEN`,
 `RUNWAY_KERN_PROJECT` (the KERN project slug dispatches go through).
 `config.kern_labels` (array) selects runners — default
 `["self-hosted","linux","docker"]`, i.e. docker-executor runners, since
-`container.image` is used. Source travels as a content-addressed
-bundle, the artifact returns via `actions/upload-artifact`, and the
-usual SWS serve path takes over — `output_directory` is required.
+`container.image` is used.
+
+- **Static mode** (`output_directory`): source travels as a
+  content-addressed bundle, the `runway-out` artifact returns via
+  `actions/upload-artifact`, and the usual SWS serve path takes over.
+- **Server mode**: the source/install/build steps run on KERN (start
+  command excluded), the built workspace returns as an `app.tgz` inside
+  the artifact, extracts into `data/kernapp/<deployment_id>`, and is
+  bind-mounted at `/app` for a local serve container that runs only the
+  start command.
+- **Dockerfile mode** (`dockerfile_path`) stays local — no remote image
+  builder handoff is implemented.
+
+## Edge metadata headers
+
+Every deployment router injects and overwrites these request headers
+(client-supplied values never pass through):
+`X-Runway-Deployment-Id`, `X-Runway-Project-Id`,
+`X-Runway-Environment`, `X-Runway-Commit-Sha`,
+`X-Runway-Deployment-Url`, `X-Runway-Instance` (the instance
+`APP_HOSTNAME`). Service routers (`/_runway*`) and redirect routers do
+not carry them.
+
+## Manifest and public inspect
+
+`GET /api/v1/deployments/{id}/manifest` returns metadata (`id`,
+`project_id`, `environment_id`, `branch`, `commit_sha`, `preset`,
+`runtime`, `status`, `computed_status`, `conclusion`, `aliases`,
+`env_keys` — key names only, never values) plus `usage`
+(`build_seconds`, `artifact_bytes`, `log_bytes`). It requires read RBAC
+unless `PATCH /api/v1/deployments/{id} {"public_inspect": true}` has
+opted the deployment in (writer RBAC).
+
+## Destructive confirmation
+
+Cascading deletes return `409` with
+`{error, code: "requires_confirmation", affected: [{kind, id, label}]}`
+unless `?confirm=true` is passed: project delete with active
+deployments, domain delete with a live alias route, storage delete with
+linked active projects. Project delete also keeps the typed-name body
+confirm (`{"confirm": "<project name>"}`) on the non-query path.
+
+## Opt-in instance quotas
+
+Set `INSTANCE_MAX_DEPLOYS_PER_DAY_PER_TEAM`,
+`INSTANCE_MAX_CONCURRENT_BUILDS`, or `INSTANCE_BANDWIDTH_CAP_BYTES` to
+enforce admin policy. A rejection is `429` with `Retry-After` and
+`{error, code: "quota_exceeded", bucket, current, limit, resetAt,
+retryAfterSeconds, suggestion}`. Unset means unlimited. Full defaults:
+`docs/limits.md`.
 
 ## Webhooks
 

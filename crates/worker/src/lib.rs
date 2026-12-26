@@ -26,6 +26,7 @@ use runway_core::events::EventBus;
 use runway_core::github::GithubService;
 use runway_core::logs::LogStore;
 use runway_core::Settings;
+use std::sync::Arc;
 
 /// Shared worker context passed to every loop/job.
 #[derive(Clone)]
@@ -38,6 +39,11 @@ pub struct Ctx {
     pub logs: LogStore,
     /// Shared with the API — DB app registration hot-patches both sides.
     pub github: GithubService,
+    /// Pooled outbound HTTP clients (general + short probe).
+    pub http: reqwest::Client,
+    pub http_probe: reqwest::Client,
+    /// Wakes the job loop immediately after in-process enqueues.
+    pub job_notify: Arc<tokio::sync::Notify>,
 }
 
 /// Run all worker loops until shutdown.
@@ -57,6 +63,9 @@ pub async fn run(
         bus: bus.clone(),
         logs: LogStore::new(&settings.data_dir, bus),
         github,
+        http: runway_core::http::client(),
+        http_probe: runway_core::http::probe_client(),
+        job_notify: runway_core::deploy::job_notify(),
     };
 
     // Attach Traefik to edge networks from before a restart, and drop

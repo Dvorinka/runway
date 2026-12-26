@@ -11,42 +11,7 @@ import { Toaster } from "@/components/Toast";
 import { StageBar, stageLabel } from "@/components/viz/StageBar";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { cn, elapsed } from "@/lib/utils";
-import {
-  ArrowLeft,
-  ArrowRightLeft,
-  ArrowUpRight,
-  BarChart3,
-  Bell,
-  BookOpen,
-  Check,
-  ChevronRight,
-  ChevronsUpDown,
-  Clock,
-  FolderKanban,
-  Gauge,
-  Globe,
-  Keyboard,
-  KeyRound,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Monitor,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PieChart,
-  Plus,
-  Rocket,
-  ScrollText,
-  Search,
-  Settings,
-  SquareTerminal,
-  Sun,
-  UserRound,
-  Users,
-  Webhook,
-  X,
-} from "@/components/icons";
+import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, BookOpen, Check, ChevronRight, ChevronsUpDown, Clock, FolderKanban, Gauge, Globe, Keyboard, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PieChart, Plus, Rocket, ScrollText, Search, Settings, SquareTerminal, Sun, UserRound, Users, Webhook, X } from "@/components/icons";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -459,10 +424,9 @@ function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
           </PopoverItem>
           <PopoverItem
             icon={<BookOpen />}
-            hint={<ArrowUpRight className="h-3.5 w-3.5" />}
             onClick={() => {
               close();
-              window.open("https://github.com/Dvorinka/runway/tree/main/docs", "_blank", "noreferrer");
+              nav("/docs");
             }}
           >
             Documentation
@@ -1024,14 +988,13 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
               <Bell className="h-4 w-4" />
               {tower.unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-panel" />}
             </Link>
-            <a
-              href="https://github.com/Dvorinka/runway/tree/main/docs"
-              target="_blank"
-              rel="noreferrer"
+            <Link
+              to="/docs"
+              onPointerEnter={() => prefetchRoute("/docs")}
               className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
             >
-              Docs <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
+              Docs
+            </Link>
           </div>
         </div>
         <main ref={panel} className="min-w-0 lg:flex-1 lg:overflow-y-auto">
@@ -1041,7 +1004,7 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
 
       {paletteMounted && (
         <Suspense fallback={null}>
-          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} isAdmin={me.id === 1} />
         </Suspense>
       )}
       {shortcutsMounted && (

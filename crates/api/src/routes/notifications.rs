@@ -20,7 +20,16 @@ use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
 /// `GET /api/v1/notifications` — newest 50 + unread count.
-pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
+pub async fn list(
+    user: AuthUser,
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> ApiResult<Response> {
+    let cache_key = format!("notifications:{}", user.user.id);
+    if let Some(resp) = crate::routes::api::cached_etag_response(&state, &cache_key, &headers) {
+        return Ok(resp);
+    }
+    let generation = runway_core::events::revision();
     let rows: Vec<serde_json::Value> = sqlx::query_scalar(
         "SELECT json_build_object(
            'id', id, 'type', type, 'title', title, 'body', body,
@@ -37,7 +46,13 @@ pub async fn list(user: AuthUser, State(state): State<AppState>) -> ApiResult<Re
             .bind(user.user.id)
             .fetch_one(&state.db)
             .await?;
-    Ok(Json(json!({ "notifications": rows, "unread": unread })).into_response())
+    crate::routes::api::store_etag_response(
+        &state,
+        cache_key,
+        generation,
+        &headers,
+        &json!({ "notifications": rows, "unread": unread }),
+    )
 }
 
 /// `POST /api/v1/notifications/mark-read` — one (`{id}`) or all read
@@ -62,6 +77,7 @@ pub async fn mark_read(
                 .await?;
         }
     }
+    state.bus.wake_tower("notifications");
     Ok(Json(json!({ "ok": true })).into_response())
 }
 

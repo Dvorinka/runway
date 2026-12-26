@@ -74,3 +74,20 @@ export function cssVars(vars: Record<`--${string}`, string | number>): React.CSS
   // SAFETY: custom properties are valid declarations; React passes them through untouched.
   return vars as React.CSSProperties;
 }
+
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export function scrollIntoViewRespectingMotion(
+  el: Element | null | undefined,
+  options?: ScrollIntoViewOptions,
+): void {
+  el?.scrollIntoView({
+    ...options,
+    behavior: prefersReducedMotion() ? "auto" : (options?.behavior ?? "smooth"),
+  });
+}

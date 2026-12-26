@@ -237,6 +237,9 @@ pub fn self_container_id() -> Option<String> {
 }
 
 /// Id of a running service container (e.g. "traefik") by name match.
+/// Exact container name wins over compose suffix variants, and suffix
+/// matches win over substring matches so an unrelated container such as
+/// `rwqa-traefik` cannot shadow the instance's own `traefik`.
 pub async fn service_container_id(docker: &Docker, name: &str) -> Option<String> {
     let containers = docker
         .list_containers(Some(ListContainersOptions {
@@ -245,20 +248,35 @@ pub async fn service_container_id(docker: &Docker, name: &str) -> Option<String>
         }))
         .await
         .ok()?;
+    let mut best: Option<(u8, String)> = None;
     for c in containers {
         let names = c.names.clone().unwrap_or_default();
-        if names
-            .iter()
-            .any(|n| n.trim_start_matches('/').contains(name))
-        {
-            return c.id;
+        for raw in names {
+            let n = raw.trim_start_matches('/');
+            let rank = if n == name {
+                0
+            } else if n.ends_with(&format!("-{name}-1")) || n.ends_with(&format!("-{name}")) {
+                1
+            } else if n.contains(name) {
+                2
+            } else {
+                continue;
+            };
+            if best.as_ref().is_none_or(|(r, _)| rank < *r) {
+                if let Some(id) = c.id.clone() {
+                    best = Some((rank, id));
+                }
+            }
         }
     }
-    None
+    best.map(|(_, id)| id)
 }
 
 /// Id of the running Traefik container.
 pub async fn traefik_container_id(docker: &Docker) -> Option<String> {
+    if let Some(id) = service_container_id(docker, "traefik").await {
+        return Some(id);
+    }
     let filters = HashMap::from([("label".to_string(), vec!["traefik.enable=true".to_string()])]);
     let containers = docker
         .list_containers(Some(ListContainersOptions {
@@ -274,11 +292,18 @@ pub async fn traefik_container_id(docker: &Docker) -> Option<String> {
 /// Pull an image, draining the progress stream. Cheap when cached.
 pub async fn pull_image(docker: &Docker, image: &str) -> Result<()> {
     use futures::StreamExt;
-    let (from, tag) = image.rsplit_once(':').unwrap_or((image, "latest"));
+    // Digest references (`repo:tag@sha256:...` or `repo@sha256:...`) are a
+    // single fromImage value; splitting on ':' would corrupt them.
+    let (from, tag) = if image.contains('@') {
+        (image.to_string(), None)
+    } else {
+        let (from, tag) = image.rsplit_once(':').unwrap_or((image, "latest"));
+        (from.to_string(), Some(tag.to_string()))
+    };
     let mut stream = docker.create_image(
         Some(CreateImageOptions {
-            from_image: Some(from.to_string()),
-            tag: Some(tag.to_string()),
+            from_image: Some(from),
+            tag,
             ..Default::default()
         }),
         None,

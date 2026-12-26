@@ -102,6 +102,20 @@ fn tools() -> Value {
             READ_ONLY
         ),
         tool(
+            "get_deployment_manifest",
+            "Metadata-only deployment manifest: preset, runtime, aliases, env key names (never values), and usage counters",
+            json!({"type": "object", "required": ["deployment_id"],
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            READ_ONLY
+        ),
+        tool(
+            "get_deployment_source",
+            "Metadata for the retained upload source tarball (availability and REST download path; stream bytes via REST)",
+            json!({"type": "object", "required": ["deployment_id"],
+                   "properties": {"deployment_id": {"type": "string"}}}),
+            READ_ONLY
+        ),
+        tool(
             "deployment_stats",
             "Live container resource snapshot (cpu %, memory, network, pids)",
             json!({"type": "object", "required": ["deployment_id"],
@@ -386,6 +400,12 @@ fn tools() -> Value {
                                   "limit": {"type": "integer", "default": 100}}}),
             READ_ONLY
         ),
+        tool(
+            "get_platform_dependencies",
+            "Live instance self-sufficiency report: Postgres/Docker/Traefik probes, runner override counts, and optional external dependencies (superadmin only)",
+            json!({"type": "object", "properties": {}}),
+            READ_ONLY
+        ),
     ])
 }
 
@@ -618,7 +638,7 @@ pub async fn rpc(
                 Err(e) => Ok(ok(
                     id,
                     json!({
-                        "content": [{ "type": "text", "text": e.1 }],
+                        "content": [{ "type": "text", "text": e.message }],
                         "isError": true,
                     }),
                 )),
@@ -692,6 +712,30 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             let (d, p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
             crate::routes::deployments::deployment_details(state, &d, &p).await
         }
+        "get_deployment_manifest" => {
+            let (d, p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
+            Ok(crate::routes::deployments::manifest_value(state, &d, &p).await)
+        }
+        "get_deployment_source" => {
+            let (d, _p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
+            let archive = d.config.get("source_archive").and_then(|v| v.as_str());
+            let available = archive.is_some_and(|a| {
+                !a.is_empty()
+                    && !a.contains("..")
+                    && a.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                    && std::path::Path::new(&state.settings.data_dir)
+                        .join("uploads")
+                        .join(a)
+                        .exists()
+            });
+            Ok(json!({
+                "deployment_id": d.id,
+                "available": available,
+                "download_path": format!("/api/v1/deployments/{}/source", d.id),
+                "note": "REST streams the tar.gz; MCP returns metadata only",
+            }))
+        }
         "deployment_stats" => {
             let (d, _p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
             let Some(cid) = d.container_id.clone() else {
@@ -726,6 +770,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
         "get_team_usage" => {
             let days = args["days"].as_i64().unwrap_or(30);
             crate::routes::teams::team_usage(state, user_id, arg(args, "team_id")?, days).await
+        }
+        "get_platform_dependencies" => {
+            if !crate::routes::admin::is_superadmin_id(user_id) {
+                return Err(ApiError::forbidden("instance admin required"));
+            }
+            Ok(crate::routes::admin::collect_dependencies(state).await)
         }
         "get_deployment_logs" => {
             let (d, _p) = deployment_for(state, user_id, arg(args, "deployment_id")?).await?;
@@ -866,7 +916,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
                 .collect::<Vec<_>>()))
         }
         "set_env" => {
-            let mut p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let mut p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let items = args["vars"]
                 .as_array()
                 .ok_or_else(|| ApiError::bad_request("vars must be an array"))?;
@@ -912,12 +967,19 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true, "count": vars.len() }))
         }
         "update_project_config" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let patch = args["config"]
                 .as_object()
                 .ok_or_else(|| ApiError::bad_request("config must be an object"))?;
             let mut config = p.config.clone();
-            let cfg = config.as_object_mut().expect("config is object");
+            let cfg = config
+                .as_object_mut()
+                .ok_or_else(|| ApiError::bad_request("project config must be an object"))?;
             for (k, v) in patch {
                 cfg.insert(k.clone(), v.clone());
             }
@@ -929,7 +991,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true, "config": config }))
         }
         "create_deploy_hook" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let name = args["name"].as_str().unwrap_or("default");
             let token = format!("dh_{}", runway_core::slugify::token_hex(16));
             let mut hooks = p
@@ -961,7 +1028,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             }))
         }
         "delete_deploy_hook" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let hook_id = arg(args, "hook_id")?;
             let hooks = p
                 .config
@@ -1074,7 +1146,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true }))
         }
         "add_domain" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let hostname = arg(args, "hostname")?.trim().to_lowercase();
             if hostname.is_empty()
                 || hostname.len() > 253
@@ -1101,7 +1178,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!(domain))
         }
         "verify_domain" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let domain_id = args["domain_id"]
                 .as_i64()
                 .ok_or_else(|| ApiError::bad_request("domain_id must be an integer"))?;
@@ -1121,7 +1203,12 @@ async fn call(state: &AppState, user_id: i64, name: &str, args: &Value) -> ApiRe
             Ok(json!({ "ok": true }))
         }
         "delete_domain" => {
-            let p = project_for(state, user_id, arg(args, "project_id")?).await?;
+            let p = crate::routes::projects::accessible_project_writer(
+                state,
+                user_id,
+                arg(args, "project_id")?,
+            )
+            .await?;
             let domain_id = args["domain_id"]
                 .as_i64()
                 .ok_or_else(|| ApiError::bad_request("domain_id must be an integer"))?;
@@ -1389,7 +1476,7 @@ mod tests {
             HeaderValue::from_static("9999-00-00"),
         );
         assert_eq!(
-            validate_protocol_header(&hdrs).unwrap_err().0,
+            validate_protocol_header(&hdrs).unwrap_err().status,
             StatusCode::BAD_REQUEST
         );
     }
@@ -1414,7 +1501,10 @@ mod tests {
         let mut evil = HeaderMap::new();
         evil.insert(HOST, HeaderValue::from_static("deploy.example.com"));
         evil.insert(ORIGIN, HeaderValue::from_static("https://evil.example.net"));
-        assert_eq!(validate_origin(&evil).unwrap_err().0, StatusCode::FORBIDDEN);
+        assert_eq!(
+            validate_origin(&evil).unwrap_err().status,
+            StatusCode::FORBIDDEN
+        );
     }
 
     #[test]
@@ -1427,20 +1517,20 @@ mod tests {
         assert_eq!(
             touch_mcp_session(&store, &sid, 99, t0 + Duration::from_secs(60))
                 .unwrap_err()
-                .0,
+                .status,
             StatusCode::FORBIDDEN
         );
         assert_eq!(
             delete_mcp_session(&store, &sid, 99, t0 + Duration::from_secs(60))
                 .unwrap_err()
-                .0,
+                .status,
             StatusCode::FORBIDDEN
         );
         assert!(delete_mcp_session(&store, &sid, 7, t0 + Duration::from_secs(60)).is_ok());
         assert_eq!(
             touch_mcp_session(&store, &sid, 7, t0 + Duration::from_secs(61))
                 .unwrap_err()
-                .0,
+                .status,
             StatusCode::NOT_FOUND
         );
 
@@ -1453,7 +1543,7 @@ mod tests {
                 t0 + MCP_SESSION_TTL + Duration::from_secs(1)
             )
             .unwrap_err()
-            .0,
+            .status,
             StatusCode::NOT_FOUND
         );
     }
@@ -1466,7 +1556,9 @@ mod tests {
 
         let missing = HeaderMap::new();
         assert_eq!(
-            require_mcp_session(&store, &missing, 7, t0).unwrap_err().0,
+            require_mcp_session(&store, &missing, 7, t0)
+                .unwrap_err()
+                .status,
             StatusCode::BAD_REQUEST
         );
 
@@ -1479,7 +1571,7 @@ mod tests {
     fn all_tools_have_complete_annotations() {
         let list = tools();
         let arr = list.as_array().expect("tools array");
-        assert_eq!(arr.len(), 38);
+        assert_eq!(arr.len(), 41);
         let mut destructive = 0;
         let mut read_only = 0;
         for entry in arr {

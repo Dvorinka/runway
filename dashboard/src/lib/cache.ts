@@ -7,6 +7,7 @@ interface Entry<T = unknown> {
 
 const DEFAULT_TTL = 15_000;
 const store = new Map<string, Entry>();
+const etags = new Map<string, string>();
 const inflight = new Map<string, Promise<unknown>>();
 const listeners = new Map<string, Set<() => void>>();
 
@@ -20,9 +21,19 @@ export function peek<T>(key: string): T | undefined {
   return store.get(key)?.data as T | undefined;
 }
 
+export function getEtag(key: string): string | undefined {
+  return etags.get(key);
+}
+
+export function setEtag(key: string, etag: string): void {
+  etags.set(key, etag);
+}
+
 export function setCache<T>(key: string, data: T): void {
+  const previous = store.get(key);
   store.set(key, { data, at: Date.now() });
-  notify(key);
+  // 304 refreshes preserve the same object reference; no need to re-render.
+  if (!previous || !Object.is(previous.data, data)) notify(key);
 }
 
 /** Coalesce concurrent identical async requests into a single network round-trip. */
@@ -65,6 +76,7 @@ export function invalidate(prefix?: string): void {
   if (!prefix) {
     const keys = [...new Set([...store.keys(), ...listeners.keys()])];
     store.clear();
+    etags.clear();
     for (const k of keys) notify(k);
     return;
   }
@@ -72,6 +84,7 @@ export function invalidate(prefix?: string): void {
   for (const k of store.keys()) {
     if (k.startsWith(prefix)) {
       store.delete(k);
+      etags.delete(k);
       affected.add(k);
     }
   }
@@ -110,7 +123,11 @@ export function useCached<T>(
       request
         .then((d) => {
           if (activeKey.current !== key || latest.current !== request) return;
-          setSnapshot({ key, data: d, error: null });
+          setSnapshot((prev) =>
+            prev.key === key && Object.is(prev.data, d) && prev.error === null
+              ? prev
+              : { key, data: d, error: null },
+          );
         })
         .catch((e) => {
           if (activeKey.current !== key || latest.current !== request) return;
@@ -132,7 +149,12 @@ export function useCached<T>(
     const onUpdate = () => {
       if (activeKey.current !== key) return;
       const next = peek<T>(key);
-      if (next !== undefined) setSnapshot({ key, data: next, error: null });
+      if (next !== undefined)
+        setSnapshot((prev) =>
+          prev.key === key && Object.is(prev.data, next) && prev.error === null
+            ? prev
+            : { key, data: next, error: null },
+        );
       else load(false);
     };
     let set = listeners.get(key);

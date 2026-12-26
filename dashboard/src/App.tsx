@@ -1,13 +1,13 @@
 import { consumeBootMe, type Me } from "@/lib/api";
 import Layout from "@/components/Layout";
 import { ErrorBoundary } from "@/components/ui";
-import Overview from "@/pages/Overview";
 import { ApproachLights } from "@/components/brand";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 // Overview ships in the entry chunk; Login and every secondary route
 // load on demand so signed-in sessions paint fast.
+const Overview = lazy(() => import("@/pages/Overview"));
 const Login = lazy(() => import("@/pages/Login"));
 const Projects = lazy(() => import("@/pages/Projects"));
 const DeploymentsPage = lazy(() => import("@/pages/Deployments"));
@@ -22,6 +22,7 @@ const NotFound = lazy(() => import("@/pages/NotFound"));
 const StatusPage = lazy(() => import("@/pages/Status"));
 const ActivityPage = lazy(() => import("@/pages/Activity"));
 const UsagePage = lazy(() => import("@/pages/Usage"));
+const DocsPage = lazy(() => import("@/pages/Docs"));
 
 const pageFallback = (
   <div className="flex min-h-[50vh] items-center justify-center">
@@ -101,6 +102,8 @@ function Authed({ me, loading }: { me: Me | null; loading: boolean }) {
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/usage" element={<UsagePage />} />
         <Route path="/settings" element={<SettingsPage me={me} />} />
+        <Route path="/docs" element={<DocsPage />} />
+        <Route path="/docs/:slug" element={<DocsPage />} />
         {/* Already signed in — /login bounces home instead of 404ing. */}
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />
