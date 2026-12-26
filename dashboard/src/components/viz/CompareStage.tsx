@@ -80,7 +80,15 @@ export function CompareStage({ before, after }: { before: Side; after: Side }) {
       >
         {width > 0 && (
           <>
-            <div className="absolute inset-0">{site(before)}</div>
+            <div
+              className="absolute inset-0"
+              style={{
+                clipPath: `polygon(0 0, ${x + half}px 0, ${x - half}px ${height}px, 0 ${height}px)`,
+                transition: roll && `clip-path ${roll}`,
+              }}
+            >
+              {site(before)}
+            </div>
             <div
               className="absolute inset-0 bg-raised"
               style={{

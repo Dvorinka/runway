@@ -243,7 +243,7 @@
                 <div class="rw-card"><div class="rw-stat-k">Pageviews</div><div class="rw-stat-v">${an.views || 0}</div></div>
                 <div class="rw-card"><div class="rw-stat-k">Visitors</div><div class="rw-stat-v">${an.visitors || 0}</div></div>
               </div>
-              <div class="rw-muted" style="margin-top:4px;font-size:11px">This path: ${an.path_views || 0} views</div>
+              <div class="rw-muted" style="margin-top:4px;font-size:12.5px">This path: ${an.path_views || 0} views</div>
             ` : `<p class="rw-empty">Web analytics is off. <a href="${pUrl}?tab=analytics" target="_blank" rel="noreferrer">Enable in dashboard</a>.</p>`}
           </div>
           <div>
@@ -261,7 +261,7 @@
       } else if (activeTab === "deployments") {
         const recent = (state.recent_deployments || []).map((r) => `
           <a class="rw-row" href="${dash}/deployments/${encodeURIComponent(r.id)}" target="_blank" rel="noreferrer">
-            <span class="${lampClass(r)}"></span>
+            <span class="${lampClass(r)}" role="img" aria-label="${esc(statusLabel(r))}" title="${esc(statusLabel(r))}"></span>
             <span class="rw-row-main">
               <span class="rw-row-title">${esc(r.commit_message || r.commit_sha?.slice(0, 7) || r.id.slice(0, 7))}</span>
               <span class="rw-row-meta"><span class="rw-mono">${esc(r.commit_sha?.slice(0, 7))}</span><span>${esc(r.environment_id)}</span><span>${esc(timeAgo(r.created_at))}</span></span>
@@ -310,7 +310,7 @@
         ];
         tabContent = `
           <div class="rw-links">
-            ${tabs.map(([label, q]) => `<a class="rw-link" href="${pUrl}${q}" target="_blank" rel="noreferrer"><span>${label}</span><span class="rw-muted">-</span></a>`).join("")}
+            ${tabs.map(([label, q]) => `<a class="rw-link" href="${pUrl}${q}" target="_blank" rel="noreferrer"><span>${label}</span></a>`).join("")}
           </div>
           <div>
             <div class="rw-section-label"><span>Copy</span></div>
@@ -327,7 +327,7 @@
               <button class="rw-btn" data-act="hide" type="button">Hide for session</button>
               <button class="rw-btn rw-btn-danger" data-act="logout" type="button">Sign out</button>
             </div>
-            <p class="rw-muted" style="margin:6px 0 0;font-size:10.5px">Shortcut: Alt+Shift+R toggles this panel on any Runway site.</p>
+            <p class="rw-muted" style="margin:6px 0 0;font-size:12px">Shortcut: Alt+Shift+R toggles this panel on any Runway site.</p>
           </div>
         `;
       }
@@ -337,7 +337,7 @@
           <div class="rw-head">
             <div class="rw-head-top">
               <div class="rw-title-wrap">
-                <span class="${lampClass(d)}"></span>
+                <span class="${lampClass(d)}" role="img" aria-label="${esc(statusLabel(d))}" title="${esc(statusLabel(d))}"></span>
                 <span class="rw-title">${esc(p.name)}</span>
               </div>
               <div class="rw-head-actions">
@@ -371,7 +371,7 @@
       ${bodyHtml}
       <button class="rw-pill" data-act="toggle" type="button" aria-expanded="${expanded ? "true" : "false"}" aria-label="Toggle Runway toolbar">
         ${MARK_SVG}
-        <span class="${lampClass(d)}"></span>
+        <span class="${lampClass(d)}" role="img" aria-label="${esc(statusLabel(d))}" title="${esc(statusLabel(d))}"></span>
         <span>${esc(p.name)}</span>
         <span class="rw-chip${envId === "prod" ? " rw-chip-prod" : ""}">${esc(envId)}</span>
         ${sha ? `<span class="rw-mono rw-muted">${esc(sha)}</span>` : ""}

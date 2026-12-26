@@ -174,13 +174,13 @@ function MarkdownView({ body, currentPath, knownPaths }: { body: string; current
         i++;
         const raw = code.join("\n");
         out.push(
-          <div key={key++} className="terminal group relative my-4 overflow-hidden rounded-card">
-            <div className="flex items-center justify-between border-b border-[var(--t-rule)] px-3 py-1.5 text-[11px] text-[var(--t-muted)]">
+          <div key={key++} className="group relative my-4 overflow-hidden rounded-card bg-sunken">
+            <div className="flex items-center justify-between border-b border-border px-4 py-1.5 text-[12px] text-muted-foreground">
               <span className="font-mono">{lang || "text"}</span>
               <CopyButton
                 value={raw}
                 label="Copy code block"
-                className="h-6 w-6 text-[var(--t-muted)] hover:bg-white/10 hover:text-white"
+                className="h-6 w-6"
               />
             </div>
             <pre className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-foreground">

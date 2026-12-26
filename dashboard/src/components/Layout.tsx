@@ -355,9 +355,9 @@ function YourServer() {
       {data ? (
         <span className="mt-1 grid grid-cols-[1fr_auto] text-muted-foreground tabular">
           <span>Containers</span>
-          <span>{data.containers.count}</span>
+          <span className="text-right">{data.containers.count}</span>
           <span>Images</span>
-          <span>{fmtBytes(data.images.size)}</span>
+          <span className="text-right">{fmtBytes(data.images.size)}</span>
         </span>
       ) : (
         <span className="mt-1 block text-muted-foreground">Docker is not reachable</span>
