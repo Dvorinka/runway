@@ -55,7 +55,6 @@ export function Popover({
       <button
         ref={button}
         type="button"
-        aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid={testId}

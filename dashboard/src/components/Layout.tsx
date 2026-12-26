@@ -342,6 +342,7 @@ function VersionLine() {
 function YourServer() {
   const { data, error } = useCached("/api/v1/admin/system", api.adminSystem, { ttl: 600_000 });
   if (!data && !error) return null;
+  const dockerUp = !!data && data.available !== false;
   return (
     <Link
       to="/settings#account-system"
@@ -350,9 +351,9 @@ function YourServer() {
     >
       <span className="flex items-center justify-between font-medium">
         Your server
-        <Lamp tone={data ? "go" : "hold"} size={13} label={data ? "Docker is reachable" : "Docker is not reachable"} />
+        <Lamp tone={dockerUp ? "go" : "hold"} size={13} label={dockerUp ? "Docker is reachable" : "Docker is not reachable"} />
       </span>
-      {data ? (
+      {dockerUp ? (
         <span className="mt-1 grid grid-cols-[1fr_auto] text-muted-foreground tabular">
           <span>Containers</span>
           <span className="text-right">{data.containers.count}</span>
@@ -360,7 +361,7 @@ function YourServer() {
           <span className="text-right">{fmtBytes(data.images.size)}</span>
         </span>
       ) : (
-        <span className="mt-1 block text-muted-foreground">Docker is not reachable</span>
+        <span className="mt-1 block text-muted-foreground">Docker is not reachable on this host</span>
       )}
     </Link>
   );
@@ -384,6 +385,8 @@ function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
             open ? "bg-foreground/[0.06]" : "hover:bg-foreground/[0.05]",
           )}
         >
+          <span className="sr-only">Account menu: </span>
+          {collapsed && <span className="sr-only">{name}</span>}
           <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-[22px] w-[22px] text-[10.5px]" />
           {!collapsed && (
             <>
@@ -519,6 +522,8 @@ function ProjectSwitcher({ id, tower, collapsed, tab }: { id: string; tower: Tow
             open && !collapsed && "shadow-lift",
           )}
         >
+          <span className="sr-only">Switch project: </span>
+          {collapsed && <span className="sr-only">{cur?.name ?? "Project"}</span>}
           <Avatar kind="project" id={id} name={cur?.name ?? "?"} hasAvatar={cur?.has_avatar} className="h-6 w-6 text-[11px]" />
           {!collapsed && (
             <>

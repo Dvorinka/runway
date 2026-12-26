@@ -360,6 +360,15 @@ export interface DependencyItem {
   replacement: string;
 }
 
+export interface AdminSystem {
+  available: boolean;
+  reason?: string | null;
+  images: { count: number; size: number };
+  containers: { count: number; size: number };
+  volumes: { count: number; size: number };
+  build_cache: { count: number; size: number };
+}
+
 export interface PlatformDependencies {
   summary: {
     self_sufficiency_pct: number;
@@ -372,7 +381,7 @@ export interface PlatformDependencies {
     docker_ms: number | null;
     docker_version: string | null;
     traefik_up: boolean;
-    devpush_runners_remaining: number;
+    runner_images_remaining: number;
     total_runners: number;
     overrides_active: number;
   };
@@ -919,10 +928,7 @@ export const api = {
       method: "DELETE",
     }),
 
-  adminSystem: () =>
-    req<Record<"images" | "containers" | "volumes" | "build_cache", { count: number; size: number }>>(
-      "/api/v1/admin/system",
-    ),
+  adminSystem: () => req<AdminSystem>("/api/v1/admin/system"),
   adminDependencies: () => req<PlatformDependencies>("/api/v1/admin/dependencies"),
 
   nodes: () => req<{ nodes: RemoteNode[] }>("/api/v1/admin/nodes"),

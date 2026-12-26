@@ -767,11 +767,14 @@ async fn security_headers(mut res: axum::response::Response) -> axum::response::
             // cloudflareinsights: beacon injected by the Cloudflare proxy.
             // https:/http: on connect-src + frame-src: deployment previews
             // embed and probe arbitrary operator-controlled origins.
+            // https:/http: on img-src: the fallback OG card renders metadata
+            // image URLs captured by the preview probe (validated by
+            // parseHttpUrl, no referrer); scripts remain blocked.
             // github.com on form-action: the App manifest flow POSTs to
             // github.com/settings/apps/new.
             HeaderValue::from_static(
                 "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; \
-         style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+         style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; \
          connect-src 'self' https: http:; font-src 'self'; object-src 'none'; \
          base-uri 'self'; form-action 'self' https://github.com; \
          frame-src 'self' https: http:; frame-ancestors 'none'",
@@ -798,6 +801,18 @@ mod tests {
     use axum::response::sse::{Event, KeepAlive, Sse};
     use axum::response::IntoResponse;
     use std::convert::Infallible;
+
+    #[tokio::test]
+    async fn dashboard_csp_allows_only_bounded_og_image_sources() {
+        let dashboard = security_headers(axum::response::Html("Dashboard").into_response()).await;
+        let policy = dashboard.headers()["content-security-policy"]
+            .to_str()
+            .unwrap();
+        assert!(policy.contains("img-src 'self' data: https: http:;"));
+        assert!(!policy.contains("img-src *"));
+        assert!(!policy.contains("script-src 'self' 'unsafe-inline'"));
+        assert!(policy.contains("object-src 'none'"));
+    }
 
     #[tokio::test]
     async fn only_the_site_toolbar_has_a_frame_allowlist() {

@@ -507,8 +507,8 @@ function JobQueue() {
                 j.status === "failed" ? "border-destructive/30" : "border-border"
               }`}
             >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${jobDot(j.status)}`} />
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${jobDot(j.status)}`} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2">
                     <span className="font-mono text-muted-foreground">#{j.id}</span>
@@ -527,19 +527,16 @@ function JobQueue() {
                       {j.status}
                     </Badge>
                   </div>
-                  <div className="mt-0.5 truncate text-muted-foreground">
+                  <div className="mt-0.5 text-muted-foreground">
                     {timeAgo(j.updated_at)}
                     {j.attempts > 0 &&
                       `, ${j.attempts} attempt${j.attempts === 1 ? "" : "s"}`}
-                    {j.last_error && (
-                      <span className="text-stop/80" title={j.last_error}>
-                        {", "}
-                        {j.last_error.length > 120
-                          ? `${j.last_error.slice(0, 120)}…`
-                          : j.last_error}
-                      </span>
-                    )}
                   </div>
+                  {j.last_error && (
+                    <p className="mt-1 break-words text-stop" title={j.last_error}>
+                      {j.last_error}
+                    </p>
+                  )}
                 </div>
               </div>
               {j.status === "failed" && (
@@ -967,7 +964,7 @@ function AirspaceDependencies() {
               <span>External active: {s.external_active_count}</span>
               <span>Dormant optional: {s.external_optional_off_count}</span>
               <span>
-                devpush runners remaining: {s.devpush_runners_remaining}/{s.total_runners}
+                runner images remaining: {s.runner_images_remaining}/{s.total_runners}
               </span>
               <span>Runner overrides active: {s.overrides_active}</span>
             </div>
@@ -1069,20 +1066,30 @@ function AirspaceDependencies() {
 
 function System() {
   const [data, setData] = useState<Awaited<ReturnType<typeof api.adminSystem>> | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
+
+  function load() {
+    setError(false);
+    api
+      .adminSystem()
+      .then(setData)
+      .catch(() => setError(true));
+  }
 
   useEffect(() => {
-    api.adminSystem().then(setData).catch((e) => setError(e.message));
+    load();
   }, []);
 
-  const rows: [string, string][] = data
-    ? [
-        ["Images", `${data.images.count}, ${fmtBytes(data.images.size)}`],
-        ["Containers", `${data.containers.count}, ${fmtBytes(data.containers.size)}`],
-        ["Volumes", `${data.volumes.count}, ${fmtBytes(data.volumes.size)}`],
-        ["Build cache", `${data.build_cache.count}, ${fmtBytes(data.build_cache.size)}`],
-      ]
-    : [];
+  const rows: [string, string][] =
+    data && data.available !== false
+      ? [
+          ["Images", `${data.images.count}, ${fmtBytes(data.images.size)}`],
+          ["Containers", `${data.containers.count}, ${fmtBytes(data.containers.size)}`],
+          ["Volumes", `${data.volumes.count}, ${fmtBytes(data.volumes.size)}`],
+          ["Build cache", `${data.build_cache.count}, ${fmtBytes(data.build_cache.size)}`],
+        ]
+      : [];
+  const unavailable = error || (data !== null && data.available === false);
 
   return (
     <Card className="p-5">
@@ -1090,9 +1097,18 @@ function System() {
         Host-node footprint from <code className="font-mono">docker system df</code>: runner
         images and build cache accumulate with every deploy.
       </SectionHead>
-      {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
       {data === null && !error && <Skeleton className="h-24" />}
-      {data && (
+      {unavailable && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-sunken px-3.5 py-3 text-[13px] text-muted-foreground">
+          <span>
+            Docker is not reachable on this host. Disk usage appears when the daemon is running.
+          </span>
+          <Button variant="outline" size="sm" onClick={load}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {rows.length > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {rows.map(([label, value]) => (
             <div key={label} className="rounded-md border border-border p-3">

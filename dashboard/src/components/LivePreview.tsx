@@ -186,6 +186,8 @@ export function LivePreview({
                   <img
                     src={ogImage}
                     alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
                     onError={() => setOgImgFailed(true)}
                     className="h-28 w-full object-cover"
                   />

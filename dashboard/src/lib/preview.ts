@@ -64,6 +64,47 @@ export function siteThumbSkeleton(
   return Boolean(deploymentId) && (!seen || (probe === undefined && !error));
 }
 
+/** Room to clear the split's slanted left edge plus the page's own left
+ *  gutter at the current scale. */
+export function siteThumbPad(
+  height: number,
+  thumbWidth: number,
+  pageWidth = 1280,
+  pageGutter = 32,
+): number {
+  const run = Math.max(0, height) * 0.3424;
+  if (thumbWidth <= 0) return Math.ceil(run);
+  const scaleAtRun = Math.max(0, (thumbWidth - run) / Math.max(1, pageWidth));
+  return Math.min(
+    Math.ceil(thumbWidth),
+    Math.ceil(run + pageGutter * scaleAtRun),
+  );
+}
+
+export interface SiteThumbFallback {
+  reason: string | null;
+  status: number | null;
+  contentType: string | null;
+}
+
+/** What to say when a SiteThumb cannot frame a site: the blocking reason
+ *  (from the frame policy or the preview probe) plus status metadata. */
+export function siteThumbFallback(
+  decision: FrameDecision | null | undefined,
+  probe:
+    | { status?: number | null; content_type?: string | null; reason?: string | null }
+    | null
+    | undefined,
+): SiteThumbFallback {
+  const reason =
+    decision && !decision.ok ? decision.reason : probe?.reason || null;
+  const status = probe?.status ?? null;
+  const contentType = probe?.content_type
+    ? probe.content_type.split(";")[0]
+    : null;
+  return { reason, status, contentType };
+}
+
 /** Decide whether an untrusted site can be framed and with what sandbox.
  * Scripts are never allowed inside the frame: script-dependent sites get
  * a clear Open site fallback instead of allow-scripts + allow-same-origin. */

@@ -74,7 +74,7 @@ function ProductionCard({ prod, live, facts, preset }: { prod: Deployment; live:
             primary
             preset={preset}
             pageWidth={device === "phone" ? 390 : 1280}
-            pad={wide && device === "desktop" ? 118 : 0}
+            slantHeight={wide && device === "desktop" ? 436 : null}
             label="Production"
           />
         </div>

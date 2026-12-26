@@ -2465,8 +2465,8 @@ fn print_dependencies(report: &Value) {
         },
     );
     println!(
-        "runners: {} devpush remaining / {} total, {} overrides active",
-        s["devpush_runners_remaining"].as_u64().unwrap_or(0),
+        "runner images: {} remaining / {} total, {} overrides active",
+        s["runner_images_remaining"].as_u64().unwrap_or(0),
         s["total_runners"].as_u64().unwrap_or(0),
         s["overrides_active"].as_u64().unwrap_or(0),
     );

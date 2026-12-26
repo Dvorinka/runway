@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui";
 import { useWidth } from "@/lib/useWidth";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
-import { decideSiteFrame, parseHttpUrl, scriptsRequired, siteThumbSkeleton } from "@/lib/preview";
+import { decideSiteFrame, parseHttpUrl, scriptsRequired, siteThumbFallback, siteThumbPad, siteThumbSkeleton } from "@/lib/preview";
 
 function useSeen<T extends HTMLElement>(ref: React.RefObject<T | null>): boolean {
   const [seen, setSeen] = useState(false);
@@ -56,7 +56,7 @@ export function SiteThumb({
   primary = false,
   preset,
   label,
-  pad = 0,
+  slantHeight,
   pageWidth = 1280,
   scripts,
   className,
@@ -68,8 +68,8 @@ export function SiteThumb({
   preset?: string | null;
   /** Said in place of the picture when there is none. */
   label: string;
-  /** Room left clear on the left, in px, so a slanted edge cuts nothing. */
-  pad?: number;
+  /** Height of the enclosing RunwaySplit, used to derive padding for its slant. */
+  slantHeight?: number | null;
   /** How wide a window the site thinks it is in. */
   pageWidth?: number;
   /** Force the script-dependent fallback in addition to preset/probe metadata. */
@@ -81,6 +81,8 @@ export function SiteThumb({
   const [loaded, setLoaded] = useState(false);
   const { probe, src, decision, error } = useSite(seen ? deploymentId : null, primary, { scripts, preset });
   const og = probe?.og;
+  const fallback = siteThumbFallback(decision, probe);
+  const pad = slantHeight ? siteThumbPad(slantHeight, width, pageWidth) : 0;
   const scale = Math.max(0, width - pad) / pageWidth;
   const openHref =
     decision && !decision.ok
@@ -125,14 +127,15 @@ export function SiteThumb({
       ) : (
         <span className="absolute inset-0 flex flex-col items-end justify-end gap-0.5 p-4 text-right text-[12.5px] text-muted-foreground">
           <span className="text-[13.5px] font-medium text-foreground">{og?.title || label}</span>
-          {decision && !decision.ok ? (
-            <span>{decision.reason}</span>
-          ) : probe?.content_type ? (
+          {fallback.reason && <span>{fallback.reason}</span>}
+          {fallback.status !== null && (
             <span className="font-mono text-[12px]">
-              {probe.status} {probe.content_type.split(";")[0]}
+              {fallback.status}
+              {fallback.contentType ? ` ${fallback.contentType}` : ""}
             </span>
-          ) : (
-            <span>{probe?.status && probe.status >= 400 ? `Answers with ${probe.status}` : probe?.reason || "No picture of this site"}</span>
+          )}
+          {!fallback.reason && fallback.status === null && (
+            <span>No picture of this site</span>
           )}
           {openHref && (
             <a

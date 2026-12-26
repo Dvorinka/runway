@@ -65,7 +65,7 @@ Control classes:
 ### External touches
 
 - **`@sentry/react`**: dynamically imported only when `VITE_SENTRY_DSN` is supplied at build time (`dashboard/src/main.tsx`). Compatible with self-hosted Rustrak or Sentry.
-- **CSP allowlist (`crates/api/src/lib.rs`)**: `script-src` allows `https://static.cloudflareinsights.com` so Cloudflare-proxied instances do not trip CSP errors when Cloudflare injects its beacon. Remove if you never proxy through Cloudflare.
+- **CSP allowlist (`crates/api/src/lib.rs`)**: `script-src` allows `https://static.cloudflareinsights.com` so Cloudflare-proxied instances do not trip CSP errors when Cloudflare injects its beacon (remove that source if you never proxy through Cloudflare). `img-src 'self' data: https: http:` lets the fallback OG preview card load metadata image URLs captured by the preview probe; they are validated as absolute http(s) URLs and use `referrerPolicy="no-referrer"` with no script execution.
 - **Third-party analytics presets (`dashboard/src/pages/project/analytics.tsx`)**: templates for Umami (`cloud.umami.is`), Rybbit (`app.rybbit.io`), Plausible (`plausible.io`), and Google Site Verification meta tags. Completely dormant unless a project owner pastes them in.
 - **Secondary documentation source link**: the in-app `/docs` viewer provides an optional link to `https://github.com/Dvorinka/runway` for browsing raw files; primary navigation stays on-instance.
 

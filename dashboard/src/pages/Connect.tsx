@@ -245,7 +245,12 @@ export default function ConnectPage() {
               <span className="shrink-0 text-[11.5px] text-muted-foreground">token placeholder</span>
             )}
           </div>
-          <pre className="max-h-[430px] min-w-0 overflow-auto rounded-control bg-sunken p-3.5 font-mono text-[12px] leading-[1.65] text-foreground">
+          <pre
+            tabIndex={0}
+            role="region"
+            aria-label={`${config.file} configuration`}
+            className="max-h-[430px] min-w-0 overflow-auto rounded-control bg-sunken p-3.5 font-mono text-[12px] leading-[1.65] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+          >
             <code>{config.code}</code>
           </pre>
           <p className="mt-3 text-[12.5px] text-muted-foreground">

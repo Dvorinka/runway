@@ -1211,7 +1211,8 @@ function DeploymentDetail({ id }: { id: string }) {
                 <CopyButton value={`runway inspect ${dep.id}`} label="Copy CLI inspection command" className="-mr-1 ml-auto h-6 w-6" />
               </span>
             </Fact>
-            <div className="border-t border-border pt-5" data-testid="flight-manifest">
+          </dl>
+          <div className="mt-5 border-t border-border pt-5" data-testid="flight-manifest">
               <div className="flex items-center justify-between gap-3 text-[14px]">
                 Public details
                 <Switch
@@ -1243,8 +1244,7 @@ function DeploymentDetail({ id }: { id: string }) {
                   <Download /> {sourceBusy ? "Preparing..." : "Download source"}
                 </Button>
               )}
-            </div>
-          </dl>
+          </div>
         </aside>
       </div>
     </Page>

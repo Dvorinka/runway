@@ -94,6 +94,9 @@ export default function ProjectPage() {
     project && url && toolbarOn
       ? `/api/v1/projects/${project.id}/site-toolbar/launch?url=${encodeURIComponent(url)}`
       : url;
+  // The empty overview keeps its one primary action inside the empty card.
+  const emptyOverview =
+    tab === "overview" && deps !== null && deps.length === 0;
 
   const actions = project && (
     <div className="flex items-center gap-2">
@@ -104,7 +107,7 @@ export default function ProjectPage() {
           </Button>
         </a>
       )}
-      <DeployButton project={project} />
+      {!emptyOverview && <DeployButton project={project} />}
     </div>
   );
 
