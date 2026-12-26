@@ -1571,6 +1571,13 @@ mod tests {
     fn all_tools_have_complete_annotations() {
         let list = tools();
         let arr = list.as_array().expect("tools array");
+        let serialized = serde_json::to_string(&list).unwrap();
+        println!(
+            "MCP_METRICS tools={} bytes={} approx_tokens={}",
+            arr.len(),
+            serialized.len(),
+            serialized.len() / 4
+        );
         assert_eq!(arr.len(), 41);
         let mut destructive = 0;
         let mut read_only = 0;

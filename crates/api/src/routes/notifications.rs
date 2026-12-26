@@ -25,27 +25,37 @@ pub async fn list(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
 ) -> ApiResult<Response> {
-    let cache_key = format!("notifications:{}", user.user.id);
+    let cache_key = format!(
+        "notifications:{}:{}",
+        user.user.id,
+        user.cache_identity()
+    );
     if let Some(resp) = crate::routes::api::cached_etag_response(&state, &cache_key, &headers) {
         return Ok(resp);
     }
     let generation = runway_core::events::revision();
+    let project_scope = user.project_scope();
     let rows: Vec<serde_json::Value> = sqlx::query_scalar(
         "SELECT json_build_object(
            'id', id, 'type', type, 'title', title, 'body', body,
            'link', link, 'read', read, 'created_at', created_at,
            'team_id', team_id, 'project_id', project_id)
-         FROM notification WHERE user_id = $1
+         FROM notification
+         WHERE user_id = $1 AND ($2::text IS NULL OR project_id = $2)
          ORDER BY created_at DESC LIMIT 50",
     )
     .bind(user.user.id)
+    .bind(project_scope)
     .fetch_all(&state.db)
     .await?;
-    let (unread,): (i64,) =
-        sqlx::query_as("SELECT count(*) FROM notification WHERE user_id = $1 AND NOT read")
-            .bind(user.user.id)
-            .fetch_one(&state.db)
-            .await?;
+    let (unread,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM notification
+         WHERE user_id = $1 AND NOT read AND ($2::text IS NULL OR project_id = $2)",
+    )
+    .bind(user.user.id)
+    .bind(project_scope)
+    .fetch_one(&state.db)
+    .await?;
     crate::routes::api::store_etag_response(
         &state,
         cache_key,

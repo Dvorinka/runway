@@ -117,15 +117,21 @@ pub async fn index(
     // None = no time bound; the window only narrows what `limit` returns.
     let hours = q.hours.map(|h| h.clamp(1, 24 * 90) as i32);
     let cache_key = format!(
-        "deployments:{}:{limit}:{}",
+        "deployments:{}:{}:{limit}:{}",
         user.user.id,
+        user.cache_identity(),
         hours.unwrap_or(0)
     );
     if let Some(resp) = crate::routes::api::cached_etag_response(&state, &cache_key, &headers) {
         return Ok(resp);
     }
     let generation = runway_core::events::revision();
-    let projects = crate::routes::projects::user_projects(&state, user.user.id).await?;
+    let projects = crate::routes::projects::user_projects_scoped(
+        &state,
+        user.user.id,
+        user.project_scope(),
+    )
+    .await?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let by_id: std::collections::HashMap<&str, &Project> =
         projects.iter().map(|p| (p.id.as_str(), p)).collect();

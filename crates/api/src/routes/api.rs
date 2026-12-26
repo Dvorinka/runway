@@ -20,7 +20,7 @@ use crate::routes::projects::accessible_project;
 use crate::state::AppState;
 
 // ---------------------------------------------------------------------------
-// Weak ETag JSON responses (private, cookie-scoped)
+// Weak ETag JSON responses (private, cookie and bearer scoped)
 // ---------------------------------------------------------------------------
 
 /// Weak ETag comparison per RFC 9110: ignore the W/ prefix and compare the
@@ -52,7 +52,7 @@ fn etag_response(headers: &HeaderMap, etag: &str, bytes: Vec<u8>) -> ApiResult<R
         .header(CONTENT_TYPE, "application/json")
         .header(ETAG, etag)
         .header(CACHE_CONTROL, "private, no-cache")
-        .header(VARY, "Cookie");
+        .header(VARY, "Cookie, Authorization");
     let response = if matched {
         builder
             .body(axum::body::Body::empty())
@@ -67,7 +67,8 @@ fn etag_response(headers: &HeaderMap, etag: &str, bytes: Vec<u8>) -> ApiResult<R
 
 /// Serialize a JSON body once, attach a weak ETag and answer `304 Not
 /// Modified` when the client already has it. Always private/no-cache
-/// with `Vary: Cookie` so shared caches never mix sessions.
+/// with `Vary: Cookie, Authorization` so shared caches never mix cookie
+/// sessions and bearer-authenticated API key principals.
 #[cfg(test)]
 pub(crate) fn json_etag_response(headers: &HeaderMap, body: Value) -> ApiResult<Response> {
     let bytes = serde_json::to_vec(&body).map_err(ApiError::internal)?;
@@ -641,7 +642,7 @@ mod tests {
         );
         assert_eq!(
             first.headers().get(VARY).and_then(|v| v.to_str().ok()),
-            Some("Cookie")
+            Some("Cookie, Authorization")
         );
         let etag = first
             .headers()
