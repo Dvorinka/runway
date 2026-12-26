@@ -1,0 +1,198 @@
+/* Runway showcase studio boards. Exact dashboard tokens from
+   dashboard/DESIGN.md; local fonts are embedded by compose.mjs. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: var(--canvas); }
+body {
+  font-family: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  color: var(--ink);
+}
+.dark {
+  --canvas: #090908; --surface: #151513; --raised: #20201d; --rule: #272724;
+  --ink: #f4f3ef; --muted: #a8a79f; --faint: #918f87;
+  --intent: #ff4d00; --intent-ink: #ff8a55;
+  --go: #5fcf9a; --stop: #ff7168; --hold: #f2b24a; --taxi: #8bb2ff; --lamp-off: #84837b;
+  --bezel: #20201d;
+  --shadow-phone: 0 0 0 1px rgb(244 243 239 / 0.13), 0 20px 48px -8px rgb(0 0 0 / 0.8);
+  --shadow-window: 0 0 0 1px rgb(244 243 239 / 0.06);
+}
+.light {
+  --canvas: #ecebe7; --surface: #fcfcfa; --raised: #e3e2dd; --rule: #dcdbd5;
+  --ink: #161614; --muted: #55544d; --faint: #64635b;
+  --intent: #ff4d00; --intent-ink: #a83000;
+  --go: #0e6f47; --stop: #bc2116; --hold: #835000; --taxi: #2154bd; --lamp-off: #7d7c73;
+  --bezel: #161614;
+  --shadow-phone: 0 0 0 1px rgb(22 22 20 / 0.12), 0 18px 44px -16px rgb(22 22 20 / 0.32);
+  --shadow-window: 0 0 0 1px rgb(22 22 20 / 0.05);
+}
+.mono { font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace; }
+
+.board {
+  position: relative;
+  width: 1600px;
+  padding: 30px 52px 22px;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--ink);
+  overflow: hidden;
+}
+.top { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex: none; height: 26px; }
+.top .logo { display: flex; align-items: center; height: 26px; }
+.top .logo svg { height: 26px; width: auto; display: block; }
+.top-meta { font-size: 13px; color: var(--muted); }
+.top-path { font-size: 12px; color: var(--faint); }
+
+.head { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 40px; align-items: end; margin-top: 9px; flex: none; }
+.head.single { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.title { font-size: 34px; line-height: 1.08; font-weight: 650; letter-spacing: -0.022em; }
+.lede { font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+
+.stage { position: relative; flex: 1; min-height: 0; margin-top: 13px; display: flex; flex-direction: column; }
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 14px; flex: none; padding-top: 12px; border-top: 1px solid var(--rule); }
+.note { position: relative; min-width: 0; }
+.note + .note::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: -2px;
+  bottom: 1px;
+  width: 1px;
+  background: var(--rule);
+  transform: skewX(-18.9deg);
+  transform-origin: top center;
+}
+.note-title { display: block; font-size: 14.5px; font-weight: 650; line-height: 1.25; letter-spacing: -0.005em; }
+.note-desc { display: block; margin-top: 4px; font-size: 12.8px; line-height: 1.42; color: var(--muted); }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); flex: none; font-size: 12.5px; color: var(--muted); height: 33px; }
+.foot .mono { font-size: 12px; color: var(--faint); }
+
+/* Figures and frames */
+.fig { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.fig-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; height: 18px; flex: none; }
+.fig-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fig-path { font-family: "JetBrains Mono Variable", ui-monospace, monospace; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frame {
+  background: var(--raised);
+  border-radius: 15px;
+  padding: 5px;
+  overflow: hidden;
+  box-shadow: var(--shadow-window);
+  min-height: 0;
+}
+.screen { border-radius: 10.5px; overflow: hidden; background: var(--canvas); width: 100%; height: 100%; }
+.screen img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--pos, top left); }
+
+.phone {
+  background: var(--bezel);
+  border-radius: 38px;
+  padding: 10px;
+  box-shadow: var(--shadow-phone);
+  flex: none;
+}
+.phone-screen { border-radius: 28px; overflow: hidden; background: var(--canvas); width: 100%; height: 100%; }
+.phone-screen img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.phone-cap { text-align: center; margin-top: 10px; }
+.phone-cap b { display: block; font-size: 13.5px; font-weight: 600; }
+.phone-cap span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+
+/* ---------- Hero ---------- */
+.panel-hero { height: 1020px; }
+.hero-head { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 48px; align-items: end; margin-top: 10px; flex: none; }
+.hero-head h1 { font-size: 56px; line-height: 1.02; font-weight: 650; letter-spacing: -0.032em; }
+.hero-head p { font-size: 15.5px; line-height: 1.5; color: var(--muted); padding-bottom: 4px; }
+.hero-stage { flex: 1; min-height: 0; margin-top: 14px; display: flex; align-items: flex-end; justify-content: center; gap: 30px; }
+.hero-home { width: 1040px; }
+.hero-home .screen { height: 650px; }
+.hero-phone { padding-bottom: 2px; }
+.hero-phone .phone { width: 252px; height: 548px; }
+.hero-phone .phone-screen { height: 100%; }
+.panel-hero .notes { margin-top: 16px; }
+.panel-hero .foot { margin-top: 10px; }
+
+/* ---------- Deployment compare ---------- */
+.panel-compare { height: 980px; }
+.stage-compare { display: grid; grid-template-columns: 1020px 452px; gap: 24px; align-items: center; }
+.stage-compare .lead .screen { height: 638px; }
+.stage-compare .side { display: flex; flex-direction: column; gap: 14px; }
+.stage-compare .side .screen { height: 281px; }
+
+/* ---------- Deployments timeline ---------- */
+.panel-timeline { height: 1000px; }
+.stage-timeline { display: grid; grid-template-columns: 960px 1fr; gap: 24px; align-items: center; }
+.stage-timeline .lead .screen { height: 600px; }
+.stage-timeline .side { display: flex; flex-direction: column; gap: 14px; }
+.stage-timeline .side .screen { height: 282px; }
+.stage-timeline .side .activity .screen { height: 318px; }
+
+/* ---------- Project observe ---------- */
+.panel-observe { height: 1020px; }
+.stage-observe { display: flex; flex-direction: column; gap: 14px; }
+.obs-row1 { display: grid; grid-template-columns: 880px 1fr; gap: 20px; }
+.obs-row1 .screen { height: 398px; }
+.obs-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.obs-row2 .screen { height: 284px; }
+
+/* ---------- Project configure ---------- */
+.panel-configure { height: 1020px; }
+.stage-configure { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+.stage-configure .screen { height: 292px; }
+.stage-configure .fig { height: 329px; }
+
+/* ---------- Workspace ops ---------- */
+.panel-workspace { height: 1020px; }
+.stage-workspace { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 12px 18px; }
+.stage-workspace .screen { height: 214px; }
+.stage-workspace .fig-cap { height: 17px; margin-bottom: 5px; }
+
+/* ---------- Entry and mobile ---------- */
+.panel-entry { height: 1020px; }
+.stage-entry { display: flex; flex-direction: column; gap: 14px; }
+.entry-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.entry-top .screen { height: 250px; }
+.entry-phones { display: flex; justify-content: center; align-items: flex-start; gap: 46px; flex: none; padding-top: 2px; }
+.entry-phone .phone { width: 209px; height: 428px; }
+.entry-phone .phone-screen { height: 100%; }
+.entry-phone .phone-cap { margin-top: 8px; }
+
+/* ---------- Architecture ---------- */
+.panel-architecture { height: 980px; }
+.arch-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
+.arch-wrap svg { width: 1496px; height: 610px; display: block; overflow: visible; }
+.arch-t { font-family: "Host Grotesk Variable", ui-sans-serif, sans-serif; fill: var(--ink); }
+.arch-m { font-family: "JetBrains Mono Variable", ui-monospace, monospace; fill: var(--muted); }
+.arch-muted { fill: var(--muted); }
+.arch-faint { fill: var(--faint); }
+.arch-surface { fill: var(--surface); }
+.arch-raised { fill: var(--raised); }
+.arch-canvas { fill: var(--canvas); }
+.arch-card { fill: var(--surface); }
+.arch-panel { fill: var(--raised); }
+.arch-pill { fill: var(--canvas); }
+.arch-mark { fill: var(--intent); }
+.arch-line { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.arch-flow { fill: none; stroke: var(--intent); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 13 10; }
+.arch-dot { fill: var(--intent); }
+
+/* ---------- Legacy raw cards + social ---------- */
+.legacy { width: 1360px; height: 850px; overflow: hidden; background: var(--canvas); }
+.legacy img { display: block; width: 1360px; height: 850px; object-fit: cover; object-position: top left; }
+.social {
+  position: relative;
+  width: 1280px;
+  height: 640px;
+  background: #090908;
+  color: #f4f3ef;
+  overflow: hidden;
+  font-family: "Host Grotesk Variable", ui-sans-serif, sans-serif;
+}
+.social-left { position: absolute; inset: 0 auto 0 0; width: 660px; padding: 54px 0 46px 58px; display: flex; flex-direction: column; justify-content: space-between; z-index: 4; }
+.social-logo svg { height: 46px; width: auto; display: block; }
+.social-sub { font-size: 19px; line-height: 1.45; color: #a8a79f; max-width: 410px; }
+.social-repo { font-family: "JetBrains Mono Variable", ui-monospace, monospace; font-size: 13px; color: #918f87; margin-top: 14px; }
+.social-right { position: absolute; inset: 0 0 0 640px; background: #ff4d00; z-index: 1; clip-path: polygon(13% 0, 100% 0, 100% 100%, 0 100%); }
+.social-bolts { position: absolute; left: 598px; top: 0; width: 84px; height: 640px; z-index: 3; pointer-events: none; }
+.social-head { position: absolute; right: 58px; bottom: 88px; z-index: 4; text-align: right; color: #140500; width: 540px; }
+.social-head h1 { font-size: 68px; line-height: 0.98; font-weight: 650; letter-spacing: -0.035em; }
+.social-tag { position: absolute; right: 60px; top: 54px; z-index: 4; font-family: "JetBrains Mono Variable", ui-monospace, monospace; font-size: 12.5px; color: #3b1200; letter-spacing: 0; }
