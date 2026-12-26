@@ -16,57 +16,21 @@ import {
   isRunning,
   type MenuItem,
   Page,
+  PageHeader,
 } from "@/components/ui";
 import { StageTrack, type Stage } from "@/components/viz/StageTrack";
+import { CompareStage } from "@/components/viz/CompareStage";
+import { useSite } from "@/components/SiteThumb";
 import { LivePreview } from "@/components/LivePreview";
-import { Ansi, stripAnsi } from "@/lib/ansi";
+import { groupLogLines, isErrorLine, logStream, logText, logTime } from "@/lib/log";
+import { clock, typicalMs } from "@/lib/run";
+import { LogBody } from "@/components/LogBody";
+import { Lamp } from "@/components/brand";
 import { cn, duration, elapsed, firstLine, fmtBytes, scrollIntoViewRespectingMotion } from "@/lib/utils";
 import { ArrowUpRight, ChevronRight, Copy, Globe, Rocket, Search, X } from "@/components/icons";
 import { ArrowDown, ArrowUpToLine, Download, FolderTree, GitBranch, History, ListPlus, RefreshCw, Repeat } from "@/components/icons-extra";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-
-// Log lines arrive as "<rfc3339>\t<stream>\t<text>".
-const logText = (l: string) => {
-  const i = l.indexOf("\t");
-  const j = i < 0 ? -1 : l.indexOf("\t", i + 1);
-  return j < 0 ? l : l.slice(j + 1);
-};
-
-// `step`-stream lines are phase markers (prepare/deploy/finalize/live);
-// they group the stream into collapsible sections instead of rendering as text.
-const logStream = (l: string) => {
-  const i = l.indexOf("\t");
-  const j = i < 0 ? -1 : l.indexOf("\t", i + 1);
-  return j < 0 ? "" : l.slice(i + 1, j);
-};
-
-const logTime = (l: string) => {
-  const i = l.indexOf("\t");
-  return i < 0 ? "" : l.slice(0, i);
-};
-
-interface LogSection {
-  step: string | null;
-  lines: string[];
-}
-
-function groupLogLines(lines: string[]): LogSection[] {
-  const sections: LogSection[] = [{ step: null, lines: [] }];
-  for (const l of lines) {
-    if (logStream(l) === "step") sections.push({ step: logText(l), lines: [] });
-    else sections[sections.length - 1].lines.push(l);
-  }
-  return sections.filter((s) => s.step !== null || s.lines.length > 0);
-}
-
-const STEP_TITLE: Record<string, string> = {
-  prepare: "Build",
-  deploy: "Deploy",
-  finalize: "Finalize",
-  live: "Live",
-};
-const stepTitle = (step: string) => STEP_TITLE[step] ?? step.charAt(0).toUpperCase() + step.slice(1);
 
 function Sparkline({ values, max }: { values: number[]; max?: number }) {
   if (values.length < 2) return null;
@@ -74,7 +38,7 @@ function Sparkline({ values, max }: { values: number[]; max?: number }) {
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${28 - (Math.min(v, peak) / peak) * 26}`).join(" ");
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-2 h-6 w-full" aria-hidden>
-      <polyline points={pts} fill="none" stroke="var(--rw-go)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <polyline points={pts} fill="none" stroke="var(--rw-data)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -94,7 +58,7 @@ function Figures({ cells, live }: { cells: [string, string, number[]?, number?][
         >
           <dt className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
             {k}
-            {live && i === 0 && <span className="lamp lamp-go beacon" style={{ width: 6, height: 6 }} aria-label="live" />}
+            {live && i === 0 && <Lamp tone="go" size={12} label="Live" />}
           </dt>
           <dd className="figure mt-1 truncate text-[22px]">{v}</dd>
           {series && <Sparkline values={series} max={max} />}
@@ -174,6 +138,8 @@ function commitUrl(dep: Deployment) {
   const dir = dep.repo_provider === "bitbucket" ? "commits" : "commit";
   return `${dep.repo_base_url}/${dir}/${dep.commit_sha}`;
 }
+
+const commitTitle = (d: Deployment) => firstLine(d.commit_meta?.message) || `Deployment ${d.commit_sha.slice(0, 7)}`;
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -300,7 +266,7 @@ function OgPanel({ id }: { id: string }) {
                 {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : "No og:image"}
               </div>
               <div className="space-y-0.5 p-3">
-                <p className="truncate font-mono text-[11.5px] text-muted-foreground">{data.url.replace(/^https?:\/\//, "")}</p>
+                <p className="truncate font-mono text-[12.5px] text-muted-foreground">{data.url.replace(/^https?:\/\//, "")}</p>
                 <p className="line-clamp-2 text-[13.5px] font-semibold">
                   {ogValue(data.report, "og:title") ?? data.report.title ?? "Untitled"}
                 </p>
@@ -315,7 +281,7 @@ function OgPanel({ id }: { id: string }) {
               const value = ogValue(data.report!, tag);
               return (
                 <li key={tag} className="flex items-center gap-3 px-4 py-2">
-                  <span className={cn("lamp shrink-0", value ? "lamp-go" : "lamp-off")} style={{ width: 7, height: 7 }} />
+                  <Lamp tone={value ? "go" : "off"} label={value ? "Set" : "Missing"} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-mono text-[12.5px]">{tag}</span>
                     {value ? (
@@ -364,7 +330,7 @@ function FilesPanel({ id }: { id: string }) {
     for (const f of all) m.set(fileType(f.path), (m.get(fileType(f.path)) ?? 0) + f.size);
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
   }, [all]);
-  const shades = ["var(--rw-ink)", "var(--rw-muted)", "var(--rw-faint)", "var(--rw-rule-strong)", "var(--rw-rule)"];
+  const shades = ["var(--rw-inverse)", "var(--rw-data)", "color-mix(in oklab, var(--rw-data) 55%, var(--rw-data-soft))", "var(--rw-data-soft)", "var(--rw-rule-strong)"];
 
   return (
     <Disclosure
@@ -435,6 +401,20 @@ function keyLine(diff: KeyDiff): string | null {
   return parts.length ? parts.join("  ") : null;
 }
 
+/** The change list in a sentence, for next to the promote button. */
+function promoteLine(diff: PromotionDiff): React.ReactNode {
+  const count = (d: KeyDiff) => d.added.length + d.removed.length + d.changed.length;
+  const env = count(diff.env);
+  const config = count(diff.config);
+  const parts = [env && `${env} ${env === 1 ? "variable" : "variables"}`, config && `${config} ${config === 1 ? "setting" : "settings"}`].filter(Boolean);
+  return (
+    <>
+      {parts.length ? `${parts.join(" and ")} will change.` : "Variables and settings stay as they are."}
+      {diff.from_deployment_id && <span className="block text-muted-foreground">The current release is kept for a rollback.</span>}
+    </>
+  );
+}
+
 function PromotePreview({ diff }: { diff: PromotionDiff | null | undefined }) {
   if (diff === undefined) return <p className="mt-2 text-[12.5px] text-muted-foreground">Checking env and config…</p>;
   if (diff === null) {
@@ -491,6 +471,9 @@ function DeploymentDetail({ id }: { id: string }) {
   const [following, setFollowing] = useState(true);
   const [logTab, setLogTab] = useState<"build" | "runtime">("build");
   const [stepOpen, setStepOpen] = useState<Record<number, boolean>>({});
+  const toggleStep = useCallback((i: number, open: boolean) => setStepOpen((o) => ({ ...o, [i]: open })), []);
+  // The moment of the run the log is showing; null is the latest line.
+  const [at, setAt] = useState<number | null>(null);
   const logSectionRef = useRef<HTMLElement>(null);
   const errLineRef = useRef<HTMLDivElement>(null);
   const [aliasAction, setAliasAction] = useState<{
@@ -501,8 +484,9 @@ function DeploymentDetail({ id }: { id: string }) {
   // undefined = still loading, null = the preview request failed.
   const [promoteDiff, setPromoteDiff] = useState<PromotionDiff | null | undefined>(undefined);
   const promoteConfirm = aliasAction?.kind === "promote" && aliasAction.phase === "confirm";
+  const canPromote = !!dep && dep.conclusion === "succeeded" && dep.prod_state?.current_deployment_id !== dep.id;
   useEffect(() => {
-    if (!promoteConfirm) {
+    if (!canPromote) {
       setPromoteDiff(undefined);
       return;
     }
@@ -515,7 +499,7 @@ function DeploymentDetail({ id }: { id: string }) {
     return () => {
       gone = true;
     };
-  }, [promoteConfirm, id]);
+  }, [canPromote, id]);
   const [, setTick] = useState(0);
   const logRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
@@ -702,13 +686,49 @@ function DeploymentDetail({ id }: { id: string }) {
   const sections = useMemo(() => groupLogLines(buildLines), [buildLines]);
   const viewLines = logTab === "runtime" ? runtimeLines : buildLines;
 
-  const isErrorLine = (l: string) => {
-    const stream = logStream(l);
-    if (stream === "stderr") return true;
-    const txt = logText(l);
-    return /\b(error|err!|fatal|panic|failed)\b/i.test(txt);
-  };
+  const typical = useMemo(() => (dep ? typicalMs(tower.deployments ?? [], dep) : null), [tower.deployments, dep]);
+
+  // Looking back: lines after the chosen moment fade, and the log scrolls
+  // to the last one before it. Done on the DOM, so a drag stays smooth
+  // however long the log is.
+  useEffect(() => {
+    const box = logRef.current;
+    if (!box) return;
+    let last: HTMLElement | null = null;
+    for (const row of box.querySelectorAll<HTMLElement>("[data-t]")) {
+      const ahead = at !== null && Number(row.dataset.t) > at;
+      if (ahead) row.dataset.ahead = "";
+      else delete row.dataset.ahead;
+      delete row.dataset.here;
+      if (at !== null && !ahead) last = row;
+    }
+    if (!last) return;
+    last.dataset.here = "";
+    const top = last.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    if (top < box.scrollTop + 40 || top > box.scrollTop + box.clientHeight - 60) box.scrollTop = top - box.clientHeight / 2;
+  }, [at, lines, logTab, filter, wrap, stepOpen]);
+
+  function scrub(t: number | null) {
+    setAt(t);
+    if (t === null) setFollowing(true);
+    else {
+      setFollowing(false);
+      setLogTab("build");
+    }
+  }
+
   const firstErrorLine = useMemo(() => viewLines.findIndex(isErrorLine), [viewLines]);
+
+  // The release to hold this one against: what production serves now, or,
+  // when that is this one, the release it replaced, kept for a rollback.
+  const live = dep?.conclusion === "succeeded";
+  const prod = dep?.prod_state;
+  const otherId = live ? (prod?.current_deployment_id === dep?.id ? prod?.previous_deployment_id : prod?.current_deployment_id) : null;
+  const here = useSite(otherId ? dep?.id : null);
+  const there = useSite(otherId);
+  const comparing = !!otherId && here.src !== null && there.src !== null;
+  const compareReady = !!here.src && !!there.src;
+  const { data: other } = useCached(comparing ? `/api/v1/deployments/${otherId}` : null, () => api.deployment(otherId ?? ""), { ttl: 60_000 });
 
   if (dep === null) {
     return (
@@ -733,13 +753,13 @@ function DeploymentDetail({ id }: { id: string }) {
     setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
   }
 
-  const lastSection = sections.length - 1;
   // Everything is open while it fits; a long log collapses finished
-  // phases. A click toggles and sticks.
-  const sectionOpen = (i: number) => stepOpen[i] ?? (i === lastSection || buildLines.length < 400);
+  // phases, unless the reader is stepping through it. A click sticks.
+  const allOpen = buildLines.length < 400 || at !== null;
   const depFailed = !!dep && isFailed(dep);
 
   function selectStage(stageKey: Stage["key"]) {
+    setAt(null);
     if (stageKey === "live") {
       setLogTab("runtime");
     } else {
@@ -754,6 +774,7 @@ function DeploymentDetail({ id }: { id: string }) {
   }
 
   function jumpToError() {
+    setAt(null);
     setFollowing(false);
     if (logTab === "build") {
       const idx = sections.findIndex((s) => s.lines.some(isErrorLine));
@@ -783,7 +804,6 @@ function DeploymentDetail({ id }: { id: string }) {
   const isCurrent = !!dep && dep.env_state?.current_deployment_id === dep.id;
   const canRollback = !!dep && dep.env_state?.previous_deployment_id === dep.id;
   const isProduction = !!dep && dep.prod_state?.current_deployment_id === dep.id;
-  const canPromote = !!dep && dep.conclusion === "succeeded" && !isProduction;
   const canSkip = !!dep && !dep.conclusion && ["pending", "queued"].includes(dep.status);
 
   function doAliasAction(kind: "rollback" | "promote") {
@@ -811,12 +831,6 @@ function DeploymentDetail({ id }: { id: string }) {
         label: "Instant rollback",
         icon: <History className="h-3.5 w-3.5" />,
         onSelect: () => setAliasAction({ kind: "rollback", phase: "confirm" }),
-      });
-    if (canPromote)
-      items.push({
-        label: "Promote to production",
-        icon: <ArrowUpToLine className="h-3.5 w-3.5" />,
-        onSelect: () => setAliasAction({ kind: "promote", phase: "confirm" }),
       });
     items.push(
       { label: "Copy site URL", icon: <Copy className="h-3.5 w-3.5" />, disabled: !d.preview_url, onSelect: () => d.preview_url && copy(d.preview_url) },
@@ -864,30 +878,29 @@ function DeploymentDetail({ id }: { id: string }) {
   ] as const) {
     if (host && !urls.some((u) => u.host === host)) urls.push({ label, host });
   }
-  const live = dep?.conclusion === "succeeded";
   const mainUrl = dep?.preview_url ?? null;
-  const title = firstLine(dep.commit_meta?.message) || `Deployment ${dep.commit_sha.slice(0, 7)}`;
+  const title = commitTitle(dep);
   const took = dep && !active ? duration(dep.created_at, dep.concluded_at) : null;
   const cUrl = dep ? commitUrl(dep) : null;
   const tone = aliasAction?.phase === "error" ? "stop" : aliasAction?.phase === "done" ? "go" : "hold";
 
   return (
     <Page className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
-          <h1 className="page-title text-[24px] leading-8 text-balance" data-testid="deployment-title">
-            {title}
-          </h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13.5px] text-muted-foreground">
-            <StatusLabel d={dep} className="text-[13.5px]" />
+      <PageHeader
+        title={title}
+        titleProps={{ "data-testid": "deployment-title" }}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <StatusLabel d={dep} className="text-[14px]" />
             <Link to={`/projects/${dep.project_id}`} className="transition-colors hover:text-foreground">
               {dep.project_name}
             </Link>
             <EnvChip env={dep.environment_id} />
             {(isProduction || isCurrent) && <span>{isProduction ? "Serving production" : "Current in this environment"}</span>}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
+          </span>
+        }
+        actions={
+          <>
           {mainUrl && (
             <a
               href={`/api/v1/projects/${dep.project_id}/site-toolbar/launch?url=${encodeURIComponent(mainUrl)}`}
@@ -917,9 +930,18 @@ function DeploymentDetail({ id }: { id: string }) {
               <X /> Cancel
             </Button>
           )}
+          {canPromote && (
+            <Button variant="brand" onClick={() => setAliasAction({ kind: "promote", phase: "confirm" })}>
+              <ArrowUpToLine />
+              <span>
+                Promote<span className="max-sm:sr-only"> to production</span>
+              </span>
+            </Button>
+          )}
           <Menu title="Deployment actions" items={menuItems(dep)} />
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {aliasAction && (
         <div
@@ -961,21 +983,31 @@ function DeploymentDetail({ id }: { id: string }) {
         </div>
       )}
 
-      <StageTrack dep={dep} marks={marks} onStageSelect={selectStage} />
-
       {errMsg && (
         <p role="alert" className="whitespace-pre-wrap break-words rounded-card border border-stop/30 bg-stop/8 px-4 py-3 font-mono text-[12.5px] text-stop">
           {errMsg}
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_272px]">
+      {comparing &&
+        (compareReady ? (
+          <CompareStage
+            before={{ deploymentId: otherId!, label: isProduction ? "Previous release" : "Live now", detail: other ? commitTitle(other) : otherId!.slice(0, 7) }}
+            after={{ deploymentId: dep.id, label: isProduction ? "Live now" : "This deployment", detail: commitTitle(dep) }}
+          />
+        ) : (
+          <Skeleton className="h-[280px] rounded-panel sm:h-[396px]" />
+        ))}
+
+      <div className="grid grid-cols-1 gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_268px]">
         <div className="min-w-0 space-y-8">
-      {/* Logs are always read at night. */}
-      <section ref={logSectionRef} className="terminal relative flex h-[62vh] min-h-80 scroll-mt-20 flex-col overflow-hidden rounded-panel" aria-label="Logs">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--t-rule)] px-3 py-2">
+      <section ref={logSectionRef} className="surface relative flex h-[62vh] min-h-80 scroll-mt-20 flex-col overflow-hidden rounded-panel" aria-label="Logs">
+        <div className="shrink-0 px-4 pt-1.5 sm:px-5">
+          <StageTrack dep={dep} marks={marks} lines={buildLines} typical={typical} at={at} onScrub={scrub} onStageSelect={selectStage} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-y border-border px-3 py-2">
           <div className="flex items-center gap-3">
-            <div role="tablist" className="flex rounded-[7px] bg-white/[0.06] p-0.5">
+            <div role="tablist" className="flex rounded-[7px] bg-foreground/[0.055] p-0.5">
               {(["build", "runtime"] as const).map((t) => (
                 <button
                   key={t}
@@ -984,7 +1016,7 @@ function DeploymentDetail({ id }: { id: string }) {
                   onClick={() => setLogTab(t)}
                   className={cn(
                     "rounded-[5px] px-2.5 py-1 text-[12.5px] font-medium transition-colors",
-                    logTab === t ? "bg-white/[0.12] text-white" : "text-[var(--t-muted)] hover:text-white",
+                    logTab === t ? "bg-selected text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {t === "build" ? "Build" : "Runtime"}
@@ -993,8 +1025,8 @@ function DeploymentDetail({ id }: { id: string }) {
               ))}
             </div>
             {active && (
-              <span className="flex items-center gap-1.5 text-[12px] text-[var(--t-muted)]">
-                <span className="lamp lamp-go beacon" style={{ width: 6, height: 6 }} />
+              <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                <Lamp tone="intent" size={12} />
                 Streaming
               </span>
             )}
@@ -1004,7 +1036,7 @@ function DeploymentDetail({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={jumpToError}
-                className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-stop/15 px-2 text-[11.5px] font-medium text-stop transition-colors hover:bg-stop/25"
+                className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-stop/15 px-2 text-[12.5px] font-medium text-stop transition-colors hover:bg-stop/25"
               >
                 Jump to error
               </button>
@@ -1014,14 +1046,14 @@ function DeploymentDetail({ id }: { id: string }) {
               onClick={() => setWrap((w) => !w)}
               aria-pressed={wrap}
               className={cn(
-                "inline-flex h-7 items-center rounded-[6px] px-2 text-[11.5px] transition-colors",
-                wrap ? "bg-white/[0.1] text-white" : "text-[var(--t-muted)] hover:bg-white/10 hover:text-white",
+                "inline-flex h-7 items-center rounded-[6px] px-2 text-[12.5px] transition-colors",
+                wrap ? "bg-foreground/[0.08] text-foreground" : "text-muted-foreground hover:bg-raised hover:text-foreground",
               )}
             >
               Wrap
             </button>
-            <label className="flex h-7 items-center gap-1.5 rounded-[6px] bg-white/[0.06] px-2 transition-shadow focus-within:ring-2 focus-within:ring-white/40">
-              <Search className="h-3.5 w-3.5 text-[var(--t-muted)]" />
+            <label className="flex h-7 items-center gap-1.5 rounded-[6px] bg-foreground/[0.055] px-2 transition-shadow focus-within:ring-2 focus-within:ring-brand/40">
+              <Search className="h-3.5 w-3.5 text-muted-foreground" />
               <input
                 ref={filterRef}
                 value={filter}
@@ -1029,119 +1061,54 @@ function DeploymentDetail({ id }: { id: string }) {
                 placeholder="Filter (/)"
                 aria-label="Filter log lines"
                 aria-keyshortcuts="/"
-                className="w-20 bg-transparent text-[12.5px] text-white placeholder:text-[var(--t-muted)] focus:outline-none sm:w-36"
+                className="w-20 bg-transparent text-[12.5px] text-foreground placeholder:text-muted-foreground focus:outline-none sm:w-36"
               />
             </label>
-            <CopyButton value={viewLines.map(logText).join("\n")} label="Copy logs" className="h-7 w-7 text-[var(--t-muted)] hover:bg-white/10 hover:text-white" />
+            <CopyButton value={viewLines.map(logText).join("\n")} label="Copy logs" className="h-7 w-7 text-muted-foreground hover:bg-raised hover:text-foreground" />
             <button
               onClick={downloadLogs}
               title="Download logs"
               aria-label="Download logs"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--t-muted)] transition-colors hover:bg-white/10 hover:text-white"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
             >
               <Download className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
-        <div ref={logRef} onScroll={onLogScroll} className="flex-1 overflow-auto px-4 py-3 font-mono text-[12.5px] leading-[1.65]">
+        <div ref={logRef} onScroll={onLogScroll} className="relative flex-1 overflow-auto py-2.5 font-mono text-[12.5px] leading-[1.7]">
           {viewLines.length === 0 ? (
-            <span className="text-[var(--t-muted)]">
+            <p className="px-4 font-sans text-[13.5px] text-muted-foreground">
               {lines.length === 0
                 ? logsLoaded
-                  ? "Waiting for the worker to pick this up…"
+                  ? active
+                    ? "Waiting for the worker to pick this up…"
+                    : "This deployment left no log."
                   : "Loading logs…"
                 : logTab === "runtime"
                   ? "No runtime output yet. Container output and lifecycle events appear here after go-live."
                   : "No build output."}
-            </span>
-          ) : filter ? (
-            viewLines.map((l, i) =>
-              logStream(l) === "step" ||
-              !stripAnsi(logText(l))
-                .toLowerCase()
-                .includes(filter.toLowerCase()) ? null : (
-                <div key={i} className={cn("flex gap-3", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
-                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{i + 1}</span>
-                  <span className="min-w-0 flex-1">
-                    <Ansi text={logText(l)} />
-                  </span>
-                </div>
-              ),
-            )
-          ) : logTab === "runtime" ? (
-            runtimeLines.map((l, i) => {
-              const err = isErrorLine(l);
-              return (
-                <div
-                  key={i}
-                  ref={err && i === firstErrorLine ? errLineRef : undefined}
-                  className={cn(
-                    "flex gap-3",
-                    wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre",
-                    err && "-mx-4 bg-stop/15 px-4",
-                  )}
-                >
-                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{i + 1}</span>
-                  <span className="min-w-0 flex-1">
-                    <Ansi text={logText(l)} />
-                  </span>
-                </div>
-              );
-            })
+            </p>
           ) : (
-            (() => {
-              let lineNo = 0;
-              let setFirstErr = false;
-              return sections.map((s, si) => (
-                <div key={si}>
-                  {s.step !== null && (
-                    <button
-                      onClick={() => setStepOpen((o) => ({ ...o, [si]: !sectionOpen(si) }))}
-                      aria-expanded={sectionOpen(si)}
-                      className="-mx-2 mt-1 flex w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 py-1.5 text-left font-sans transition-colors hover:bg-white/[0.05]"
-                    >
-                      <ChevronRight className={cn("h-3.5 w-3.5 text-[var(--t-muted)] transition-transform", sectionOpen(si) && "rotate-90")} />
-                      <span className="text-[12.5px] font-semibold text-white">{stepTitle(s.step)}</span>
-                      <span className="text-[11.5px] text-[var(--t-muted)]">
-                        {s.lines.length === 0 ? "No output" : `${s.lines.length} line${s.lines.length === 1 ? "" : "s"}`}
-                      </span>
-                    </button>
-                  )}
-                  {s.lines.map((l, i) => {
-                    lineNo++;
-                    if (s.step !== null && !sectionOpen(si)) return null;
-                    const err = isErrorLine(l);
-                    const attachErrRef = err && !setFirstErr;
-                    if (attachErrRef) setFirstErr = true;
-                    return (
-                      <div
-                        key={i}
-                        ref={attachErrRef ? errLineRef : undefined}
-                        className={cn(
-                          "flex gap-3",
-                          wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre",
-                          s.step !== null && "pl-5",
-                          err && "-mx-4 bg-stop/15 px-4",
-                        )}
-                      >
-                        <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{lineNo}</span>
-                        <span className="min-w-0 flex-1">
-                          <Ansi text={logText(l)} />
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ));
-            })()
+            <LogBody
+              tab={logTab}
+              sections={sections}
+              runtimeLines={runtimeLines}
+              filter={filter}
+              wrap={wrap}
+              from={new Date(dep.created_at).getTime()}
+              stepOpen={stepOpen}
+              allOpen={allOpen}
+              onToggleStep={toggleStep}
+              errRef={errLineRef}
+            />
           )}
         </div>
         {!following && (
           <button
-            onClick={() => setFollowing(true)}
+            onClick={() => scrub(null)}
             aria-keyshortcuts="f"
             aria-label="Follow latest log lines"
-            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-[7px] bg-white/[0.12] px-2.5 py-1.5 text-[12px] font-medium text-white backdrop-blur transition-colors hover:bg-white/[0.18]"
+            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-[7px] bg-primary px-2.5 py-1.5 text-[12.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
           >
             <ArrowDown className="h-3.5 w-3.5" /> Latest
           </button>
@@ -1159,12 +1126,26 @@ function DeploymentDetail({ id }: { id: string }) {
         </div>
 
         <aside aria-label="Deployment details" className="min-w-0">
-          {mainUrl && (
+          {mainUrl && !comparing && (
             <div className="surface mb-7 overflow-hidden rounded-panel">
               <LivePreview url={mainUrl} deploymentId={dep.id} projectId={dep.project_id} launchToolbar />
             </div>
           )}
           <dl className="space-y-5">
+            {live && urls.length > 0 && (
+              <Fact label={urls.length > 1 ? "Addresses" : "Address"}>
+                <ul>
+                  {urls.map((u) => (
+                    <li key={u.host} className="flex h-7 min-w-0 items-center gap-1">
+                      <a href={toHref(u.host)} target="_blank" rel="noreferrer" title={u.host} className="truncate underline-offset-2 hover:underline">
+                        {u.host}
+                      </a>
+                      <CopyButton value={toHref(u.host)} label={`Copy ${u.label.toLowerCase()} URL`} className="-mr-1 ml-auto h-6 w-6" />
+                    </li>
+                  ))}
+                </ul>
+              </Fact>
+            )}
             <Fact label="Source">
               <span className="flex min-w-0 items-center gap-1.5">
                 <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -1188,21 +1169,8 @@ function DeploymentDetail({ id }: { id: string }) {
             </Fact>
             <Fact label={active ? "Running for" : "Duration"}>
               <span className="tabular">{active ? elapsed(dep.created_at) : (took ?? "–")}</span>
+              {typical && <span className="text-muted-foreground">, usually {clock(typical / 1000)}</span>}
             </Fact>
-            {live && urls.length > 0 && (
-              <Fact label="Domains">
-                <ul>
-                  {urls.map((u) => (
-                    <li key={u.host} className="flex h-7 min-w-0 items-center gap-1">
-                      <a href={toHref(u.host)} target="_blank" rel="noreferrer" title={u.host} className="truncate underline-offset-2 hover:underline">
-                        {u.host}
-                      </a>
-                      <CopyButton value={toHref(u.host)} label={`Copy ${u.label.toLowerCase()} URL`} className="-mr-1 ml-auto h-6 w-6" />
-                    </li>
-                  ))}
-                </ul>
-              </Fact>
-            )}
             {manifest && (
               <>
                 <Fact label="Runtime">
@@ -1234,6 +1202,7 @@ function DeploymentDetail({ id }: { id: string }) {
                 </button>
               </Fact>
             )}
+            {canPromote && promoteDiff && <Fact label="If you promote">{promoteLine(promoteDiff)}</Fact>}
             <Fact label="CLI">
               <span className="flex min-w-0 items-center gap-1">
                 <code className="min-w-0 truncate text-[12.5px]" title={`runway inspect ${dep.id}`}>

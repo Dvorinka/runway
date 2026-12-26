@@ -76,7 +76,7 @@ export function Redirects({ id }: { id: string }) {
           {rules.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex min-w-0 items-center gap-2.5">
-                <Lamp tone={r.enabled ? "go" : "off"} size={7} />
+                <Lamp tone={r.enabled ? "go" : "off"} size={14} />
                 <span className="truncate font-mono text-[13px]">
                   <span className="font-medium text-foreground">{r.source_path}</span>
                   <span className="mx-2 text-faint">→</span>

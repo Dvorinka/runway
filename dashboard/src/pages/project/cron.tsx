@@ -157,7 +157,7 @@ export function Cron({ id }: { id: string }) {
             <li key={j.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <Lamp tone={j.enabled ? "go" : "off"} size={7} />
+                  <Lamp tone={j.enabled ? "go" : "off"} size={14} />
                   <span className="text-[13.5px] font-medium">{j.name}</span>
                   <code className="rounded-chip bg-raised px-1.5 py-0.5 font-mono text-[11.5px] text-muted-foreground">
                     {j.schedule}

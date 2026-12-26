@@ -2,7 +2,7 @@
 // ones are ink, the running one is moving orange dashes.
 import { cn } from "@/lib/utils";
 
-const STAGES = ["Queued", "Building", "Deploying", "Finalizing"] as const;
+export const STAGES = ["Queued", "Building", "Deploying", "Finalizing"] as const;
 
 export function stageIndex(status: string): number {
   if (status === "prepare") return 1;
@@ -25,7 +25,7 @@ export function StageBar({ status, className }: { status: string; className?: st
       {STAGES.map((s, i) => (
         <span
           key={s}
-          className={cn("h-[3px] rounded-full", i < at ? "bg-foreground/70" : i === at ? "centerline" : "bg-foreground/12")}
+          className={cn("lean h-[5px]", i < at ? "bg-foreground/70" : i === at ? "centerline bg-brand/25" : "bg-foreground/12")}
         />
       ))}
     </div>

@@ -148,7 +148,7 @@ export function Domains({ id, deps: parentDeps, project }: { id: string; deps?: 
               return (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <Lamp tone={active ? "go" : "hold"} size={7} />
+                    <Lamp tone={active ? "go" : "hold"} size={14} />
                     <span className="truncate font-mono text-[13.5px] font-medium">{d.hostname}</span>
                     <CopyButton value={`${scheme}://${d.hostname}`} label="Copy domain URL" />
                   </div>

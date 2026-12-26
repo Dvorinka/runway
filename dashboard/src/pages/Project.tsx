@@ -4,7 +4,7 @@ import { prefetchProjectTab } from "@/lib/prefetch";
 import { Avatar, Button, EmptyState, Page, PageHeader, Skeleton } from "@/components/ui";
 import { Overview } from "@/pages/project/overview";
 import { DeployButton } from "@/components/DeployButton";
-import { cn } from "@/lib/utils";
+import { centerInStrip, cn } from "@/lib/utils";
 import { ArrowUpRight, Rocket } from "@/components/icons";
 import { GitBranch } from "@/components/icons-extra";
 import { lazy, Suspense } from "react";
@@ -116,6 +116,7 @@ export default function ProjectPage() {
         {TABS.map((t) => (
           <button
             key={t}
+            ref={tab === t ? centerInStrip : undefined}
             onPointerEnter={() => prefetchProjectTab(t)}
             onClick={() => setTab(t)}
             aria-current={tab === t ? "page" : undefined}
@@ -137,7 +138,7 @@ export default function ProjectPage() {
           <div className="flex min-w-0 items-center gap-3.5">
             <Avatar kind="project" id={project.id} name={project.name} hasAvatar={project.has_avatar} className="h-11 w-11 text-[17px]" />
             <div className="min-w-0">
-              <h1 className="page-title truncate text-[24px] leading-7">{project.name}</h1>
+              <h1 className="page-title truncate text-[25px] leading-[1.15] sm:text-[28px]">{project.name}</h1>
               {project.repo_provider !== "upload" && (
                 <p className="flex items-center gap-1.5 truncate text-[13.5px] text-muted-foreground">
                   <GitBranch className="h-3.5 w-3.5" />

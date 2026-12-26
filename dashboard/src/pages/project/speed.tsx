@@ -126,7 +126,7 @@ export function Speed({ id, project: parentProject }: { id: string; project?: Pr
                       <div className="font-mono text-[11px] text-faint">{v.label} p75</div>
                     </div>
                     <span className="inline-flex items-center gap-1.5 text-[12px] font-medium">
-                      <Lamp tone={rating.tone} size={6} />
+                      <Lamp tone={rating.tone} size={13} />
                       <span className={rating.cls}>{rating.word}</span>
                     </span>
                   </div>
@@ -191,7 +191,7 @@ export function Speed({ id, project: parentProject }: { id: string; project?: Pr
                         style={{ width: `${barW}%` }}
                       />
                       <span className="relative flex min-w-0 items-center gap-2.5">
-                        <Lamp tone={rating.tone} size={6} />
+                        <Lamp tone={rating.tone} size={13} />
                         <span className="truncate font-mono text-[12.5px]">{p.path}</span>
                       </span>
                       <span className="relative flex shrink-0 items-center gap-4 font-mono text-[12px] tabular">

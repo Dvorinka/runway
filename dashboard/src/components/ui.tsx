@@ -1,5 +1,5 @@
-// Product primitives (dashboard/DESIGN.md). Neutral surfaces, ink
-// actions, a small lamp for state, orange for intent only.
+// Product primitives (dashboard/DESIGN.md). Solid cards on charcoal, one
+// status icon for state, orange for the main action and what is moving.
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn, envName, timeAgo } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -18,7 +18,7 @@ const buttonVariants = cva(
         default:
           "bg-primary text-primary-foreground hover:bg-primary/88",
         brand: "btn-intent",
-        outline: "bg-card text-foreground shadow-card hover:bg-raised",
+        outline: "bg-raised text-foreground hover:bg-border",
         ghost: "text-muted-foreground hover:bg-raised hover:text-foreground",
         destructive:
           "border border-stop/40 bg-stop/10 text-stop hover:border-stop/70 hover:bg-stop/16",
@@ -99,7 +99,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
       ref={ref}
       aria-label={props["aria-label"] ?? props.placeholder}
       className={cn(
-        "flex h-9 w-full rounded-control border border-border bg-card px-3 text-[13.5px] text-foreground transition-[border-color,box-shadow]",
+        "flex h-9 w-full rounded-control border border-rule-strong/70 bg-card px-3 text-[13.5px] text-foreground transition-[border-color,box-shadow]",
         "placeholder:text-faint hover:border-rule-strong",
         "focus:border-brand/70 focus:outline-none focus:ring-3 focus:ring-brand/15",
         "disabled:opacity-50",
@@ -112,18 +112,18 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
 Input.displayName = "Input";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-chip border px-1.5 py-px text-[12px] font-medium leading-[18px]",
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-chip px-1.5 py-0.5 text-[12px] font-medium leading-[18px]",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground",
-        secondary: "border-border bg-raised text-muted-foreground",
-        brand: "border-intent-border bg-intent-soft text-brand-ink",
-        success: "border-go/30 bg-go/10 text-go",
-        warning: "border-hold/35 bg-hold/10 text-hold",
-        destructive: "border-stop/30 bg-stop/10 text-stop",
-        info: "border-taxi/30 bg-taxi/10 text-taxi",
-        outline: "border-border text-foreground",
+        default: "bg-primary text-primary-foreground",
+        secondary: "bg-foreground/8 text-muted-foreground",
+        brand: "bg-intent-soft text-brand-ink",
+        success: "bg-go/12 text-go",
+        warning: "bg-hold/12 text-hold",
+        destructive: "bg-stop/12 text-stop",
+        info: "bg-taxi/12 text-taxi",
+        outline: "bg-foreground/8 text-foreground",
       },
     },
     defaultVariants: { variant: "default" },
@@ -222,7 +222,7 @@ export function StatusDot({
   conclusion,
   computed,
   className,
-  size = 8,
+  size = 14,
 }: {
   status: string;
   conclusion?: string | null;
@@ -249,10 +249,9 @@ export function StatusDot({
  *  printed in rows and headers. */
 export function StatusLabel({ d, className }: { d: StatusLike; className?: string }) {
   const s = displayStatus(d);
-  const running = isRunning(d.status, d.conclusion);
   return (
-    <span className={cn("inline-flex items-center gap-2 text-[13px] font-medium", className)}>
-      <Lamp tone={deployTone(d)} pulse={running} size={7} />
+    <span className={cn("inline-flex items-center gap-[7px] text-[13.5px] font-medium", className)}>
+      <Lamp tone={deployTone(d)} />
       <span
         className={cn(
           s.variant === "success" && "text-foreground",
@@ -289,7 +288,7 @@ export function Avatar({
   }, [kind, id, hasAvatar]);
   const cls = cn(
     "flex h-7 w-7 shrink-0 select-none items-center justify-center overflow-hidden text-[11px] font-semibold uppercase",
-    kind === "user" ? "rounded-full" : "rounded-[27%]",
+    kind === "user" ? "rounded-full" : "rounded-[22%]",
     className,
   );
   if (hasAvatar && !failed) {
@@ -306,8 +305,8 @@ export function Avatar({
     // Projects have a colour of their own; people and teams stay neutral.
     return (
       <div
-        className={cn(cls, "text-white")}
-        style={{ background: livery(id) }}
+        className={cls}
+        style={livery(id)}
         aria-hidden
       >
         {name.charAt(0)}
@@ -419,7 +418,7 @@ export function Kbd({ children, className }: { children: React.ReactNode; classN
   return (
     <kbd
       className={cn(
-        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-border bg-raised px-1 text-[10.5px] leading-none text-muted-foreground shadow-[inset_0_-1px_0_var(--rw-rule)]",
+        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-border bg-raised px-1 text-[10.5px] leading-none text-muted-foreground ",
         className,
       )}
     >
@@ -497,7 +496,7 @@ export function Segmented<T extends string>({
           className={cn(
             "inline-flex h-full items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium transition-colors [&_svg]:size-3.5",
             value === o.value
-              ? "bg-card text-foreground shadow-card"
+              ? "bg-selected text-foreground"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -510,7 +509,7 @@ export function Segmented<T extends string>({
 
 /** The one page frame: same width and padding on every screen. */
 export function Page({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("page-enter mx-auto max-w-[1120px] px-4 pb-20 pt-6 sm:px-8 sm:pt-9", className)}>{children}</div>;
+  return <div className={cn("page-enter mx-auto max-w-[1160px] px-4 pb-20 pt-5 sm:px-8 sm:pt-6", className)}>{children}</div>;
 }
 
 /** Page heading: title, at most one plain sentence, actions right. */
@@ -519,18 +518,22 @@ export function PageHeader({
   description,
   actions,
   className,
+  titleProps,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
+  titleProps?: { "data-testid"?: string };
 }) {
   return (
     <header className={cn("mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3", className)}>
-      <div className="min-w-0">
-        <h1 className="page-title text-[24px] leading-8 text-balance">{title}</h1>
-        {description && <p className="mt-1 max-w-[68ch] text-[14px] text-muted-foreground">{description}</p>}
-      </div>
+      <div className="min-w-0 max-sm:basis-full sm:flex-1">
+          <h1 className="page-title text-[25px] leading-[1.2] text-balance sm:text-[28px]" {...titleProps}>
+            {title}
+          </h1>
+          {description && <div className="mt-1.5 max-w-[72ch] text-[14px] text-muted-foreground">{description}</div>}
+        </div>
       {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
@@ -543,7 +546,7 @@ export function EnvChip({ env, className }: { env: string; className?: string })
     <span
       className={cn(
         "inline-flex h-[22px] items-center rounded-chip px-1.5 text-[12px] leading-none",
-        prod ? "bg-foreground/[0.07] font-medium text-foreground" : "text-muted-foreground ring-1 ring-border ring-inset",
+        prod ? "bg-foreground/[0.07] font-medium text-foreground" : "bg-foreground/[0.04] text-muted-foreground",
         className,
       )}
     >
@@ -725,7 +728,7 @@ export function ComboBox({
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={onTriggerKey}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-control border border-border bg-card px-3 text-[13.5px] transition-colors hover:border-rule-strong focus:border-brand/70 focus:outline-none focus:ring-3 focus:ring-brand/15 disabled:opacity-50"
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-control border border-rule-strong/70 bg-card px-3 text-[13.5px] transition-colors hover:border-rule-strong focus:border-brand/70 focus:outline-none focus:ring-3 focus:ring-brand/15 disabled:opacity-50"
       >
         <span className={cn("truncate", selected ? "text-foreground" : "text-faint")}>
           {selected ? selected.label : placeholder}
@@ -815,13 +818,13 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-14 text-center",
+        "flex flex-col items-center rounded-panel bg-raised/70 px-6 py-16 text-center",
         className,
       )}
     >
-      <Icon className="mb-3 h-6 w-6 text-faint" />
-      <p className="text-[15px] font-semibold">{title}</p>
-      {hint && <p className="mt-1 max-w-sm text-[13.5px] text-muted-foreground">{hint}</p>}
+      <Icon className="mb-4 h-7 w-7 text-faint" />
+      <p className="page-title text-[19px]">{title}</p>
+      {hint && <p className="mt-1.5 max-w-md text-[14px] text-muted-foreground">{hint}</p>}
       {children && <div className="mt-5 flex flex-wrap justify-center gap-2">{children}</div>}
     </div>
   );
@@ -883,8 +886,8 @@ export function SectionHead({
   danger?: boolean;
 }) {
   return (
-    <div className="mb-4 flex items-start gap-4">
-      <div className="min-w-0 flex-1">
+    <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
+      <div className="min-w-52 flex-1">
         <h2 className={cn("text-[15px] font-semibold leading-6 tracking-[-0.01em]", danger && "text-stop")}>{title}</h2>
         {children && <div className="mt-0.5 max-w-[68ch] text-[13.5px] text-muted-foreground">{children}</div>}
       </div>

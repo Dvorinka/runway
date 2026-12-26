@@ -9,7 +9,7 @@ import { Popover, PopoverItem } from "@/components/Popover";
 import { Toaster } from "@/components/Toast";
 import { StageBar, stageLabel } from "@/components/viz/StageBar";
 import { useTheme, type ThemePref } from "@/lib/theme";
-import { cn, elapsed } from "@/lib/utils";
+import { cn, elapsed, fmtBytes } from "@/lib/utils";
 import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, BookOpen, Check, ChevronsUpDown, Clock, FolderKanban, Gauge, Globe, Keyboard, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PieChart, Plus, Rocket, ScrollText, Search, Settings, SquareTerminal, Sun, UserRound, Users, Webhook, X } from "@/components/icons";
 import { Database } from "@/components/icons-extra";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -82,8 +82,8 @@ function RailLink({
         "group relative flex h-8 items-center gap-2.5 rounded-control text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/60",
         collapsed ? "mx-auto w-9 justify-center" : "px-2",
         active
-          ? "bg-foreground/[0.07] font-medium text-foreground"
-          : "text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground",
+          ? "bg-card font-medium text-foreground"
+          : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
       )}
     >
       <Icon className="h-[17px] w-[17px] shrink-0" />
@@ -159,11 +159,11 @@ function FindButton({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-/** A project's lamp, shown only when it says something: a healthy
+/** A project's status, shown only when it says something: a healthy
  *  project needs no mark. */
 function ProjectLight({ d }: { d?: Deployment }) {
   if (!d || ["go", "off"].includes(deployTone(d))) return null;
-  return <Lamp tone={deployTone(d)} size={6} pulse={isRunning(d.status, d.conclusion)} />;
+  return <Lamp tone={deployTone(d)} size={13} pulse={isRunning(d.status, d.conclusion)} />;
 }
 
 /** Projects, one click away from anywhere. */
@@ -187,7 +187,7 @@ function RailProjects({ tower, collapsed, activeId }: { tower: TowerData; collap
           </Link>
         }
       >
-        Projects
+        Sites
       </GroupLabel>
       <ul className="space-y-px">
         {shown.map((p) => {
@@ -204,11 +204,11 @@ function RailProjects({ tower, collapsed, activeId }: { tower: TowerData; collap
                 className={cn(
                   "group relative flex h-8 items-center gap-2.5 rounded-control text-[13.5px] transition-colors",
                   collapsed ? "mx-auto w-9 justify-center" : "px-2",
-                  active ? "bg-foreground/[0.06] text-foreground" : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+                  active ? "bg-card font-medium text-foreground" : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
                 )}
               >
                 <span className="relative flex">
-                  <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-[18px] w-[18px] text-[9px]" />
+                  <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-5 w-5 text-[10.5px]" />
                   {collapsed && (
                     <span className="absolute -bottom-0.5 -right-0.5 flex rounded-full ring-2 ring-canvas">
                       <ProjectLight d={light.get(p.id)} />
@@ -258,7 +258,7 @@ function InFlight({ running, collapsed }: { running: Deployment[]; collapsed: bo
         aria-label={`${running.length} deploying`}
         className="group surface relative mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-control"
       >
-        <Lamp tone="intent" size={8} pulse />
+        <Lamp tone="intent" size={15} pulse />
         <RailTip>{running.length} deploying</RailTip>
       </Link>
     );
@@ -320,7 +320,7 @@ function ThemeRow() {
             onClick={() => setPref(v)}
             className={cn(
               "flex h-6 w-7 items-center justify-center rounded-[6px] transition-colors",
-              pref === v ? "bg-card text-foreground shadow-card" : "text-faint hover:text-foreground",
+              pref === v ? "bg-selected text-foreground" : "text-faint hover:text-foreground",
             )}
           >
             <I className="h-3.5 w-3.5" />
@@ -335,6 +335,34 @@ function VersionLine() {
   const { data: health } = useCached("/health", api.health, { ttl: 300_000 });
   return (
     <div className="px-2.5 pb-1 pt-2 text-[12px] text-faint">Runway{health?.version ? ` ${health.version}` : ""}</div>
+  );
+}
+
+/** The machine all of this runs on. Admins only, as its API is. */
+function YourServer() {
+  const { data, error } = useCached("/api/v1/admin/system", api.adminSystem, { ttl: 600_000 });
+  if (!data && !error) return null;
+  return (
+    <Link
+      to="/settings#account-system"
+      onPointerEnter={() => prefetchRoute("/settings")}
+      className="surface surface-lift mb-2 block rounded-control px-3 py-2.5 text-[13px]"
+    >
+      <span className="flex items-center justify-between font-medium">
+        Your server
+        <Lamp tone={data ? "go" : "hold"} size={13} label={data ? "Docker is reachable" : "Docker is not reachable"} />
+      </span>
+      {data ? (
+        <span className="mt-1 grid grid-cols-[1fr_auto] text-muted-foreground tabular">
+          <span>Containers</span>
+          <span className="text-right">{data.containers.count}</span>
+          <span>Images</span>
+          <span className="text-right">{fmtBytes(data.images.size)}</span>
+        </span>
+      ) : (
+        <span className="mt-1 block text-muted-foreground">Docker is not reachable</span>
+      )}
+    </Link>
   );
 }
 
@@ -679,6 +707,7 @@ function Rail({
       </nav>
       <div className={cn("shrink-0 pb-3", collapsed ? "px-0" : "px-3")}>
         <InFlight running={tower.running} collapsed={collapsed} />
+        {me.id === 1 && !collapsed && !scoped && <YourServer />}
         <div className="space-y-px">
           <RailLink to="/notifications" icon={Bell} label="Notifications" active={at("/notifications")} collapsed={collapsed} badge={tower.unread} hint="n" />
           <RailLink to="/settings" icon={Settings} label="Settings" active={at("/settings")} collapsed={collapsed} hint="s" />
@@ -806,8 +835,8 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
     <div className="flex min-h-screen bg-canvas lg:h-screen lg:overflow-hidden">
       <aside
         className={cn(
-          "relative z-20 hidden h-screen shrink-0 border-r border-border bg-canvas transition-[width] duration-200 ease-out lg:block",
-          collapsed ? "w-[60px]" : "w-[244px]",
+          "relative z-30 hidden h-screen shrink-0 bg-canvas transition-[width] duration-200 ease-out lg:block",
+          collapsed ? "w-[60px]" : "w-[240px]",
         )}
         data-testid="rail"
         data-collapsed={collapsed || undefined}
@@ -815,8 +844,8 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
         <Rail me={me} tower={tower} scope={scope} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
       </aside>
 
-      <div className="min-w-0 flex-1 bg-panel lg:flex lg:flex-col lg:overflow-hidden">
-        <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b border-border bg-panel/85 px-4 backdrop-blur-md lg:hidden">
+      <div className="min-w-0 flex-1 lg:flex lg:flex-col lg:overflow-hidden">
+        <header className="sticky top-0 z-40 bg-canvas flex h-14 items-center justify-between gap-3 px-4 lg:hidden">
           <Link to="/" aria-label="Runway, all projects" className="flex text-[18px]">
             <Wordmark />
           </Link>
@@ -836,7 +865,7 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
               aria-label={tower.unread ? `Notifications, ${tower.unread} unread` : "Notifications"}
             >
               <Bell className="h-4 w-4" />
-              {tower.unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-panel" />}
+              {tower.unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-canvas" />}
             </Link>
             <button
               type="button"
@@ -853,8 +882,8 @@ function LayoutInner({ me, children }: { me: Me; children: React.ReactNode }) {
 
         {menu && (
           <>
-            <div className="fixed inset-0 z-40 bg-[#171716]/55 backdrop-blur-[2px] lg:hidden" onClick={() => setMenu(false)} />
-            <aside className="page-enter fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] bg-canvas shadow-float lg:hidden">
+            <div className="fixed inset-0 z-40 bg-black/60 lg:hidden" onClick={() => setMenu(false)} />
+            <aside className="page-enter bg-canvas fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] shadow-float lg:hidden">
               <Rail me={me} tower={tower} scope={scope} collapsed={false} />
             </aside>
           </>

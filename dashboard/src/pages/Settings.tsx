@@ -12,7 +12,7 @@ import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel } from "@/lib/gitprovider
 import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, CopyButton, Field, Input, SectionHead, Segmented, Skeleton, Page } from "@/components/ui";
 import { Lamp } from "@/components/brand";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
-import { cn, fmtBytes, timeAgo } from "@/lib/utils";
+import { cn, fmtBytes, scrollIntoViewRespectingMotion, timeAgo } from "@/lib/utils";
 import { BookOpen } from "@/components/icons";
 import { CheckCircle2, RefreshCw } from "@/components/icons-extra";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -527,10 +527,10 @@ function JobQueue() {
                   <div className="mt-0.5 truncate text-muted-foreground">
                     {timeAgo(j.updated_at)}
                     {j.attempts > 0 &&
-                      ` · ${j.attempts} attempt${j.attempts === 1 ? "" : "s"}`}
+                      `, ${j.attempts} attempt${j.attempts === 1 ? "" : "s"}`}
                     {j.last_error && (
                       <span className="text-stop/80" title={j.last_error}>
-                        {" · "}
+                        {", "}
                         {j.last_error.length > 120
                           ? `${j.last_error.slice(0, 120)}…`
                           : j.last_error}
@@ -723,7 +723,7 @@ function Nodes() {
             <div className="min-w-0 text-sm">
               {n.name}
               <span className="ml-2 font-mono text-xs text-muted-foreground">
-                {n.host} · {n.docker_url}
+                {n.host}, {n.docker_url}
               </span>
               <span className="ml-2 text-xs text-muted-foreground">
                 last seen {timeAgo(n.updated_at)}
@@ -737,7 +737,7 @@ function Nodes() {
                     typeof n.meta.mem_bytes === "number" && fmtBytes(n.meta.mem_bytes),
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 </span>
               )}
             </div>
@@ -903,35 +903,35 @@ function AirspaceDependencies() {
 
   return (
     <Card className="overflow-hidden p-0" data-testid="airspace-dependencies">
-      <div className="asphalt p-5 text-[#efefed]">
+      <div className="bg-sunken p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-[14px] font-semibold text-[#efefed]">Dependencies</h2>
+            <h2 className="text-[14px] font-semibold text-foreground">Dependencies</h2>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <span className="figure text-[38px] leading-none tabular">
                 {s ? `${s.self_sufficiency_pct}%` : "--"}
               </span>
-              <span className="text-[13px] text-[#a3a39e]">self-controlled runtime</span>
+              <span className="text-[13px] text-muted-foreground">self-controlled runtime</span>
             </div>
-            <p className="mt-1 text-[12px] text-[#a3a39e]">
+            <p className="mt-1 text-[12px] text-muted-foreground">
               Owned plus self-hosted third-party among active runtime components. Secrets are never read.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {s && (
               <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 font-mono">
-                  <Lamp tone={postgresUp ? "go" : "stop"} size={6} />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/8 px-2.5 py-1 font-mono">
+                  <Lamp tone={postgresUp ? "go" : "stop"} size={13} />
                   {postgresUp
                     ? `Postgres ${s.postgres_ms}ms`
                     : "Postgres unavailable"}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 font-mono">
-                  <Lamp tone={dockerUp ? "go" : "hold"} size={6} />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/8 px-2.5 py-1 font-mono">
+                  <Lamp tone={dockerUp ? "go" : "hold"} size={13} />
                   {dockerUp ? `Docker ${s.docker_ms}ms` : "Docker down"}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 font-mono">
-                  <Lamp tone={s.traefik_up ? "go" : "hold"} size={6} />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/8 px-2.5 py-1 font-mono">
+                  <Lamp tone={s.traefik_up ? "go" : "hold"} size={13} />
                   Traefik {s.traefik_up ? "up" : "unknown"}
                 </span>
               </div>
@@ -940,7 +940,7 @@ function AirspaceDependencies() {
               type="button"
               onClick={load}
               disabled={loading}
-              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-white/15 bg-white/[0.06] px-2.5 text-[12px] font-medium text-[#efefed] transition-colors hover:bg-white/[0.12] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-control bg-raised px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-border disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", loading && "motion-safe:animate-spin")} />
               {loading ? "Probing..." : "Refresh"}
@@ -950,7 +950,7 @@ function AirspaceDependencies() {
         {s && (
           <div className="mt-4 space-y-2">
             <div
-              className="flex h-2 w-full overflow-hidden rounded-full bg-white/[0.1]"
+              className="flex h-2 w-full overflow-hidden rounded-full bg-foreground/8"
               role="img"
               aria-label={`${s.owned_count} owned, ${s.self_hosted_third_party_count} self-hosted third-party, ${s.external_active_count} external active`}
             >
@@ -958,7 +958,7 @@ function AirspaceDependencies() {
               <span style={{ width: `${(s.self_hosted_third_party_count / totalParts) * 100}%`, background: "var(--rw-taxi)" }} />
               <span style={{ width: `${(s.external_active_count / totalParts) * 100}%`, background: "var(--rw-hold)" }} />
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[#c4c4c0]">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
               <span>Owned: {s.owned_count}</span>
               <span>Self-hosted third-party: {s.self_hosted_third_party_count}</span>
               <span>External active: {s.external_active_count}</span>
@@ -1035,7 +1035,7 @@ function AirspaceDependencies() {
                             >
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
-                                  <Lamp tone={meta.tone} size={6} />
+                                  <Lamp tone={meta.tone} size={13} />
                                   <span className="break-words">{it.name}</span>
                                 </div>
                                 <p className="mt-0.5 break-words text-[12px] text-muted-foreground">{it.note}</p>
@@ -1074,10 +1074,10 @@ function System() {
 
   const rows: [string, string][] = data
     ? [
-        ["Images", `${data.images.count} · ${fmtBytes(data.images.size)}`],
-        ["Containers", `${data.containers.count} · ${fmtBytes(data.containers.size)}`],
-        ["Volumes", `${data.volumes.count} · ${fmtBytes(data.volumes.size)}`],
-        ["Build cache", `${data.build_cache.count} · ${fmtBytes(data.build_cache.size)}`],
+        ["Images", `${data.images.count}, ${fmtBytes(data.images.size)}`],
+        ["Containers", `${data.containers.count}, ${fmtBytes(data.containers.size)}`],
+        ["Volumes", `${data.volumes.count}, ${fmtBytes(data.volumes.size)}`],
+        ["Build cache", `${data.build_cache.count}, ${fmtBytes(data.build_cache.size)}`],
       ]
     : [];
 
@@ -1428,25 +1428,25 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
 /** Who is signed in, and how well the account is protected. */
 function ProfileHeader({ me }: { me: Me }) {
   const name = me.name ?? me.username;
-  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const jump = (id: string) => scrollIntoViewRespectingMotion(document.getElementById(id), { block: "start" });
   return (
-    <div className="mb-8 border-b border-border pb-7" data-testid="settings-header">
+    <div className="mb-8" data-testid="settings-header">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-4">
         <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-12 w-12 text-[17px]" />
         <div className="min-w-0 flex-1">
-          <h1 className="page-title truncate text-[24px] leading-8">{name}</h1>
+          <h1 className="page-title truncate text-[25px] leading-[1.2] sm:text-[28px]">{name}</h1>
           <p className="truncate text-[13.5px] text-muted-foreground">{me.email}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => jump("account-security")} className="rounded-full transition-opacity hover:opacity-80">
+          <button type="button" onClick={() => jump("account-security")} className="rounded-chip transition-opacity hover:opacity-80">
             <Chip tone={me.totp_enabled ? "go" : "hold"}>{me.totp_enabled ? "Two-factor on" : "Two-factor off"}</Chip>
           </button>
           {me.email_verified !== undefined && (
-            <button type="button" onClick={() => jump("account-profile")} className="rounded-full transition-opacity hover:opacity-80">
+            <button type="button" onClick={() => jump("account-profile")} className="rounded-chip transition-opacity hover:opacity-80">
               <Chip tone={me.email_verified ? "go" : "hold"}>{me.email_verified ? "Email verified" : "Email not verified"}</Chip>
             </button>
           )}
-          {me.id === 1 && <Chip tone="go">Instance admin</Chip>}
+          {me.id === 1 && <Chip tone="off">Instance admin</Chip>}
         </div>
       </div>
     </div>

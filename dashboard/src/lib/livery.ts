@@ -1,9 +1,8 @@
-// Livery: every project is painted in one flat hue. It derives from the
-// project id, so it never changes when the project is renamed. Hues stay
-// clear of orange and of the status colours, so paint never reads as a
-// status.
+// Livery: every project has one quiet hue. It derives from the project id,
+// so it never changes when the project is renamed. Hues stay clear of
+// orange and of the status colours, so it never reads as a status.
 
-const HUES = [185, 215, 250, 280, 310, 340] as const;
+const HUES = [195, 225, 255, 285, 325, 75] as const;
 
 function hash(s: string): number {
   let h = 2166136261;
@@ -20,7 +19,12 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-/** Flat paint for avatars; white text on it passes 4.5:1. */
-export function livery(id: string | number): string {
-  return `oklch(0.53 0.115 ${HUES[hash(String(id)) % HUES.length]})`;
+/** Tint and ink for a project's monogram. light-dark() follows the nearest
+ *  color-scheme, so the same avatar works on the frame and on the page. */
+export function livery(id: string | number): { background: string; color: string } {
+  const h = HUES[hash(String(id)) % HUES.length];
+  return {
+    background: `light-dark(oklch(0.925 0.03 ${h}), oklch(0.36 0.055 ${h}))`,
+    color: `light-dark(oklch(0.41 0.09 ${h}), oklch(0.9 0.05 ${h}))`,
+  };
 }

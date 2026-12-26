@@ -219,7 +219,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
                 hasAvatar={p.has_avatar}
                 className="h-4 w-4 text-[8px]"
               />
-              {d && <Lamp tone={deployTone(d)} size={6} />}
+              {d && <Lamp tone={deployTone(d)} size={13} />}
             </span>
           ),
           to: `/projects/${p.id}`,
@@ -235,7 +235,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
         hint: envName(d.environment_id),
         icon: (
           <span className="flex h-4 w-4 items-center justify-center">
-            <Lamp tone={deployTone(d)} size={7} />
+            <Lamp tone={deployTone(d)} size={14} />
           </span>
         ),
         to: `/deployments/${d.id}`,
@@ -296,7 +296,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#171716]/55 px-4 pt-[14vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[14vh] "
       onMouseDown={onClose}
     >
       <div

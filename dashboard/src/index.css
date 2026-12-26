@@ -1,83 +1,94 @@
 @import "tailwindcss";
-@import "@fontsource-variable/onest";
+@import "@fontsource-variable/host-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* dashboard/DESIGN.md. Neutral greys and one orange. Colour is status:
-   green = ready, red = failed, amber = needs a look, blue = queued,
-   orange = moving, or the action that starts something moving.
-   No gradients, no glow. */
+/* dashboard/DESIGN.md. Warm charcoal, solid cards, one orange, and the
+   runway from the mark: a slanted gap that divides things in two.
+   Colour is status: green = ready, red = failed, amber = needs a look,
+   blue = queued, orange = moving, or the action that starts something
+   moving. No gradients, no glow, no outlines around cards. */
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Two planes per theme: canvas (the rail) and panel (the page). A card is
-   an outline on the page, not a third plane. */
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --rw-canvas: #f8f8f7;
-  --rw-panel: #ffffff;
-  --rw-surface: #ffffff;
-  --rw-raised: #f5f5f4;
-  --rw-sunken: #ededeb;
-  --rw-rule: #e9e9e7;
-  --rw-rule-strong: #d2d2cf;
-  --rw-ink: #161615;
-  --rw-muted: #5e5e5a;
-  --rw-faint: #6d6d68;
-  --rw-inverse: #1b1b1a;
-  --rw-inverse-ink: #ffffff;
-  --rw-intent: #ff4d00;
-  --rw-intent-hover: #f04800;
-  --rw-intent-ink: #b83600;
-  --rw-go: #0a7340;
-  --rw-stop: #c02733;
-  --rw-hold: #955800;
-  --rw-taxi: #1f5cd6;
-  --rw-lamp-off: #bdbdba;
-  --rw-shadow-card: 0 0 0 1px rgb(22 22 21 / 0.09);
-  --rw-shadow-lift: 0 0 0 1px rgb(23 23 22 / 0.2);
-  --rw-shadow-float: 0 0 0 1px rgb(23 23 22 / 0.09), 0 12px 32px -8px rgb(23 23 22 / 0.22);
-  --rw-asphalt: #1c1c1b;
-}
-
-[data-theme="dark"] {
-  color-scheme: dark;
-  --rw-canvas: #0c0c0b;
-  --rw-panel: #121211;
-  --rw-surface: #151514;
-  --rw-raised: #212120;
-  --rw-sunken: #0c0c0b;
-  --rw-rule: #252523;
-  --rw-rule-strong: #3c3c39;
-  --rw-ink: #efefed;
-  --rw-muted: #a3a39e;
-  --rw-faint: #8a8a85;
-  --rw-inverse: #efefed;
-  --rw-inverse-ink: #171716;
+  --rw-canvas: #ecebe7;
+  --rw-surface: #fcfcfa;
+  --rw-raised: #e3e2dd;
+  --rw-selected: #fcfcfa;
+  --rw-sunken: #e6e5e0;
+  --rw-rule: #dcdbd5;
+  --rw-rule-strong: #b3b2a9;
+  --rw-ink: #161614;
+  --rw-muted: #55544d;
+  --rw-faint: #64635b;
+  --rw-inverse: #161614;
+  --rw-inverse-ink: #fcfcfa;
   --rw-intent: #ff4d00;
   --rw-intent-hover: #ff6420;
-  --rw-intent-ink: #ff7a3d;
-  --rw-go: #3ddc8b;
-  --rw-stop: #ff5c63;
-  --rw-hold: #f7b53a;
-  --rw-taxi: #6b9fff;
-  --rw-lamp-off: #55554f;
-  --rw-shadow-card: 0 0 0 1px rgb(255 255 255 / 0.07);
-  --rw-shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.18);
-  --rw-shadow-float: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px -8px rgb(0 0 0 / 0.7);
-  --rw-asphalt: #121211;
+  --rw-intent-ink: #a83000;
+  --rw-go: #0e6f47;
+  --rw-stop: #bc2116;
+  --rw-stop-field: #f6e0dc;
+  --rw-hold: #835000;
+  --rw-taxi: #2154bd;
+  --rw-lamp-off: #7d7c73;
+  --rw-data: #3b3a35;
+  --rw-data-soft: #b9b8af;
+  --rw-shadow-card: 0 0 0 1px transparent;
+  --rw-shadow-lift: 0 0 0 1.5px var(--rw-rule-strong);
+  --rw-shadow-float: 0 0 0 1px rgb(22 22 20 / 0.1), 0 16px 40px -10px rgb(22 22 20 / 0.28);
+}
+
+/* `.frame` keeps a block dark in both themes: a site preview's backdrop,
+   the sign-in panel. */
+[data-theme="dark"],
+.frame {
+  color-scheme: dark;
+  --rw-canvas: #090908;
+  --rw-surface: #151513;
+  --rw-raised: #20201d;
+  --rw-selected: #30302c;
+  --rw-sunken: #0e0e0d;
+  --rw-rule: #272724;
+  --rw-rule-strong: #45453f;
+  --rw-ink: #f4f3ef;
+  --rw-muted: #a8a79f;
+  --rw-faint: #918f87;
+  --rw-inverse: #f4f3ef;
+  --rw-inverse-ink: #141412;
+  --rw-intent: #ff4d00;
+  --rw-intent-hover: #ff6420;
+  --rw-intent-ink: #ff8a55;
+  --rw-go: #5fcf9a;
+  --rw-stop: #ff7168;
+  --rw-stop-field: #2b1412;
+  --rw-hold: #f2b24a;
+  --rw-taxi: #8bb2ff;
+  --rw-lamp-off: #84837b;
+  --rw-data: #d6d5ce;
+  --rw-data-soft: #55544d;
+  --rw-shadow-card: 0 0 0 1px transparent;
+  --rw-shadow-lift: 0 0 0 1.5px var(--rw-rule-strong);
+  --rw-shadow-float: 0 0 0 1px rgb(244 243 239 / 0.13), 0 20px 48px -8px rgb(0 0 0 / 0.8);
+}
+.frame {
+  background: var(--rw-canvas);
+  color: var(--rw-ink);
 }
 
 @theme inline {
-  --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 
-  --color-background: var(--rw-panel);
+  --color-background: var(--rw-canvas);
   --color-foreground: var(--rw-ink);
   --color-card: var(--rw-surface);
   --color-card-foreground: var(--rw-ink);
   --color-surface: var(--rw-surface);
   --color-raised: var(--rw-raised);
+  --color-selected: var(--rw-selected);
   --color-sunken: var(--rw-sunken);
   --color-primary: var(--rw-inverse);
   --color-primary-foreground: var(--rw-inverse-ink);
@@ -90,7 +101,7 @@
   --color-ring: var(--rw-intent);
   --color-brand: var(--rw-intent);
   --color-brand-ink: var(--rw-intent-ink);
-  --color-brand-foreground: #171716;
+  --color-brand-foreground: #140500;
   --color-intent-soft: color-mix(in oklab, var(--rw-intent) 11%, transparent);
   --color-intent-border: color-mix(in oklab, var(--rw-intent) 42%, transparent);
   --color-go: var(--rw-go);
@@ -102,17 +113,19 @@
   --color-danger: var(--rw-stop);
   --color-info: var(--rw-taxi);
   --color-destructive: var(--rw-stop);
-  --color-asphalt: var(--rw-asphalt);
+  --color-lamp-off: var(--rw-lamp-off);
+  --color-data: var(--rw-data);
+  --color-data-soft: var(--rw-data-soft);
 
-  --radius-chip: 5px;
-  --radius-control: 8px;
-  --radius-card: 10px;
-  --radius-panel: 12px;
+  --radius-chip: 6px;
+  --radius-control: 9px;
+  --radius-card: 12px;
+  --radius-panel: 14px;
 
   --shadow-float: var(--rw-shadow-float);
   --shadow-card: var(--rw-shadow-card);
   --shadow-lift: var(--rw-shadow-lift);
-  --color-panel: var(--rw-panel);
+  --color-panel: var(--rw-canvas);
   --color-canvas: var(--rw-canvas);
 
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
@@ -144,17 +157,14 @@ kbd {
   letter-spacing: -0.02em;
 }
 
-/* Figures that are the point of the page. */
-.figure {
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.05;
-}
-
+.figure,
 .page-title {
-  font-weight: 640;
-  letter-spacing: -0.028em;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+.figure {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }
 
 .tabular {
@@ -163,7 +173,7 @@ kbd {
 
 ::selection {
   background: var(--rw-intent);
-  color: #171716;
+  color: #140500;
 }
 
 /* In a layer, so a control that draws its own ring can turn this off. */
@@ -178,32 +188,6 @@ kbd {
   }
 }
 
-/* ---------- Lamps --------------------------------------------------- */
-
-/* A lamp is a flat disc. It is lit or it is off. */
-.lamp {
-  display: inline-block;
-  flex-shrink: 0;
-  border-radius: 9999px;
-  background: var(--lamp, var(--rw-lamp-off));
-}
-.lamp-go { --lamp: var(--rw-go); }
-.lamp-stop { --lamp: var(--rw-stop); }
-.lamp-hold { --lamp: var(--rw-hold); }
-.lamp-taxi { --lamp: var(--rw-taxi); }
-.lamp-intent { --lamp: var(--rw-intent); }
-
-/* Dark in both themes: covers, toasts, the dependency summary. */
-.asphalt {
-  --rw-go: #3ddc8b;
-  --rw-stop: #ff5c63;
-  --rw-hold: #f7b53a;
-  --rw-taxi: #6b9fff;
-  --rw-lamp-off: #6b6b65;
-  background: var(--rw-asphalt);
-  color: #efefed;
-}
-
 /* Dashes mean motion: the bar of a stage that is running now. */
 @keyframes taxi {
   to {
@@ -211,39 +195,19 @@ kbd {
   }
 }
 .centerline {
-  background: repeating-linear-gradient(90deg, var(--rw-intent) 0 10px, transparent 10px 16px);
+  background-image: repeating-linear-gradient(90deg, var(--rw-intent) 0 10px, transparent 10px 16px);
   background-size: 16px 100%;
   animation: taxi 0.7s linear infinite;
 }
 
-/* Sign-in: the centreline comes toward you, each dash scaling into the
-   place of the next. The only ambient motion in the product. */
-@keyframes roll {
+/* In progress. It only exists while something is running. */
+@keyframes spin {
   to {
-    transform: scale(1.3);
+    rotate: 360deg;
   }
 }
-.runway-roll {
-  animation: roll 1.1s linear infinite;
-}
-
-/* The "rabbit": marks lighting up one after another toward you. The
-   in-progress indicator everywhere. */
-@keyframes rabbit {
-  0%,
-  100% {
-    opacity: 0.22;
-  }
-  12% {
-    opacity: 1;
-  }
-  30% {
-    opacity: 0.22;
-  }
-}
-.rabbit > span {
-  animation: rabbit 1.1s var(--ease-out-quart) infinite;
-  animation-delay: calc(var(--i, 0) * 0.09s);
+.spin {
+  animation: spin 0.9s linear infinite;
 }
 
 @keyframes beacon {
@@ -316,10 +280,6 @@ kbd {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-  .rabbit > span {
-    animation: none !important;
-    opacity: 1;
-  }
 }
 
 /* ---------- Scrollbars ----------------------------------------------- */
@@ -366,17 +326,6 @@ select option {
   color: var(--rw-ink);
 }
 
-/* Logs are always read at night: a terminal stays dark in Day too. */
-.terminal {
-  --t-bg: #121211;
-  --t-ink: #d6d6d3;
-  --t-muted: #9a9a95;
-  --t-rule: #2b2b29;
-  background: var(--t-bg);
-  color: var(--t-ink);
-  box-shadow: var(--rw-shadow-card);
-}
-
 /* ---------- Surfaces ------------------------------------------------- */
 
 /* A card on the panel: a hairline ring, no drop. Only layers that float
@@ -399,10 +348,120 @@ select option {
 /* Orange for the one primary action on a screen. */
 .btn-intent {
   background: var(--rw-intent);
-  color: #171716;
+  color: #140500;
 }
 .btn-intent:hover {
   background: var(--rw-intent-hover);
+}
+
+/* The runway. A `.split` is words on the left and a picture on the right,
+   divided by a gap that leans as far as the one in the mark (18.9deg, a
+   run of 0.3424 for each unit of height). Set --h, --pic and --gap. */
+.split {
+  --run: calc(var(--h) * 0.3424);
+  position: relative;
+  overflow: hidden;
+  height: var(--h);
+}
+.split-pic {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--pic);
+  clip-path: polygon(var(--run) 0, 100% 0, 100% 100%, 0 100%);
+}
+.split-gap {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  right: calc(var(--pic) - var(--run));
+  width: calc(var(--run) + var(--gap));
+  background: var(--rw-canvas);
+  clip-path: polygon(var(--run) 0, 100% 0, var(--gap) 100%, 0 100%);
+  pointer-events: none;
+}
+.split-words {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% - var(--pic) - var(--gap) + var(--run) * 0.3);
+}
+
+/* Dashes run along the gap while something is on it. */
+@keyframes runway {
+  to {
+    stroke-dashoffset: -25;
+  }
+}
+.runway-live,
+.runway-idle {
+  stroke: var(--rw-intent);
+  stroke-dasharray: 14 11;
+}
+/* Sign-in: the split is the whole window, and a band above the form on a
+   phone. The slab rolls in once. */
+.signin-split {
+  --h: 148px;
+  --pic: 58%;
+  --gap: 22px;
+}
+.signin-dashes {
+  stroke: var(--rw-intent);
+  stroke-dasharray: 26 20;
+  fill: none;
+}
+.signin-dashes.runway-live {
+  animation-name: signin-runway;
+  animation-duration: 0.7s;
+}
+@keyframes signin-runway {
+  to {
+    stroke-dashoffset: -46;
+  }
+}
+.signin-slab {
+  animation: signin-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes signin-in {
+  from {
+    transform: translateX(14%);
+  }
+}
+@media (width >= 64rem) {
+  .signin-split {
+    --h: 100vh;
+    --pic: 60%;
+    --gap: 40px;
+    position: fixed;
+    inset: 0;
+  }
+}
+
+/* Otherwise they only answer the pointer or the keyboard. */
+.runway-idle {
+  stroke: var(--rw-faint);
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.split:is(:hover, :focus-within) .runway-idle {
+  opacity: 1;
+}
+.runway-live {
+  animation: runway 0.8s linear infinite;
+}
+
+/* A bar whose ends lean the same way. */
+.lean {
+  clip-path: polygon(3.4px 0, 100% 0, calc(100% - 3.4px) 100%, 0 100%);
+}
+
+/* A log line after the moment being looked at, and the one at it. */
+.log-row {
+  transition: opacity 0.12s;
+}
+.log-row[data-ahead] {
+  opacity: 0.3;
+}
+.log-row[data-here] {
+  background: color-mix(in oklab, var(--rw-intent) 10%, transparent);
 }
 
 /* Count-up for headline figures, run once on mount. */

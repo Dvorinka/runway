@@ -77,7 +77,7 @@ export function Environments({ id, project }: { id: string; project: Project | n
             <div className="text-sm">
               {env.name}
               <span className="ml-2 font-mono text-xs text-muted-foreground">
-                {env.slug} · {env.branch || "*"}
+                {env.slug}, {env.branch || "*"}
               </span>
             </div>
             <div className="flex items-center gap-2">
