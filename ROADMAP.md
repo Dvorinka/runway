@@ -905,3 +905,49 @@ framework detection.
 - [x] **VQ-12 Full job failure text at 390** - failed job error renders in full with wrapping and full contrast instead of a 120-character hover-only truncation. Exit: source regression and 390 Settings capture readable.
 
 **Final visual QA verification evidence (2026-12-26):** `cargo fmt --all -- --check` clean; `cargo clippy --workspace --all-targets -- -D warnings` clean; `RUNWAY_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:18437/postgres cargo test --workspace`: **158 passed, 0 failed** (5 CLI unit, 1 CLI E2E, 5 Phase 3 CLI, 54 API lib, 1 agent surface, 1 hardening, 86 core, 5 worker; 3 new Rust regressions pass); `cargo build --bin runway` clean. Dashboard `node --test tests/*.test.ts`: **35 passed** (10 new regressions in `dashboard/tests/visual-fixes.test.ts`); `pnpm build` clean. Targeted visual/axe re-run used the real `runway` binary, built dashboard, disposable Postgres 18 on loopback, synthetic host fixture (`storefront.localhost`, `docs-deny.localhost` with `X-Frame-Options: DENY` and absolute OG image) and an unreachable Docker socket: 8 affected states x 1440x900/390x844 x light/dark = **32/32 states**, **0 serious/critical axe violations** (all axe rules 0), **0 horizontal scroll**, **0 CSP image errors**, **0 admin/system 5xx** (all 200 structured `available:false`), and **0 non-font console/page errors**. New evidence: 38 `vq-*` screenshots plus `report-visual-fixes.json` under `~/.cache/runway-visual-final/` (existing 98 screenshots and reports preserved). Measured: empty overview has 1 `Upload folder` primary action in all four variants; live SiteThumb desktop pad 163px vs 149.29px slant run with 41.64px header clearance (mobile stacked layout uses no slant); blocked fallback reads `Blocked by X-Frame-Options: DENY`, `200 text/html`, Open site; OG image loads 1200x630 with `referrerPolicy=no-referrer`; `flight-manifest` sits outside `<dl>`; StageTrack content names read `Show Queued logs: Queue11s` … `Show Ready logs: Ready`; Connect config `<pre>` is `tabIndex=0` focused with ring (mobile `scrollWidth 376` over `clientWidth 318`); failed job error shows all 203 characters wrapped at 390px; dependencies render `runner images remaining: 3/13` and CI checks list without Mira; Account/Switch desktop buttons expose `Account menu: Visual Admin` and `Switch project: Empty upload` by role name.
+
+## Phase 12 - Settings control plane: UI, CLI, MCP and ENV projection
+
+Status: planned (2026-12-27). Contract: [settings contract](docs/settings-contract.md).
+Goal: every non-bootstrap Runway setting is controllable from Settings, CLI,
+and MCP; persisted settings override ENV and sync the managed `/opt/runway/.env`.
+Bootstrap values remain ENV-only.
+
+- [ ] **P12-01 Settings registry and effective resolver** - Add one typed
+  registry for every non-bootstrap field in `crates/core/src/config.rs`
+  (`Settings::from_env`) including GitHub/OAuth/OIDC/SMTP/Cloudflare/KERN
+  credentials, quotas, retention, deploy timeouts, and Sentry. Declare key,
+  type, default, ENV variable, scope, secret flag, validation, hot/restart and
+  bootstrap-only flags. Refactor `Settings::from_env` to resolve persisted
+  override > ENV > default and cache effective values with invalidation.
+  Exit: registry parity tests map every `RUNWAY_*`/provider env key once;
+  precedence, secret sealing, hot/restart and bootstrap-refusal tests pass.
+- [ ] **P12-02 Database overrides and migration** - Add migration
+  migration 0034 (`instance_settings`) (encrypted secret value via existing crypto,
+  non-secret value, revision, updated_by, timestamps), store layer and audit
+  entries. Keep existing database GitHub App rows authoritative over ENV rows.
+  Exit: migration up/down, store round-trip, concurrent write and restart tests
+  pass; no secret appears in plaintext DB/logs.
+- [ ] **P12-03 Settings API and atomic ENV writeback** - Add schema/effective
+  GET, PATCH, reset/unset and sync routes (owner/admin RBAC, write scopes,
+  CSRF/origin, dry-run preview, audit redaction). Implement `RUNWAY_ENV_FILE`
+  atomic writeback (default `/opt/runway/.env`): lock, mode 0600, fsync/rename,
+  bounded backups, symlink refusal, comment/order preservation, drift detection
+  and explicit `env_sync` status. Add every route to `crates/api/src/api_surface.json` and
+  OpenAPI/coverage docs. Exit: API tests cover writeback/drift/read-only/symlink/
+  concurrency and route parity is green.
+- [ ] **P12-04 Settings UI, CLI, and MCP parity** - Add schema-driven Runtime
+  sections in `dashboard/src/pages/Settings.tsx` with source badges, secret
+  write-only fields, reset/preview/sync and restart markers. Add
+  `runway settings list|get|set|unset|sync|diff|schema` in
+  `crates/cli/src/nouns.rs` and MCP read/preview/confirm tools in
+  `crates/api/src/routes/mcp.rs` + `crates/api/src/routes/mcp_catalog.rs` with schema resource.
+  Exit: dashboard tests/build and CLI/MCP tests pass; read-only tokens cannot
+  write; UI/CLI/MCP audit parity verified.
+- [ ] **P12-05 End-to-end proof and docs** - Add a fresh-install E2E starting
+  with bootstrap ENV only, configuring OIDC/GitHub/SMTP/Cloudflare/KERN/limits
+  via UI, CLI, and MCP, verifying ENV writeback, restart persistence, drift
+  repair, unset fallback, and secret redaction. Update self-hosting/CLI/MCP/
+  integration docs and leave only bootstrap/topology env in runbooks. Exit:
+  `cargo test --workspace`, dashboard tests/build, contract acceptance matrix
+  and docs freshness pass.

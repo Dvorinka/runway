@@ -202,3 +202,17 @@ KERN's `openapi.yaml` is the bar — Runway should match it.
 - KERN repo: `~/Desktop/PROG+HTML/KERN` — runner contract:
   `docs/runner-contract.md`, API: `openapi.yaml`, compat matrix:
   `docs/compatibility.md`
+
+## Settings and environment parity (planned, 2026-12-27)
+
+Contract: [settings contract](settings-contract.md). The implementation slices
+are `P12-01`..`P12-05` in [ROADMAP.md](../ROADMAP.md#phase-12---settings-control-plane-ui-cli-mcp-and-env-projection).
+
+GitHub App, OAuth/OIDC, SMTP, Cloudflare, KERN, quota, retention, timeout and
+observability configuration must be editable from Settings, CLI, and MCP.
+Persisted app/CLI/MCP settings win over ENV and update the managed
+`/opt/runway/.env`; existing database GitHub App rows must outrank ENV
+overrides; bootstrap and topology values (`DATABASE_URL`, `SECRET_KEY`,
+`ENCRYPTION_KEY`, data/docker paths, listen mode, app/deploy domains) remain
+ENV-only. All new API routes must be mapped in `crates/api/src/api_surface.json` and covered by
+the existing route parity test.
