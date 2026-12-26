@@ -40,11 +40,19 @@ fn binary() -> &'static str {
 }
 
 fn scratch_root(tag: &str) -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    let root = PathBuf::from(home)
-        .join(".cache")
-        .join("runway-phase2-work")
-        .join(format!("e2e-{tag}"));
+    // CI sets this to the job workspace path so nested Docker bind mounts
+    // resolve on both self-hosted host runners and KERN job containers.
+    let base = std::env::var("RUNWAY_TEST_WORK_ROOT")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+            PathBuf::from(home)
+                .join(".cache")
+                .join("runway-phase2-work")
+        });
+    let root = base.join(format!("e2e-{tag}"));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("scratch dir");
     root
@@ -322,7 +330,15 @@ fn remove_scratch_root(root: &Path) {
     if !root.exists() {
         return;
     }
-    let name = format!("rw-e2e-clean-{}", std::process::id());
+    let name = format!(
+        "rw-e2e-clean-{}",
+        root.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("scratch")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect::<String>()
+    );
     let helper = std::process::Command::new("docker")
         .args([
             "run",
