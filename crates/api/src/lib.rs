@@ -494,7 +494,14 @@ pub fn router(state: AppState) -> Router {
         // MCP (JSON-RPC 2.0 / Streamable HTTP) + OpenAPI
         .route(
             "/api/mcp",
-            post(routes::mcp::rpc).delete(routes::mcp::close_session),
+            post(routes::mcp::rpc)
+                .delete(routes::mcp::close_session)
+                .layer(DefaultBodyLimit::max(
+                    routes::mcp::MAX_MCP_REQUEST_BODY_BYTES,
+                ))
+                .layer(axum::middleware::from_fn(
+                    routes::mcp::reject_oversized_body,
+                )),
         )
         .route("/api/v1/openapi.json", get(routes::api::openapi))
         .route(

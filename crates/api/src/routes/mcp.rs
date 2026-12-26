@@ -23,6 +23,12 @@ const MCP_SESSION_TTL: Duration = Duration::from_secs(30 * 60);
 const MAX_MCP_SESSIONS: usize = 4096;
 static HEADER_SESSION_ID: HeaderName = HeaderName::from_static("mcp-session-id");
 
+/// Upper bound for the JSON-RPC request body, sized for a base64-encoded
+/// 512 MiB source tarball plus JSON overhead. Handlers still enforce the
+/// decoded tarball cap.
+pub const MAX_MCP_REQUEST_BODY_BYTES: usize = 768 * 1024 * 1024;
+const MAX_SOURCE_TARBALL_BYTES: usize = 512 * 1024 * 1024;
+
 fn tools() -> Value {
     crate::routes::mcp_catalog::tools()
 }
@@ -200,6 +206,26 @@ fn classify_rpc_message(method: &str, id: &Value) -> Result<bool, Box<Response>>
         ));
     }
     Ok(false)
+}
+
+/// Reject declared bodies above the MCP limit before buffering them.
+pub async fn reject_oversized_body(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let declared = req
+        .headers()
+        .get(axum::http::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    if declared.is_some_and(|len| len > MAX_MCP_REQUEST_BODY_BYTES as u64) {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "MCP request body exceeds the 768 MiB limit",
+        )
+            .into_response();
+    }
+    next.run(req).await
 }
 
 /// `POST /api/mcp` — Streamable HTTP JSON-RPC dispatcher.
@@ -808,12 +834,10 @@ fn required_scope(name: &str, args: &Value) -> &'static str {
         "get_env" | "manage_env" => "env",
         "manage_domain" => match args["action"].as_str().unwrap_or("list") {
             "list" => "read",
-            "delete" if !confirm => "read",
             _ => "manage",
         },
         "manage_cron" => match args["action"].as_str().unwrap_or("list") {
-            "list" | "enable" | "disable" => "read",
-            "delete" if !confirm => "read",
+            "list" => "read",
             _ => "manage",
         },
         "manage_hook" => match args["action"].as_str().unwrap_or("list") {
@@ -937,12 +961,7 @@ fn is_write_call(name: &str, args: &Value) -> bool {
         | "manage_env" => confirm,
         "promote_deployment" => confirm && args["dry_run"].as_bool() != Some(true),
         "manage_domain" | "manage_hook" | "manage_cron" | "manage_redirect" | "manage_webhook" => {
-            match action {
-                "list" => false,
-                "create" | "add" | "verify" | "assign_cloudflare" | "update" | "enable"
-                | "disable" => true,
-                _ => confirm,
-            }
+            confirm && action != "list"
         }
         "manage_notifications" => action == "mark_read" && confirm,
         "manage_team" => match action {
@@ -1037,6 +1056,29 @@ async fn call(state: &AppState, user: &AuthUser, name: &str, args: &Value) -> Ap
         .ok();
     }
     Ok(result)
+}
+
+fn decode_source_tar_gz(encoded: &str) -> ApiResult<Vec<u8>> {
+    decode_source_tar_gz_with_limit(encoded, MAX_SOURCE_TARBALL_BYTES)
+}
+
+fn decode_source_tar_gz_with_limit(encoded: &str, limit: usize) -> ApiResult<Vec<u8>> {
+    use base64::Engine as _;
+    let max_encoded = limit.div_ceil(3).saturating_mul(4);
+    if encoded.len() > max_encoded {
+        return Err(ApiError::bad_request(
+            "source tarball must be 1 byte to 512 MB",
+        ));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|e| ApiError::bad_request(format!("invalid source_tar_gz_base64: {e}")))?;
+    if bytes.is_empty() || bytes.len() > limit {
+        return Err(ApiError::bad_request(
+            "source tarball must be 1 byte to 512 MB",
+        ));
+    }
+    Ok(bytes)
 }
 
 async fn dispatch(
@@ -1464,17 +1506,7 @@ async fn dispatch(
                 .as_str()
                 .filter(|s| !s.is_empty())
             {
-                use base64::Engine as _;
-                let bytes = base64::engine::general_purpose::STANDARD
-                    .decode(encoded)
-                    .map_err(|e| {
-                        ApiError::bad_request(format!("invalid source_tar_gz_base64: {e}"))
-                    })?;
-                if bytes.is_empty() || bytes.len() > 512 * 1024 * 1024 {
-                    return Err(ApiError::bad_request(
-                        "source tarball must be 1 byte to 512 MB",
-                    ));
-                }
+                let bytes = decode_source_tar_gz(encoded)?;
                 headers.insert(
                     axum::http::header::CONTENT_TYPE,
                     HeaderValue::from_static("application/gzip"),
@@ -1736,6 +1768,58 @@ async fn dispatch(
             let pid = arg(args, "project_id")?;
             let action = args["action"].as_str().unwrap_or("list");
             let ui = ui_url(state, &format!("/projects/{pid}?tab=domains"));
+            if action != "list" && args["confirm"].as_bool() != Some(true) {
+                let domain_id = if action == "add" {
+                    None
+                } else {
+                    Some(
+                        args["domain_id"]
+                            .as_i64()
+                            .ok_or_else(|| ApiError::bad_request("domain_id must be an integer"))?,
+                    )
+                };
+                let current = if let Some(domain_id) = domain_id {
+                    let domains = response_json(crate::routes::projects::list_domains(
+                        user.clone(),
+                        State(state.clone()),
+                        axum::extract::Path(pid.to_string()),
+                    ))
+                    .await?;
+                    domains["domains"].as_array().and_then(|rows| {
+                        rows.iter()
+                            .find(|d| d["id"].as_i64() == Some(domain_id))
+                            .cloned()
+                    })
+                } else {
+                    None
+                };
+                let preview = match action {
+                    "add" => json!({
+                        "hostname": args["hostname"],
+                        "type": args["type"].as_str().unwrap_or("route"),
+                        "environment_id": args["environment_id"]
+                    }),
+                    "verify" | "assign_cloudflare" => json!({
+                        "domain_id": domain_id,
+                        "domain": current
+                    }),
+                    "delete" => current.unwrap_or_else(|| json!({ "id": domain_id })),
+                    other => {
+                        return Err(ApiError::bad_request(format!(
+                            "unknown domain action '{other}'"
+                        )))
+                    }
+                };
+                return Ok(json!({
+                    "confirm_required": true,
+                    "action": format!("domain.{action}"),
+                    "project_id": pid,
+                    "domain_id": domain_id,
+                    "preview": preview,
+                    "ui_url": ui,
+                    "message": format!("Call manage_domain again with action={action} and confirm: true.")
+                }));
+            }
             match action {
                 "list" => {
                     let mut body = response_json(crate::routes::projects::list_domains(
@@ -1770,29 +1854,6 @@ async fn dispatch(
                     let domain_id = args["domain_id"]
                         .as_i64()
                         .ok_or_else(|| ApiError::bad_request("domain_id must be an integer"))?;
-                    if action == "delete" && args["confirm"].as_bool() != Some(true) {
-                        let domains = response_json(crate::routes::projects::list_domains(
-                            user.clone(),
-                            State(state.clone()),
-                            axum::extract::Path(pid.to_string()),
-                        ))
-                        .await?;
-                        let domain = domains["domains"]
-                            .as_array()
-                            .and_then(|rows| {
-                                rows.iter().find(|d| d["id"].as_i64() == Some(domain_id))
-                            })
-                            .cloned();
-                        return Ok(json!({
-                            "confirm_required": true,
-                            "action": "domain.delete",
-                            "project_id": pid,
-                            "domain_id": domain_id,
-                            "preview": domain,
-                            "ui_url": ui,
-                            "message": "Call manage_domain again with action=delete and confirm: true."
-                        }));
-                    }
                     let out = if action == "verify" {
                         response_json(crate::routes::projects::verify_domain(
                             user.clone(),
@@ -1831,6 +1892,52 @@ async fn dispatch(
             let pid = arg(args, "project_id")?;
             let action = args["action"].as_str().unwrap_or("list");
             let ui = ui_url(state, &format!("/projects/{pid}?tab=cron"));
+            if action != "list" && args["confirm"].as_bool() != Some(true) {
+                let preview = match action {
+                    "create" => json!({
+                        "name": args["name"],
+                        "schedule": args["schedule"],
+                        "branch": args["branch"],
+                        "environment_id": args["environment_id"],
+                        "kind": args["kind"].as_str().unwrap_or("deploy"),
+                        "http_path": args["http_path"],
+                        "http_method": args["http_method"],
+                        "secret_provided": args["secret"].as_str().is_some_and(|s| !s.is_empty())
+                    }),
+                    "enable" | "disable" | "delete" => {
+                        let job_id = arg(args, "job_id")?;
+                        let jobs = response_json(crate::routes::projects::list_cron(
+                            user.clone(),
+                            State(state.clone()),
+                            axum::extract::Path(pid.to_string()),
+                        ))
+                        .await?;
+                        let job = jobs["cron_jobs"]
+                            .as_array()
+                            .and_then(|rows| rows.iter().find(|j| j["id"].as_str() == Some(job_id)))
+                            .cloned();
+                        match action {
+                            "enable" => json!({ "job": job, "enabled": true }),
+                            "disable" => json!({ "job": job, "enabled": false }),
+                            _ => job.unwrap_or_else(|| json!({ "job_id": job_id })),
+                        }
+                    }
+                    other => {
+                        return Err(ApiError::bad_request(format!(
+                            "unknown cron action '{other}'"
+                        )))
+                    }
+                };
+                return Ok(json!({
+                    "confirm_required": true,
+                    "action": format!("cron.{action}"),
+                    "project_id": pid,
+                    "job_id": args["job_id"],
+                    "preview": preview,
+                    "ui_url": ui,
+                    "message": format!("Call manage_cron again with action={action} and confirm: true.")
+                }));
+            }
             match action {
                 "list" => {
                     let mut body = response_json(crate::routes::projects::list_cron(
@@ -1892,27 +1999,6 @@ async fn dispatch(
                 }
                 "delete" => {
                     let job_id = arg(args, "job_id")?;
-                    if args["confirm"].as_bool() != Some(true) {
-                        let jobs = response_json(crate::routes::projects::list_cron(
-                            user.clone(),
-                            State(state.clone()),
-                            axum::extract::Path(pid.to_string()),
-                        ))
-                        .await?;
-                        let job = jobs["cron_jobs"]
-                            .as_array()
-                            .and_then(|rows| rows.iter().find(|j| j["id"].as_str() == Some(job_id)))
-                            .cloned();
-                        return Ok(json!({
-                            "confirm_required": true,
-                            "action": "cron.delete",
-                            "project_id": pid,
-                            "job_id": job_id,
-                            "preview": job,
-                            "ui_url": ui,
-                            "message": "Call manage_cron again with action=delete and confirm: true."
-                        }));
-                    }
                     response_json(crate::routes::projects::delete_cron(
                         user.clone(),
                         State(state.clone()),
@@ -3079,6 +3165,29 @@ mod tests {
             }
         }
         assert!(read_only >= 10 && destructive >= 5);
+    }
+
+    #[test]
+    fn source_tar_decode_enforces_encoded_and_decoded_bounds() {
+        use base64::Engine as _;
+        let enc = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        assert_eq!(
+            decode_source_tar_gz_with_limit(&enc(b"abcdefgh"), 8).ok(),
+            Some(b"abcdefgh".to_vec())
+        );
+        assert!(
+            decode_source_tar_gz_with_limit(&enc(b""), 8).is_err(),
+            "empty tarball must be rejected"
+        );
+        assert!(
+            decode_source_tar_gz_with_limit(&enc(b"abcdefghi"), 8).is_err(),
+            "decoded size above cap must be rejected"
+        );
+        let too_long = "A".repeat(16);
+        assert!(
+            decode_source_tar_gz_with_limit(&too_long, 8).is_err(),
+            "encoded input above expansion cap must be rejected before decoding"
+        );
     }
 
     #[test]

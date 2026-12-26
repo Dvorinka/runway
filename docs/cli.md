@@ -61,7 +61,7 @@ runway deployment trigger --project <id> [--branch main] --token-stdin
 runway deployment logs [id] [--follow]
 runway deployment manifest|preview|stats|metrics|og|files|diff [id]
 runway deployment source [id] [--out file.tar.gz]
-runway deployment redeploy [id] [--wait] [--follow]
+runway deployment redeploy [id] [--yes] [--wait] [--follow]
 runway deployment cancel|skip [id] --yes
 runway deployment promote [id] --environment prod [--dry-run] [--yes]
 runway deployment rollback [env] [--project id] --yes
@@ -109,7 +109,7 @@ runway audit [--team id] [--action name] [--before id --at time] [--export] [--j
 runway key list|create|revoke ...
 runway git connections|connect|disconnect|repos|branches|github-app|installations|installation-repos ...
 runway admin allowlist|jobs|system|nodes ...
-runway nodes ls|add --command|approve|rm|token ls|rm
+runway nodes ls|add --command|approve|rm --yes|token ls|rm --yes
 runway deps [--json]
 ```
 
@@ -119,6 +119,8 @@ New API keys created with `runway key create` or the dashboard are read-only unl
 
 ```bash
 runway mcp install claude     # writes .mcp.json, preserving other entries
+runway mcp install claude --dry-run   # preview the diff without writing
+runway mcp install claude --json      # machine-readable report only
 runway mcp install codex      # merges [mcp_servers.runway] into ~/.codex/config.toml
 runway mcp install cursor     # writes .cursor/mcp.json
 runway mcp install opencode   # merges mcp.runway into opencode.json

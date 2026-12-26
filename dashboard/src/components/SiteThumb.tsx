@@ -6,12 +6,7 @@ import { Skeleton } from "@/components/ui";
 import { useWidth } from "@/lib/useWidth";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
-import { decideSiteFrame, parseHttpUrl } from "@/lib/preview";
-
-// These draw nothing until their script runs. Every other site is shown
-// with scripts off: a preview that ran them would be counted as a visit by
-// the site's own analytics, and by Runway's.
-const NEEDS_SCRIPT = ["vite", "angular"];
+import { decideSiteFrame, parseHttpUrl, scriptsRequired, siteThumbSkeleton } from "@/lib/preview";
 
 function useSeen<T extends HTMLElement>(ref: React.RefObject<T | null>): boolean {
   const [seen, setSeen] = useState(false);
@@ -30,19 +25,25 @@ function useSeen<T extends HTMLElement>(ref: React.RefObject<T | null>): boolean
 export function useSite(
   deploymentId: string | null | undefined,
   primary = false,
-  scripts = false,
+  opts: { scripts?: boolean; preset?: string | null } = {},
 ) {
   const { data: probe, error } = useCached(
     deploymentId ? `/api/v1/deployments/${deploymentId}/preview${primary ? "?primary" : ""}` : null,
     () => api.deploymentPreview(deploymentId ?? "", primary),
     { ttl: 300_000 },
   );
+  const scripts = scriptsRequired({
+    scripts: opts.scripts,
+    preset: opts.preset,
+    probePreset: probe?.preset,
+  });
   const decision = probe?.embeddable
     ? decideSiteFrame(probe.iframe_url, probe.display_url, { scripts })
     : null;
   const src = decision?.ok ? decision.src : null;
   return {
     probe,
+    error,
     decision,
     src: decision && !decision.ok
       ? null
@@ -57,7 +58,7 @@ export function SiteThumb({
   label,
   pad = 0,
   pageWidth = 1280,
-  scripts = NEEDS_SCRIPT.includes(preset ?? ""),
+  scripts,
   className,
 }: {
   /** The deployment to show; null shows only the label. */
@@ -71,14 +72,14 @@ export function SiteThumb({
   pad?: number;
   /** How wide a window the site thinks it is in. */
   pageWidth?: number;
-  /** Let the page run its own scripts. */
+  /** Force the script-dependent fallback in addition to preset/probe metadata. */
   scripts?: boolean;
   className?: string;
 }) {
   const [ref, width, height] = useWidth<HTMLDivElement>();
   const seen = useSeen(ref);
   const [loaded, setLoaded] = useState(false);
-  const { probe, src, decision } = useSite(seen ? deploymentId : null, primary, scripts);
+  const { probe, src, decision, error } = useSite(seen ? deploymentId : null, primary, { scripts, preset });
   const og = probe?.og;
   const scale = Math.max(0, width - pad) / pageWidth;
   const openHref =
@@ -119,7 +120,7 @@ export function SiteThumb({
               style={{ left: pad, width: pageWidth, height: height / scale, transform: `scale(${scale})` }}
             />
           </div>
-      ) : deploymentId && (!seen || probe === undefined) ? (
+      ) : siteThumbSkeleton(deploymentId, seen, probe, error) ? (
         <Skeleton className="h-full w-full rounded-none" />
       ) : (
         <span className="absolute inset-0 flex flex-col items-end justify-end gap-0.5 p-4 text-right text-[12.5px] text-muted-foreground">

@@ -89,3 +89,55 @@ test("SiteThumb and LivePreview share the preview policy and never combine scrip
     assert.doesNotMatch(src, /sandbox="allow/);
   }
 });
+
+test("script-dependent presets and probe metadata drive fallback across preview call sites", async () => {
+  const preview = await import("../src/lib/preview.ts");
+  assert.equal(preview.presetNeedsScripts("vite"), true);
+  assert.equal(preview.presetNeedsScripts("Angular"), true);
+  assert.equal(preview.presetNeedsScripts("static"), false);
+  assert.equal(preview.presetNeedsScripts(null), false);
+  assert.equal(preview.scriptsRequired({ probePreset: "vite" }), true);
+  assert.equal(preview.scriptsRequired({ preset: "angular" }), true);
+  assert.equal(preview.scriptsRequired({ scripts: true }), true);
+  assert.equal(preview.scriptsRequired({ preset: "static", probePreset: "static" }), false);
+
+  const thumb = readFileSync(new URL("../src/components/SiteThumb.tsx", import.meta.url), "utf8");
+  assert.match(thumb, /scriptsRequired\(\{[\s\S]*probe\?\.preset/);
+  assert.match(thumb, /useSite\([^)]*\{ scripts, preset \}\)/);
+
+  const live = readFileSync(new URL("../src/components/LivePreview.tsx", import.meta.url), "utf8");
+  assert.match(live, /scriptsRequired\(\{ scripts, preset, probePreset: probe\?\.preset \}\)/);
+  assert.match(live, /decideSiteFrame\([^)]*\{ scripts: needsScripts \}/);
+
+  const overview = readFileSync(new URL("../src/pages/project/overview.tsx", import.meta.url), "utf8");
+  assert.match(overview, /preset=\{project\.preset\}/);
+  assert.match(overview, /function ProductionCard\([^)]*preset/);
+  assert.match(overview, /<SiteThumb[\s\S]*preset=\{preset\}/);
+
+  const card = readFileSync(new URL("../src/components/ProjectCard.tsx", import.meta.url), "utf8");
+  assert.match(card, /preset=\{p\.preset\}/);
+
+  const compare = readFileSync(new URL("../src/components/viz/CompareStage.tsx", import.meta.url), "utf8");
+  assert.match(compare, /preset\?: string \| null/);
+  assert.match(compare, /<SiteThumb[^>]*preset=\{s\.preset\}/);
+
+  const backend = readFileSync(
+    new URL("../../crates/api/src/routes/deployments.rs", import.meta.url),
+    "utf8",
+  );
+  assert.match(backend, /\.or_else\(\|\| project\.config\.get\("preset"\)\)/);
+  assert.match(backend, /"preset": preset/);
+});
+
+test("SiteThumb stops showing its skeleton when the preview probe fails", async () => {
+  const { siteThumbSkeleton } = await import("../src/lib/preview.ts");
+  assert.equal(siteThumbSkeleton("dep-1", false, undefined, null), true);
+  assert.equal(siteThumbSkeleton("dep-1", true, undefined, null), true);
+  assert.equal(siteThumbSkeleton("dep-1", true, undefined, new Error("probe failed")), false);
+  assert.equal(siteThumbSkeleton("dep-1", true, { embeddable: false }, null), false);
+  assert.equal(siteThumbSkeleton(null, true, undefined, null), false);
+
+  const thumb = readFileSync(new URL("../src/components/SiteThumb.tsx", import.meta.url), "utf8");
+  assert.match(thumb, /const \{ probe, src, decision, error \} = useSite/);
+  assert.match(thumb, /siteThumbSkeleton\(deploymentId, seen, probe, error\)/);
+});

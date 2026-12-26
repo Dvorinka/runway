@@ -7,7 +7,7 @@ is planned; update in the same PR as the behavior change.
   admin. No mail server or OAuth app required.
 - **Projects** — create from a repo or preset; each project gets a
   `*.DEPLOY_DOMAIN` alias and one production alias.
-- **Deploys** — `runway link` in a repo, then `runway deploy --follow`;
+- **Deploys** — `runway link` in a repo, then `runway deploy --yes --follow`;
   lifecycle `prepare → deploy → finalize → completed`. Rollback re-points
   the alias instantly (`runway rollback`). `runway promote <id> --diff`
   lists env and config keys that would change before the alias moves;

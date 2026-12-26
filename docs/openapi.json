@@ -1163,7 +1163,7 @@
         "tags": [
           "admin"
         ],
-        "x-runway-cli": "runway nodes token rm",
+        "x-runway-cli": "runway nodes token rm --yes",
         "x-runway-excluded": null,
         "x-runway-mcp": null
       }
@@ -1550,7 +1550,7 @@
         "tags": [
           "deployments"
         ],
-        "x-runway-cli": "runway deployment redeploy",
+        "x-runway-cli": "runway deployment redeploy --yes",
         "x-runway-excluded": null,
         "x-runway-mcp": "redeploy_deployment"
       }

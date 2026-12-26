@@ -35,6 +35,35 @@ function currentDashboard(): DashboardOrigin {
 
 export const UNTRUSTED_FRAME_SANDBOX = "";
 
+/** Presets whose pages draw nothing until their own script runs. */
+export const SCRIPT_DEPENDENT_PRESETS = ["vite", "angular"] as const;
+
+export function presetNeedsScripts(preset?: string | null): boolean {
+  const slug = (preset ?? "").trim().toLowerCase();
+  return (SCRIPT_DEPENDENT_PRESETS as readonly string[]).includes(slug);
+}
+
+/** Combine explicit caller hints, project data and preview probe metadata. */
+export function scriptsRequired(
+  opts: { scripts?: boolean; preset?: string | null; probePreset?: string | null } = {},
+): boolean {
+  return (
+    Boolean(opts.scripts) ||
+    presetNeedsScripts(opts.preset) ||
+    presetNeedsScripts(opts.probePreset)
+  );
+}
+
+/** SiteThumb keeps its skeleton only while an actual probe is pending. */
+export function siteThumbSkeleton(
+  deploymentId: string | null | undefined,
+  seen: boolean,
+  probe: unknown,
+  error: unknown,
+): boolean {
+  return Boolean(deploymentId) && (!seen || (probe === undefined && !error));
+}
+
 /** Decide whether an untrusted site can be framed and with what sandbox.
  * Scripts are never allowed inside the frame: script-dependent sites get
  * a clear Open site fallback instead of allow-scripts + allow-same-origin. */

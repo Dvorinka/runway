@@ -57,7 +57,7 @@ Migrate this repository from Vercel to Runway.
    keys and run: runway env set KEY=VALUE for each.
 3. If this is a monorepo, set config root_directory and deploy with
    `runway deploy --root <repo-root> --dry-run --json` first; verify the
-   resolved plan, then run `runway deploy --follow`.
+   resolved plan, then run `runway deploy --yes --follow`.
 4. Run `runway inspect --usage --json` and fetch the deployment URL to
    confirm a 200. If the site is frame-blocked, note that Runway previews
    still embed it via the preview-frame route.

@@ -357,7 +357,7 @@ pub fn tools() -> Value {
         tool(
             "manage_domain",
             "Manage domains",
-            "List, add, verify, assign through Cloudflare or remove project domains. Delete returns a preview unless confirm=true.",
+            "List, add, verify, assign through Cloudflare or remove project domains. Mutating actions return a preview unless confirm=true.",
             json!({
                 "type": "object",
                 "required": ["project_id", "action"],
@@ -376,7 +376,7 @@ pub fn tools() -> Value {
         tool(
             "manage_cron",
             "Manage cron jobs",
-            "List, create, enable/disable or delete deploy and signed HTTP cron jobs. Creates and deletes require confirm=true.",
+            "List, create, enable/disable or delete deploy and signed HTTP cron jobs. Mutations return a preview unless confirm=true.",
             json!({
                 "type": "object",
                 "required": ["project_id", "action"],
@@ -392,7 +392,7 @@ pub fn tools() -> Value {
                     "http_path": s("Path on the production deployment for kind=http"),
                     "http_method": enum_s(&["GET","POST","PUT","PATCH","DELETE"], "HTTP method"),
                     "secret": s("Signing secret; generated when omitted"),
-                    "confirm": boolean("Must be true for create/delete")
+                    "confirm": boolean("Must be true for create, enable, disable or delete")
                 }
             }),
             DESTRUCTIVE

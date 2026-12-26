@@ -59,7 +59,7 @@ function UsageFigures({ id }: { id: string }) {
 }
 
 /** What production serves: its facts, the runway, and the site itself. */
-function ProductionCard({ prod, live, facts }: { prod: Deployment; live: boolean; facts: React.ReactNode }) {
+function ProductionCard({ prod, live, facts, preset }: { prod: Deployment; live: boolean; facts: React.ReactNode; preset?: string | null }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [reload, setReload] = useState(0);
@@ -72,6 +72,7 @@ function ProductionCard({ prod, live, facts }: { prod: Deployment; live: boolean
             key={reload}
             deploymentId={prod.id}
             primary
+            preset={preset}
             pageWidth={device === "phone" ? 390 : 1280}
             pad={wide && device === "desktop" ? 118 : 0}
             label="Production"
@@ -233,6 +234,7 @@ export function Overview({
           <ProductionCard
             prod={prod}
             live={!!live}
+            preset={project.preset}
             facts={
             <dl className="min-w-0 space-y-4 p-5 sm:p-6">
               <Fact label="Status">

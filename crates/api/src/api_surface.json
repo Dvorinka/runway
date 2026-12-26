@@ -355,7 +355,7 @@
   "method": "DELETE",
   "path": "/api/v1/admin/nodes/tokens/{id}",
   "summary": "Revoke node token",
-  "cli": "runway nodes token rm",
+  "cli": "runway nodes token rm --yes",
   "mcp": "",
   "excluded": ""
  },
@@ -1539,7 +1539,7 @@
   "method": "POST",
   "path": "/api/v1/deployments/{id}/redeploy",
   "summary": "New deployment, same commit",
-  "cli": "runway deployment redeploy",
+  "cli": "runway deployment redeploy --yes",
   "mcp": "redeploy_deployment",
   "excluded": ""
  },

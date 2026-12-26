@@ -57,7 +57,7 @@ fn print(v: &Value) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn confirm_or_bail(yes: bool, preview: &str, what: &str) -> anyhow::Result<()> {
+pub(crate) fn confirm_or_bail(yes: bool, preview: &str, what: &str) -> anyhow::Result<()> {
     if yes {
         return Ok(());
     }
@@ -161,67 +161,140 @@ pub async fn mcp(mut args: Vec<String>) -> anyhow::Result<()> {
     match args.first().map(String::as_str) {
         Some("serve") => mcp_serve().await,
         Some("install") => {
+            let dry_run = strip(&mut args, "--dry-run");
             let cl = args
                 .get(1)
                 .context("usage: runway mcp install <claude|codex|cursor|opencode|vscode>")?
                 .to_lowercase();
             let (_server, _key, profile_name) = client::resolve_credentials()?;
             let (path, content) = install_plan(&cl, &profile_name)?;
-            println!("Config: {}", path.display());
-            match &content {
+            let before_raw = std::fs::read_to_string(&path).unwrap_or_default();
+            let label = install_change_label(&cl);
+            let (before_text, after_text, before_json, after_json, write_content) = match content {
                 InstallContent::Json(new) => {
-                    let old = std::fs::read_to_string(&path).unwrap_or_default();
-                    let old_value: Value = if old.trim().is_empty() {
+                    let old_value: Value = if before_raw.trim().is_empty() {
                         json!({})
                     } else {
-                        serde_json::from_str(&old).with_context(|| {
+                        serde_json::from_str(&before_raw).with_context(|| {
                             format!(
                                 "{} is not valid JSON; refusing to overwrite",
                                 path.display()
                             )
                         })?
                     };
-                    println!("Change: add/update mcpServers.runway (existing keys preserved)");
-                    if json {
-                        print(&json!({
-                            "client": cl,
-                            "path": path.display().to_string(),
-                            "before": old_value,
-                            "after": new
-                        }))?;
-                    } else {
-                        println!("{}", serde_json::to_string_pretty(new)?);
-                    }
-                    write_atomic(&path, &format!("{}\n", serde_json::to_string_pretty(new)?))?;
+                    let before_text = serde_json::to_string_pretty(&old_value)?;
+                    let after_text = serde_json::to_string_pretty(&new)?;
+                    let write_content = format!("{after_text}\n");
+                    (
+                        before_text,
+                        after_text,
+                        Some(old_value),
+                        Some(new),
+                        write_content,
+                    )
                 }
-                InstallContent::Toml(new_block) => {
-                    let old = std::fs::read_to_string(&path).unwrap_or_default();
-                    let merged = merge_codex_toml(&old, new_block);
-                    if json {
-                        print(&json!({
-                            "client": cl,
-                            "path": path.display().to_string(),
-                            "after": merged
-                        }))?;
-                    } else {
-                        println!(
-                            "Change: add/update [mcp_servers.runway] (existing keys preserved)"
-                        );
-                        println!("{merged}");
-                    }
-                    write_atomic(&path, &merged)?;
+                InstallContent::Toml(block) => {
+                    let merged = merge_codex_toml(&before_raw, &block);
+                    let before_text = before_raw;
+                    let after_text = merged.clone();
+                    (before_text, after_text, None, None, merged)
+                }
+            };
+            let changed = before_text != after_text;
+            let diff = concise_diff(&before_text, &after_text);
+            let written = !dry_run && changed;
+            if json {
+                let mut report = json!({
+                    "client": cl,
+                    "path": path.display().to_string(),
+                    "dry_run": dry_run,
+                    "changed": changed,
+                    "written": written,
+                    "diff": diff
+                });
+                if let Some(before) = before_json {
+                    report["before"] = before;
+                    report["after"] = after_json.unwrap_or(Value::Null);
+                } else {
+                    report["before"] = json!(before_text);
+                    report["after"] = json!(after_text);
+                }
+                print(&report)?;
+            } else {
+                println!("Config: {}", path.display());
+                if changed {
+                    println!("Change: add/update {label} (existing keys preserved)");
+                    print!("{diff}");
+                } else {
+                    println!("No change: {label} already up to date");
+                }
+                if dry_run {
+                    println!("Dry run: would write {}", path.display());
+                } else if changed {
+                    println!(
+                        "Wrote {}. Restart the client and check `runway mcp serve`.",
+                        path.display()
+                    );
+                } else {
+                    println!("Unchanged: {}", path.display());
                 }
             }
-            println!(
-                "Wrote {}. Restart the client and check `runway mcp serve`.",
-                path.display()
-            );
+            if written {
+                write_atomic(&path, &write_content)?;
+            }
             Ok(())
         }
         _ => bail!(
             "usage: runway mcp install <claude|codex|cursor|opencode|vscode> | runway mcp serve"
         ),
     }
+}
+
+fn install_change_label(client: &str) -> &'static str {
+    match client {
+        "claude" | "cursor" => "mcpServers.runway",
+        "vscode" => "servers.runway",
+        "opencode" => "mcp.runway",
+        _ => "[mcp_servers.runway]",
+    }
+}
+
+/// Show only changed lines (common prefix/suffix stripped) so text mode
+/// reports a concise before/after instead of dumping the whole config.
+fn concise_diff(before: &str, after: &str) -> String {
+    if before == after {
+        return String::new();
+    }
+    let old: Vec<&str> = before.lines().collect();
+    let new: Vec<&str> = after.lines().collect();
+    let mut prefix = 0;
+    while prefix < old.len() && prefix < new.len() && old[prefix] == new[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix + prefix < old.len()
+        && suffix + prefix < new.len()
+        && old[old.len() - 1 - suffix] == new[new.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let mut out = String::new();
+    for line in &old[prefix..old.len() - suffix] {
+        out.push_str("- ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    for line in &new[prefix..new.len() - suffix] {
+        out.push_str("+ ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    if out.is_empty() {
+        out.push_str("+ ");
+        out.push_str(after);
+        out.push('\n');
+    }
+    out
 }
 
 enum InstallContent {
@@ -474,32 +547,55 @@ async fn mcp_serve() -> anyhow::Result<()> {
                 continue;
             }
         };
-        if let Some(sid) = resp
+        let status = resp.status();
+        let sid_header = resp
             .headers()
             .get("mcp-session-id")
             .and_then(|v| v.to_str().ok())
-        {
-            session = Some(sid.to_string());
-        }
+            .map(str::to_string);
+        let text = resp.text().await.unwrap_or_default();
         if method == "initialize" {
-            if let Ok(text) = resp.text().await {
-                if let Ok(v) = serde_json::from_str::<Value>(&text) {
+            if !status.is_success() {
+                if has_id {
+                    let detail: String = text.chars().take(400).collect();
+                    let message = if detail.trim().is_empty() {
+                        format!("Runway returned HTTP {status} with no JSON-RPC body")
+                    } else {
+                        format!("Runway returned HTTP {status}: {detail}")
+                    };
+                    let err = json!({
+                        "jsonrpc": "2.0", "id": msg["id"],
+                        "error": { "code": -32000, "message": message }
+                    });
+                    writeln!(stdout, "{}", err)?;
+                    stdout.flush()?;
+                }
+                continue;
+            }
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                if v.get("error").is_none() && v["result"].is_object() {
                     if let Some(ver) = v["result"]["protocolVersion"].as_str() {
                         protocol = Some(ver.to_string());
                     }
-                }
-                if has_id && !text.trim().is_empty() {
-                    writeln!(stdout, "{}", compact_line(&text))?;
-                    stdout.flush()?;
+                    if let Some(sid) = sid_header {
+                        session = Some(sid);
+                    }
                 }
             }
+            if has_id && !text.trim().is_empty() {
+                writeln!(stdout, "{}", compact_line(&text))?;
+                stdout.flush()?;
+            }
             continue;
+        }
+        if status.is_success() {
+            if let Some(sid) = sid_header {
+                session = Some(sid);
+            }
         }
         if method.starts_with("notifications/") {
             continue;
         }
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
         if !has_id {
             continue;
         }
@@ -921,9 +1017,15 @@ pub async fn deployment(mut args: Vec<String>) -> anyhow::Result<()> {
         }
         "redeploy" => {
             let mut rest = rest;
+            let yes = strip(&mut rest, "--yes");
             let wait = strip(&mut rest, "--wait");
             let follow = strip(&mut rest, "--follow");
             let id = latest_dep(&client, rest.iter().find(|a| !a.starts_with('-')).cloned()).await?;
+            confirm_or_bail(
+                yes,
+                &format!("would redeploy deployment {id}"),
+                "redeploy deployment",
+            )?;
             let res = client.post(&format!("/api/v1/deployments/{id}/redeploy"), &json!({})).await?;
             let new_id = res["id"].as_str().unwrap_or("?").to_string();
             if json {
@@ -1385,9 +1487,18 @@ pub async fn webhook(mut args: Vec<String>) -> anyhow::Result<()> {
     let team_mode = strip(&mut args, "--team");
     let client = Client::from_config()?;
     let owner = if team_mode {
-        take(&mut args, "--id")
-            .or_else(|| pos(&args, 1))
-            .context("pass team id as positional or --id")?
+        if let Some(id) = take(&mut args, "--id") {
+            id
+        } else {
+            let idx = args
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| !a.starts_with('-'))
+                .nth(1)
+                .map(|(i, _)| i)
+                .context("pass team id as positional or --id")?;
+            args.remove(idx)
+        }
     } else {
         let mut tmp = args.clone();
         let linked = linked_project(&client, &mut tmp)?;

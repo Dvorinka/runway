@@ -18,7 +18,7 @@ runway login --profile work --server https://runway.example.com   # or --token-s
 runway profile list               # multi-server profiles (active profile in ~/.config/runway/config.json)
 runway link [--force]             # link cwd -> project (.runway/project.json + .runway/AGENTS.md)
 runway deploy --yes --follow      # upload source, stream build logs
-runway deploy --root ../..        # monorepo: pack the repo root; project
+runway deploy --yes --root ../.. # monorepo: pack the repo root; project
                                   # config.root_directory picks the app subtree
 runway inspect <deployment-id> --json  # status, preview URL, current and previous targets
 runway inspect <deployment-id> --usage # metadata-only manifest + build/artifact/log usage counters
@@ -62,10 +62,13 @@ runway doctor --deps [--json]         # preflight plus dependency probes
 1 usage/other, 2 auth/config/confirmation, 3 not found, 4 conflict, 5 rate
 limited, 6 server/network. Destructive commands require `--yes` when piped;
 risky commands (`deploy`, `promote`, `rollback`, `env set/unset/push`,
-`deployment create`, `reconcile`) preview first and require `--yes`. `runway
-link` also writes `.runway/AGENTS.md` (skipped when present unless `--force`).
-`runway mcp install <claude|codex|cursor|opencode|vscode>` previews and merges
-client config, and `runway mcp serve` bridges stdio MCP to `/api/mcp`.
+`deployment create`, `deployment cancel|skip|redeploy`, `cancel`, `skip`,
+`redeploy`, `reconcile`, `nodes rm`, `nodes token rm`) preview first and
+require `--yes`. `runway link` also writes `.runway/AGENTS.md` (skipped when
+present unless `--force`). `runway mcp install <claude|codex|cursor|opencode|vscode>`
+previews and merges client config (`--dry-run` previews without writing,
+`--json` prints only the report), and `runway mcp serve` bridges stdio MCP to
+`/api/mcp`.
 
 Auth config: `$XDG_CONFIG_HOME/runway/config.json` or `~/.config/runway/config.json`
 (profiles map, atomic 0600 writes; `RUNWAY_SERVER` / `RUNWAY_TOKEN` override).

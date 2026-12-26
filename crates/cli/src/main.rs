@@ -99,6 +99,9 @@ enum Command {
         /// Stream build logs until the deployment settles (default: on; pass --follow=false to return immediately).
         #[arg(long, default_value_t = true, num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set)]
         follow: bool,
+        /// Confirm a real redeploy (non-interactive runs require it).
+        #[arg(long)]
+        yes: bool,
     },
     /// Show the logged-in user and instance health.
     Whoami {
@@ -286,11 +289,17 @@ enum Command {
     Cancel {
         /// Deployment ID (defaults to the latest of the linked project).
         deployment: Option<String>,
+        /// Confirm the cancel (non-interactive runs require it).
+        #[arg(long)]
+        yes: bool,
     },
     /// Skip a queued deployment so the worker never picks it up.
     Skip {
         /// Deployment ID (defaults to the latest of the linked project).
         deployment: Option<String>,
+        /// Confirm the skip (non-interactive runs require it).
+        #[arg(long)]
+        yes: bool,
     },
     /// Open a deployment preview, or the linked project's production site.
     Open {
@@ -588,7 +597,8 @@ async fn real_main() -> anyhow::Result<()> {
             wait,
             logs,
             follow,
-        } => commands::redeploy(deployment, wait, logs, follow).await?,
+            yes,
+        } => commands::redeploy(deployment, wait, logs, follow, yes).await?,
         Command::Create { name, preset } => {
             commands::create(name, preset).await?;
         }
@@ -638,8 +648,8 @@ async fn real_main() -> anyhow::Result<()> {
             json,
             yes,
         } => commands::promote(deployment, environment, diff, json, yes).await?,
-        Command::Cancel { deployment } => commands::cancel(deployment).await?,
-        Command::Skip { deployment } => commands::skip(deployment).await?,
+        Command::Cancel { deployment, yes } => commands::cancel(deployment, yes).await?,
+        Command::Skip { deployment, yes } => commands::skip(deployment, yes).await?,
         Command::Open { deployment, print } => commands::open(deployment, print).await?,
         Command::Nodes { args } => commands::nodes(args).await?,
         Command::Service { args } => commands::service(args).await?,
@@ -856,6 +866,34 @@ mod tests {
 
         let cli = Cli::try_parse_from(["runway", "deploy", "--follow=false"]).unwrap();
         assert!(matches!(cli.command, Command::Deploy { follow: false, .. }));
+    }
+
+    #[test]
+    fn destructive_shortcuts_accept_yes() {
+        for argv in [
+            vec!["runway", "cancel", "abc123", "--yes"],
+            vec!["runway", "skip", "abc123", "--yes"],
+            vec!["runway", "redeploy", "abc123", "--yes"],
+        ] {
+            let cli = Cli::try_parse_from(argv.clone()).unwrap();
+            match cli.command {
+                Command::Cancel { deployment, yes } => {
+                    assert_eq!(deployment.as_deref(), Some("abc123"));
+                    assert!(yes);
+                }
+                Command::Skip { deployment, yes } => {
+                    assert_eq!(deployment.as_deref(), Some("abc123"));
+                    assert!(yes);
+                }
+                Command::Redeploy {
+                    deployment, yes, ..
+                } => {
+                    assert_eq!(deployment.as_deref(), Some("abc123"));
+                    assert!(yes);
+                }
+                _ => panic!("unexpected command for {argv:?}"),
+            }
+        }
     }
 
     #[test]

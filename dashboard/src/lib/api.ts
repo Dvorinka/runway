@@ -46,6 +46,7 @@ export interface DeploymentPreview {
   probed: boolean;
   iframe_url?: string;
   display_url: string;
+  preset?: string | null;
   status?: number | null;
   content_type?: string | null;
   reason?: string | null;

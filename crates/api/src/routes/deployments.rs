@@ -676,6 +676,13 @@ async fn preview_body(
         )
     };
 
+    let preset = dep
+        .config
+        .get("preset")
+        .or_else(|| project.config.get("preset"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+
     let mut candidates: Vec<(String, bool)> = Vec::new();
     let mut push = |url: String, is_fallback: bool| {
         if !candidates.iter().any(|(u, _)| u == &url) {
@@ -708,6 +715,7 @@ async fn preview_body(
             "embeddable": false,
             "probed": false,
             "display_url": display_url,
+            "preset": preset,
             "reason": "Deployment is not serving right now",
         }));
     }
@@ -764,6 +772,7 @@ async fn preview_body(
                 "probed": true,
                 "iframe_url": cand,
                 "display_url": display_url,
+                "preset": preset,
                 "status": code,
                 "via_fallback": is_fallback,
             }));
@@ -781,6 +790,7 @@ async fn preview_body(
             "probed": false,
             "iframe_url": display_url,
             "display_url": display_url,
+            "preset": preset,
             "via_fallback": false,
         }));
     }
@@ -789,6 +799,7 @@ async fn preview_body(
         "embeddable": false,
         "probed": true,
         "display_url": display_url,
+        "preset": preset,
         "status": last_status,
         "content_type": last_ct,
         "reason": last_reason,

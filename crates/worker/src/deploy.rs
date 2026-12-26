@@ -2549,6 +2549,13 @@ pub async fn reconcile_edge_network(
     ctx: &Ctx,
     deployment_id: Option<String>,
 ) -> anyhow::Result<()> {
+    if ctx.settings.disable_edge_reconcile {
+        tracing::info!(
+            deployment_id = deployment_id.as_deref(),
+            "edge reconcile disabled; skipping job"
+        );
+        return Ok(());
+    }
     let mut edge_networks: std::collections::BTreeSet<String> = Default::default();
 
     if let Some(id) = deployment_id {

@@ -993,7 +993,7 @@ function DeploymentDetail({ id }: { id: string }) {
         (compareReady ? (
           <CompareStage
             before={{ deploymentId: otherId!, label: isProduction ? "Previous release" : "Live now", detail: other ? commitTitle(other) : otherId!.slice(0, 7) }}
-            after={{ deploymentId: dep.id, label: isProduction ? "Live now" : "This deployment", detail: commitTitle(dep) }}
+            after={{ deploymentId: dep.id, label: isProduction ? "Live now" : "This deployment", detail: commitTitle(dep), preset: manifest?.preset }}
           />
         ) : (
           <Skeleton className="h-[280px] rounded-panel sm:h-[396px]" />

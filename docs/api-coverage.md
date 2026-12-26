@@ -62,7 +62,7 @@ MCP intentionally leaves credential, instance-admin and inbound webhook operatio
 | DELETE | `/api/v1/admin/nodes/{id}/tls` | `runway admin nodes tls clear --yes` | - | covered: CLI (human/credential surface) |
 | GET | `/api/v1/admin/nodes/tokens` | `runway nodes token ls` | - | covered: CLI (human/credential surface) |
 | POST | `/api/v1/admin/nodes/tokens` | `runway admin nodes tokens create` | - | covered: CLI (human/credential surface) |
-| DELETE | `/api/v1/admin/nodes/tokens/{id}` | `runway nodes token rm` | - | covered: CLI (human/credential surface) |
+| DELETE | `/api/v1/admin/nodes/tokens/{id}` | `runway nodes token rm --yes` | - | covered: CLI (human/credential surface) |
 | POST | `/api/v1/nodes/checkin` | - | - | excluded: runner/agent node enrollment protocol |
 | GET | `/install-node.sh` | - | - | excluded: runner/agent node enrollment protocol |
 | POST | `/api/github/webhook` | - | - | excluded: webhook receiver (inbound provider event) |
@@ -210,7 +210,7 @@ MCP intentionally leaves credential, instance-admin and inbound webhook operatio
 | GET | `/api/v1/deployments/{id}/preview` | `runway deployment preview` | `get_deployment` | covered: CLI and MCP |
 | POST | `/api/v1/deployments/{id}/cancel` | `runway deployment cancel --yes` | `cancel_deployment` | covered: CLI and MCP |
 | POST | `/api/v1/deployments/{id}/skip` | `runway deployment skip --yes` | `skip_deployment` | covered: CLI and MCP |
-| POST | `/api/v1/deployments/{id}/redeploy` | `runway deployment redeploy` | `redeploy_deployment` | covered: CLI and MCP |
+| POST | `/api/v1/deployments/{id}/redeploy` | `runway deployment redeploy --yes` | `redeploy_deployment` | covered: CLI and MCP |
 | POST | `/api/v1/deployments/{id}/promote` | `runway deployment promote --yes` | `promote_deployment` | covered: CLI and MCP |
 | GET | `/api/v1/deployments/{id}/diff` | `runway deployment diff` | `promote_deployment` | covered: CLI and MCP |
 | GET | `/api/v1/deployments/{id}/logs` | `runway deployment logs` | `get_deployment_logs` | covered: CLI and MCP |

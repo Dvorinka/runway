@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::http::StatusCode;
+use base64::Engine as _;
 use runway_api::state::{AppState, EtagCache, PreviewCache};
 use runway_core::crypto::Crypto;
 use runway_core::events::EventBus;
@@ -16,6 +17,7 @@ use runway_core::logs::LogStore;
 use runway_core::models::ApiKey;
 use runway_core::Settings;
 use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn db_url() -> String {
     std::env::var("RUNWAY_TEST_DATABASE_URL")
@@ -177,6 +179,18 @@ async fn insert_key(
     .await
     .unwrap();
     (raw, id)
+}
+
+async fn audit_tool_count(state: &AppState, key_id: &str, tool: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log
+         WHERE action = 'mcp.write' AND resource_id = $1 AND detail LIKE $2",
+    )
+    .bind(key_id)
+    .bind(format!("%tool={tool}%"))
+    .fetch_one(&state.db)
+    .await
+    .unwrap()
 }
 
 async fn mcp_init(client: &reqwest::Client, url: &str, key: &str) -> String {
@@ -913,6 +927,513 @@ async fn agent_surface_body() {
         .await
         .unwrap();
     assert_eq!(status_after, "deleted");
+
+    // 8. Cron/domain mutation gates, read-only scope refusal and preview audits.
+    let (cron_list, err, cron_text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &read_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "list"}),
+    )
+    .await;
+    assert!(!err, "read key can list cron: {cron_text}");
+    assert!(cron_list.get("cron_jobs").is_some(), "{cron_text}");
+    let (_, err, msg) = mcp_tool(
+        &client,
+        &mcp_url,
+        &read_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "enable", "job_id": "any", "confirm": true}),
+    )
+    .await;
+    assert!(
+        err && msg.contains("manage"),
+        "read-only key must not enable/disable cron jobs: {msg}"
+    );
+
+    let cron_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM cron_job WHERE project_id = $1")
+            .bind(&seed.project_a)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    let (preview, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({
+            "project_id": seed.project_a,
+            "action": "create",
+            "name": "phase3-nightly",
+            "schedule": "every 30 minutes"
+        }),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "cron create preview: {text}"
+    );
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 0);
+    let cron_after_preview: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM cron_job WHERE project_id = $1")
+            .bind(&seed.project_a)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(
+        cron_after_preview, cron_before,
+        "preview must not create a cron job"
+    );
+
+    let (job, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({
+            "project_id": seed.project_a,
+            "action": "create",
+            "name": "phase3-nightly",
+            "schedule": "every 30 minutes",
+            "confirm": true
+        }),
+    )
+    .await;
+    assert!(!err, "cron create execute: {text}");
+    let cron_id = job["id"].as_str().expect("cron id").to_string();
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 1);
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "enable", "job_id": cron_id}),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "cron enable preview"
+    );
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 1);
+    let (updated, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "enable", "job_id": cron_id, "confirm": true}),
+    )
+    .await;
+    assert!(!err, "cron enable execute: {text}");
+    assert_eq!(updated["enabled"], json!(true), "{text}");
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 2);
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "disable", "job_id": cron_id}),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "cron disable preview"
+    );
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 2);
+    let (updated, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "disable", "job_id": cron_id, "confirm": true}),
+    )
+    .await;
+    assert!(!err, "cron disable execute: {text}");
+    assert_eq!(updated["enabled"], json!(false), "{text}");
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 3);
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "delete", "job_id": cron_id}),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "cron delete preview"
+    );
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 3);
+    let still_there: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM cron_job WHERE project_id = $1 AND id = $2")
+            .bind(&seed.project_a)
+            .bind(&cron_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(still_there, 1, "preview must keep the cron job");
+    let (deleted, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_cron",
+        json!({"project_id": seed.project_a, "action": "delete", "job_id": cron_id, "confirm": true}),
+    )
+    .await;
+    assert!(
+        !err && deleted["deleted_job_id"] == json!(cron_id),
+        "cron delete execute: {text}"
+    );
+    assert_eq!(audit_tool_count(&state, &manage_id, "manage_cron").await, 4);
+
+    let (_, err, msg) = mcp_tool(
+        &client,
+        &mcp_url,
+        &read_key,
+        &session_read,
+        "manage_domain",
+        json!({"project_id": seed.project_a, "action": "add", "hostname": "blocked.example.test"}),
+    )
+    .await;
+    assert!(
+        err && msg.contains("manage"),
+        "read-only key must not mutate domains: {msg}"
+    );
+    let domain_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM domain WHERE project_id = $1")
+            .bind(&seed.project_a)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({
+            "project_id": seed.project_a,
+            "action": "add",
+            "hostname": "phase3.example.test"
+        }),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "domain add preview"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_domain").await,
+        0
+    );
+    let domain_after_preview: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM domain WHERE project_id = $1")
+            .bind(&seed.project_a)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(domain_after_preview, domain_before);
+    let (domain, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({
+            "project_id": seed.project_a,
+            "action": "add",
+            "hostname": "phase3.example.test",
+            "confirm": true
+        }),
+    )
+    .await;
+    assert!(!err, "domain add execute: {text}");
+    let domain_id = domain["id"].as_i64().expect("domain id");
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_domain").await,
+        1
+    );
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({"project_id": seed.project_a, "action": "verify", "domain_id": domain_id}),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "domain verify preview"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_domain").await,
+        1
+    );
+    let (verified, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({"project_id": seed.project_a, "action": "verify", "domain_id": domain_id, "confirm": true}),
+    )
+    .await;
+    assert!(
+        !err && verified["ok"] == json!(true),
+        "domain verify execute: {text}"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_domain").await,
+        2
+    );
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({"project_id": seed.project_a, "action": "assign_cloudflare", "domain_id": domain_id}),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "domain assign preview"
+    );
+    let (_, err, msg) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({"project_id": seed.project_a, "action": "assign_cloudflare", "domain_id": domain_id, "confirm": true}),
+    )
+    .await;
+    assert!(
+        err && msg.to_ascii_lowercase().contains("cloudflare") && !msg.contains("confirm_required"),
+        "assign_cloudflare should execute the gated path and fail offline: {msg}"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_domain").await,
+        2
+    );
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({"project_id": seed.project_a, "action": "delete", "domain_id": domain_id}),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "domain delete preview"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_domain").await,
+        2
+    );
+    let (deleted, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_domain",
+        json!({"project_id": seed.project_a, "action": "delete", "domain_id": domain_id, "confirm": true}),
+    )
+    .await;
+    assert!(
+        !err && deleted["ok"] == json!(true),
+        "domain delete execute: {text}"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_domain").await,
+        3
+    );
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_redirect",
+        json!({
+            "project_id": seed.project_a,
+            "action": "create",
+            "source_path": "/phase3-old",
+            "target_url": "https://example.test/new"
+        }),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "redirect preview"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_redirect").await,
+        0
+    );
+    let (rule, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_redirect",
+        json!({
+            "project_id": seed.project_a,
+            "action": "create",
+            "source_path": "/phase3-old",
+            "target_url": "https://example.test/new",
+            "confirm": true
+        }),
+    )
+    .await;
+    assert!(!err, "redirect create execute: {text}");
+    let redirect_id = rule["id"].as_str().expect("redirect id").to_string();
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_redirect").await,
+        1
+    );
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_redirect",
+        json!({
+            "project_id": seed.project_a,
+            "action": "update",
+            "redirect_id": redirect_id,
+            "target_url": "https://example.test/newer"
+        }),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "redirect update preview"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_redirect").await,
+        1
+    );
+    let (updated, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_redirect",
+        json!({
+            "project_id": seed.project_a,
+            "action": "update",
+            "redirect_id": redirect_id,
+            "target_url": "https://example.test/newer",
+            "confirm": true
+        }),
+    )
+    .await;
+    assert!(!err, "redirect update execute: {text}");
+    assert_eq!(updated["target_url"], json!("https://example.test/newer"));
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_redirect").await,
+        2
+    );
+
+    let (preview, err, _) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_webhook",
+        json!({
+            "project_id": seed.project_a,
+            "scope": "project",
+            "action": "create",
+            "name": "phase3-hook",
+            "url": "https://example.test/hook"
+        }),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "webhook preview"
+    );
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_webhook").await,
+        0
+    );
+    let (_, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &manage_key,
+        &session_read,
+        "manage_webhook",
+        json!({
+            "project_id": seed.project_a,
+            "scope": "project",
+            "action": "create",
+            "name": "phase3-hook",
+            "url": "https://example.test/hook",
+            "confirm": true
+        }),
+    )
+    .await;
+    assert!(!err, "webhook create execute: {text}");
+    assert_eq!(
+        audit_tool_count(&state, &manage_id, "manage_webhook").await,
+        1
+    );
+
+    // 9. MCP body limit: >2 MB base64 deploy previews work; declared oversize is rejected early.
+    let large_source: String =
+        base64::engine::general_purpose::STANDARD.encode(vec![0u8; 3 * 1024 * 1024]);
+    assert!(large_source.len() > 2 * 1024 * 1024);
+    let (preview, err, text) = mcp_tool(
+        &client,
+        &mcp_url,
+        &unscoped_key,
+        &session_owner,
+        "deploy_project",
+        json!({"project_id": seed.project_a, "source_tar_gz_base64": large_source}),
+    )
+    .await;
+    assert!(
+        !err && preview["confirm_required"] == json!(true),
+        "over-2MB MCP deploy payload must reach preview, not 413: {text}"
+    );
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let oversized = runway_api::routes::mcp::MAX_MCP_REQUEST_BODY_BYTES + 1;
+    let raw = format!(
+        "POST /api/mcp HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {unscoped_key}\r\nContent-Type: application/json\r\nContent-Length: {oversized}\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(raw.as_bytes()).await.unwrap();
+    let mut buf = vec![0u8; 512];
+    let n = tokio::time::timeout(std::time::Duration::from_secs(3), stream.read(&mut buf))
+        .await
+        .expect("oversized request should be rejected before body read")
+        .expect("read rejection");
+    let response = String::from_utf8_lossy(&buf[..n]);
+    assert!(
+        response.starts_with("HTTP/1.1 413"),
+        "expected 413 for declared oversize body, got: {response}"
+    );
 
     // last_connected_at was recorded for read_key; new_token (never connected) remains null.
     let read_connected: Option<chrono::DateTime<chrono::Utc>> =

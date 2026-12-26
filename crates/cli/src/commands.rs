@@ -372,12 +372,18 @@ pub async fn redeploy(
     wait: bool,
     logs: bool,
     follow: bool,
+    yes: bool,
 ) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
         Some(id) => id,
         None => latest_deployment(&client).await?,
     };
+    crate::nouns::confirm_or_bail(
+        yes,
+        &format!("would redeploy deployment {id}"),
+        "redeploy deployment",
+    )?;
     let res = client
         .post(&format!("/api/v1/deployments/{id}/redeploy"), &json!({}))
         .await?;
@@ -1099,12 +1105,17 @@ pub(crate) fn print_promotion_diff(diff: &Value) {
 }
 
 /// `runway cancel [deployment]` — cancel a running deployment.
-pub async fn cancel(deployment: Option<String>) -> anyhow::Result<()> {
+pub async fn cancel(deployment: Option<String>, yes: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
         Some(id) => id,
         None => latest_deployment(&client).await?,
     };
+    crate::nouns::confirm_or_bail(
+        yes,
+        &format!("would cancel deployment {id}"),
+        "cancel deployment",
+    )?;
     let res = client
         .post(&format!("/api/v1/deployments/{id}/cancel"), &json!({}))
         .await?;
@@ -1114,12 +1125,17 @@ pub async fn cancel(deployment: Option<String>) -> anyhow::Result<()> {
 }
 
 /// `runway skip [deployment]` — drop a queued deployment before it runs.
-pub async fn skip(deployment: Option<String>) -> anyhow::Result<()> {
+pub async fn skip(deployment: Option<String>, yes: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
         Some(id) => id,
         None => latest_deployment(&client).await?,
     };
+    crate::nouns::confirm_or_bail(
+        yes,
+        &format!("would skip deployment {id}"),
+        "skip deployment",
+    )?;
     client
         .post(&format!("/api/v1/deployments/{id}/skip"), &json!({}))
         .await?;
@@ -1817,6 +1833,7 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let base = "/api/v1/admin/nodes";
     let json_out = strip_json_flag(&mut args);
+    let yes = strip_flag(&mut args, "--yes");
 
     match args.first().map(String::as_str) {
         None | Some("ls") | Some("list") => {
@@ -1894,7 +1911,6 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
             );
         }
         Some("rm") | Some("remove") | Some("delete") => {
-            let yes = strip_flag(&mut args, "--yes");
             let want = args
                 .get(1)
                 .context("usage: runway nodes rm <id|name> [--yes]")?;
@@ -1927,11 +1943,14 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
                 }
             }
             Some("rm") | Some("revoke") => {
-                let id = args.get(2).context("usage: runway nodes token rm <id>")?;
+                let id = args
+                    .get(2)
+                    .context("usage: runway nodes token rm <id> [--yes]")?;
+                confirm_danger(id, "revoke node token", yes)?;
                 client.delete(&format!("{base}/tokens/{id}")).await?;
                 println!("Revoked {id}");
             }
-            _ => bail!("usage: runway nodes token ls | token rm <id>"),
+            _ => bail!("usage: runway nodes token ls | token rm <id> [--yes]"),
         },
         Some(other) => bail!(
             "unknown nodes action '{other}' — ls | add --command | approve | rm | token ls|rm"

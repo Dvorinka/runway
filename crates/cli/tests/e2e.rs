@@ -933,6 +933,45 @@ async fn e2e_body() {
         .await;
     assert_ne!(code, 0, "cross-team team read must fail: {out} {err}");
 
+    // Team webhook delete --team must target the webhook id, not the team id.
+    let (st, wh) = env
+        .api(
+            reqwest::Method::POST,
+            &format!("/api/v1/teams/{}/webhooks", env.team1),
+            &key1,
+            Some(json!({"name": "e2e team hook", "url": "https://example.test/hook"})),
+        )
+        .await;
+    assert_eq!(st, 201, "team webhook create: {wh}");
+    let wh_id = wh["id"].as_str().unwrap().to_string();
+    let (code, out, err) = env
+        .cli(
+            &["webhook", "delete", "--team", &env.team1, &wh_id, "--yes"],
+            None,
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(code, 0, "team webhook delete: {out} {err}");
+    assert!(out.contains(&format!("Deleted webhook {wh_id}")), "{out}");
+    let (st, hooks) = env
+        .api(
+            reqwest::Method::GET,
+            &format!("/api/v1/teams/{}/webhooks", env.team1),
+            &key1,
+            None,
+        )
+        .await;
+    assert_eq!(st, 200, "team webhook list: {hooks}");
+    assert!(
+        !hooks["webhooks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["id"] == json!(wh_id)),
+        "team webhook should be deleted: {hooks}"
+    );
+
     // ---- ONLY CLI: deploy, watch, roll back ---------------------------------
     let cli_app = root.join("cli-app");
     let _ = std::fs::create_dir_all(&cli_app);

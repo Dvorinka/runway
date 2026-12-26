@@ -5,7 +5,7 @@ import { ArrowUpRight, Monitor } from "@/components/icons";
 import { RefreshCw, Smartphone } from "@/components/icons-extra";
 import { Button, Skeleton } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
-import { decideFrame, decideSiteFrame, parseHttpUrl } from "@/lib/preview";
+import { decideFrame, decideSiteFrame, parseHttpUrl, scriptsRequired } from "@/lib/preview";
 
 const viewports = {
   desktop: { icon: Monitor, label: "Desktop", width: 1280, height: 800 },
@@ -18,7 +18,8 @@ export function LivePreview({
   preferPrimary = false,
   projectId,
   launchToolbar = false,
-  scripts = false,
+  scripts,
+  preset,
 }: {
   url: string;
   deploymentId?: string;
@@ -27,6 +28,8 @@ export function LivePreview({
   launchToolbar?: boolean;
   /** Known script-dependent sites use the explicit Open site fallback. */
   scripts?: boolean;
+  /** Optional preset hint; the preview probe also carries the deployment preset. */
+  preset?: string | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -74,11 +77,12 @@ export function LivePreview({
     };
   }, [deploymentId, preferPrimary, url, reload, baseReason]);
 
+  const needsScripts = scriptsRequired({ scripts, preset, probePreset: probe?.preset });
   const candidateDecision =
     probe?.embeddable
-      ? decideSiteFrame(probe.iframe_url, site?.href, { scripts })
+      ? decideSiteFrame(probe.iframe_url, site?.href, { scripts: needsScripts })
       : probe === null
-        ? decideFrame(site?.href, { scripts })
+        ? decideFrame(site?.href, { scripts: needsScripts })
         : null;
   const blockedDecision = candidateDecision && !candidateDecision.ok ? candidateDecision : null;
   const openHref =
