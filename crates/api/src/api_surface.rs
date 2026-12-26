@@ -427,10 +427,11 @@ mod tests {
                 while k < bytes.len() && (bytes[k] as char).is_whitespace() {
                     k += 1;
                 }
-                if methods.contains(&word) && bytes.get(k) == Some(&b'(') {
-                    if !found.contains(&word.to_string()) {
-                        found.push(word.to_string());
-                    }
+                if methods.contains(&word)
+                    && bytes.get(k) == Some(&b'(')
+                    && !found.contains(&word.to_string())
+                {
+                    found.push(word.to_string());
                 }
                 continue;
             }

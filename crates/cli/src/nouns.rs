@@ -869,10 +869,7 @@ pub async fn deployment(mut args: Vec<String>) -> anyhow::Result<()> {
                 return Ok(());
             }
             let res = client.get(&path).await?;
-            if json || verb == "manifest" || verb == "preview" || verb == "stats" || verb == "metrics" || verb == "og" || verb == "files" || verb == "diff" {
-                return print(&res);
-            }
-            println!("{}", res);
+            return print(&res);
         }
         "logs" => {
             let mut rest = rest;

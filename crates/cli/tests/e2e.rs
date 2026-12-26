@@ -1174,7 +1174,7 @@ async fn e2e_body() {
         !err && preview["confirm_required"] == json!(true),
         "http deploy preview: {text}"
     );
-    assert_eq!(env.project_current(&env.project_a).await.is_some(), false);
+    assert!(env.project_current(&env.project_a).await.is_none());
     let (err, dep1, text) = hmcp
         .tool(
             "deploy_project",

@@ -51,8 +51,8 @@ runway service                        # list managed KV/Blob services + usage
 runway service enable kv|blob         # enable primitive for linked project
 runway service disable kv|blob        # disable (retains data; --purge deletes)
 runway service rotate kv|blob [--json]# rotate rk_/rkp_ token pair
-runway service blob ls|rm             # inspect or delete blob objects
-runway service kv ls                  # inspect KV entries
+runway service objects list|rm        # inspect or delete blob objects
+runway service kv list                # inspect KV entries
 runway source pull <id> [--out f]     # download the retained upload source tarball
 runway deps [--json]                  # live dependency/self-sufficiency report (superadmin)
 runway doctor --deps [--json]         # preflight plus dependency probes

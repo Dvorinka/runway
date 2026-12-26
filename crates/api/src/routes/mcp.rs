@@ -946,7 +946,6 @@ fn is_write_call(name: &str, args: &Value) -> bool {
         }
         "manage_notifications" => action == "mark_read" && confirm,
         "manage_team" => match action {
-            "create" | "update" | "member_role" => true,
             "invite_list" | "invite_preview" | "kern_get" | "cloudflare_status"
             | "cloudflare_zones" => false,
             _ => confirm,
@@ -1010,9 +1009,7 @@ async fn call(state: &AppState, user: &AuthUser, name: &str, args: &Value) -> Ap
     let user_id = user.user.id;
     let result = dispatch(state, user, user_id, &canonical, &a).await?;
     if is_write_call(&canonical, &a) {
-        let pid = arg_opt(&a, "project_id")
-            .map(str::to_string)
-            .or_else(|| a["deployment_id"].as_str().and_then(|_| None));
+        let pid = arg_opt(&a, "project_id").map(str::to_string);
         let resolved_pid = match pid {
             Some(pid) => Some(pid),
             None => match arg_opt(&a, "deployment_id") {
@@ -1061,7 +1058,7 @@ async fn dispatch(
                 .as_str()
                 .map(|s| s.to_ascii_lowercase())
                 .filter(|s| !s.is_empty());
-            let mut items: Vec<Value> = body["projects"]
+            let items: Vec<Value> = body["projects"]
                 .as_array()
                 .cloned()
                 .unwrap_or_default()
@@ -1081,8 +1078,7 @@ async fn dispatch(
                     }),
                 })
                 .collect();
-            let (page, next, has_more) = page_items(items, args, 50, 100)?;
-            items = page;
+            let (items, next, has_more) = page_items(items, args, 50, 100)?;
             Ok(json!({
                 "items": items,
                 "count": items.len(),
@@ -2306,12 +2302,14 @@ async fn dispatch(
                 .as_deref()
                 .map(|t| ui_url(state, &format!("/teams/{t}")))
                 .unwrap_or_else(|| ui_url(state, "/teams"));
-            let needs_confirm = match action {
-                "create" | "update" | "member_role" => false,
-                "invite_list" | "invite_preview" | "kern_get" | "cloudflare_status"
-                | "cloudflare_zones" => false,
-                _ => true,
-            };
+            let needs_confirm = !matches!(
+                action,
+                "invite_list"
+                    | "invite_preview"
+                    | "kern_get"
+                    | "cloudflare_status"
+                    | "cloudflare_zones"
+            );
             if needs_confirm && args["confirm"].as_bool() != Some(true) {
                 return Ok(json!({
                     "confirm_required": true,

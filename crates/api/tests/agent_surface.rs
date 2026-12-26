@@ -78,7 +78,7 @@ struct Seed {
 async fn seed(state: &AppState) -> Seed {
     let tag = runway_core::slugify::token_hex(5);
     let mut user_ids = Vec::new();
-    for (i, label) in [("one", 1), ("two", 2)] {
+    for label in ["one", "two"] {
         let uid: i64 = sqlx::query_scalar(
             "INSERT INTO \"user\" (email, username, email_verified) VALUES ($1,$2,true) RETURNING id",
         )
@@ -88,9 +88,9 @@ async fn seed(state: &AppState) -> Seed {
         .await
         .unwrap();
         user_ids.push((uid, label.to_string()));
-        let _ = i;
     }
     let (user1, user2) = (user_ids[0].0, user_ids[1].0);
+
     let mut projects = HashMap::new();
     for (uid, label) in [(user1, "one"), (user2, "two")] {
         let tid = format!("t{}_{}", label, tag);
