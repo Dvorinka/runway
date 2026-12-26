@@ -940,19 +940,31 @@ async fn agent_surface_body() {
     .await;
     assert!(!err, "read key can list cron: {cron_text}");
     assert!(cron_list.get("cron_jobs").is_some(), "{cron_text}");
-    let (_, err, msg) = mcp_tool(
-        &client,
-        &mcp_url,
-        &read_key,
-        &session_read,
-        "manage_cron",
-        json!({"project_id": seed.project_a, "action": "enable", "job_id": "any", "confirm": true}),
-    )
-    .await;
-    assert!(
-        err && msg.contains("manage"),
-        "read-only key must not enable/disable cron jobs: {msg}"
-    );
+    for action in ["enable", "disable"] {
+        for confirm in [false, true] {
+            let mut args = json!({
+                "project_id": seed.project_a,
+                "action": action,
+                "job_id": "any"
+            });
+            if confirm {
+                args["confirm"] = json!(true);
+            }
+            let (_, err, msg) = mcp_tool(
+                &client,
+                &mcp_url,
+                &read_key,
+                &session_read,
+                "manage_cron",
+                args,
+            )
+            .await;
+            assert!(
+                err && msg.contains("manage"),
+                "read-only key must not {action} cron jobs (confirm={confirm}): {msg}"
+            );
+        }
+    }
 
     let cron_before: i64 =
         sqlx::query_scalar("SELECT count(*) FROM cron_job WHERE project_id = $1")

@@ -464,10 +464,10 @@ pub async fn link(project: Option<String>, force: bool) -> anyhow::Result<()> {
              Project: {display} (`{project_id}`)\n\
              Instance: {base}\n\n\
              ## Commands\n\n\
-             - Deploy: `runway deploy --follow` (upload source; `--dry-run` previews the plan)\n\
+             - Deploy: `runway deploy --yes --follow` (upload source; `--dry-run` previews the plan)\n\
              - Inspect: `runway inspect --usage --json [deployment-id]`\n\
              - Logs: `runway logs --follow [deployment-id]` or `runway logs --project`\n\
-             - Rollback: `runway rollback [environment]`\n\
+             - Rollback: `runway rollback [environment] --yes`\n\
              - Promote: `runway promote <deployment-id> --diff`\n\
              - Services: `runway service` (managed KV/Blob; `runway service enable kv|blob`)\n\
              - Cron: `runway cron` (deploy or signed HTTP cron)\n\

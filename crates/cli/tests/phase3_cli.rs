@@ -203,6 +203,60 @@ fn destructive_shortcuts_refuse_without_yes_when_piped() {
     }
 }
 
+#[tokio::test]
+async fn link_agents_template_uses_confirmed_deploy_and_rollback_examples() {
+    let scratch = Scratch::new("link-template");
+    let project_id = "0123456789abcdef0123456789abcdef";
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let request = read_http_request(&mut stream).await;
+        assert!(
+            request.starts_with(&format!("GET /api/v1/projects/{project_id}")),
+            "{request}"
+        );
+        let body = format!(r#"{{"id":"{project_id}","name":"demo"}}"#);
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+        stream.flush().await.unwrap();
+    });
+    let mut cmd = scratch.tokio_command(&["link", project_id]);
+    cmd.env("RUNWAY_SERVER", format!("http://{addr}"))
+        .stdin(Stdio::null());
+    let out = tokio::time::timeout(Duration::from_secs(10), cmd.output())
+        .await
+        .expect("link timeout")
+        .expect("run link");
+    tokio::time::timeout(Duration::from_secs(5), server)
+        .await
+        .expect("mock server timeout")
+        .expect("mock server task");
+    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
+    let guide =
+        std::fs::read_to_string(scratch.cwd.join(".runway/AGENTS.md")).expect("AGENTS.md written");
+    assert!(
+        guide.contains("- Deploy: `runway deploy --yes --follow`"),
+        "{guide}"
+    );
+    assert!(
+        guide.contains("- Rollback: `runway rollback [environment] --yes`"),
+        "{guide}"
+    );
+    assert!(
+        !guide.contains("`runway deploy --follow`"),
+        "stale deploy example in generated template: {guide}"
+    );
+    assert!(
+        !guide.contains("`runway rollback [environment]`"),
+        "stale rollback example in generated template: {guide}"
+    );
+}
+
 async fn read_http_request(stream: &mut TcpStream) -> String {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 1024];
