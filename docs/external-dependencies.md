@@ -17,7 +17,7 @@ Control classes:
 
 | Layer | Component | Control | Required | Target / Default | Exit Path |
 | --- | --- | --- | --- | --- | --- |
-| Frontend | Ubuntu Sans / Mono fonts | Owned (bundled) | Yes | `@fontsource-variable/*` local `.woff2` | None needed |
+| Frontend | Onest and JetBrains Mono fonts | Owned (bundled) | Yes | `@fontsource-variable/*` local `.woff2` | None needed |
 | Frontend | Airfield SVG icon set | Owned | Yes | `dashboard/src/components/icons.tsx` | None needed |
 | Frontend | Speed Insights + Analytics | Owned | No | `/_runway-rum` in instance Postgres | None needed |
 | Frontend | Site toolbar overlay | Owned | No | `/_runway/toolbar/*` Shadow DOM | Disable per project |
@@ -54,7 +54,7 @@ Control classes:
 
 ### Fully owned at runtime
 
-- **Typography**: Ubuntu Sans Variable (`wdth` 75-100) and Ubuntu Sans Mono Variable ship locally via `@fontsource-variable/ubuntu-sans` and `@fontsource-variable/ubuntu-sans-mono`. Zero requests to Google Fonts.
+- **Typography**: Onest Variable and JetBrains Mono Variable ship locally via `@fontsource-variable/onest` and `@fontsource-variable/jetbrains-mono`. Zero requests to Google Fonts.
 - **Icons**: Airfield SVG icon set in `dashboard/src/components/icons.tsx`. Zero Lucide runtime dependency or icon CDN.
 - **First-party telemetry**: Speed Insights (Core Web Vitals) and privacy-preserving web analytics post to `/_runway-rum` on the deployment's own origin and store rows in instance Postgres (`rum_event`, `analytics_event`).
 - **Site toolbar**: served from `/_runway/toolbar/*` by `runway-api` using embedded static JS/CSS.

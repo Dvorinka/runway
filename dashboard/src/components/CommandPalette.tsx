@@ -1,11 +1,11 @@
 import { api } from "@/lib/api";
 import { useTowerData } from "@/lib/tower";
 import { useTheme } from "@/lib/theme";
-import { cn } from "@/lib/utils";
+import { cn, envName } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
 import { toast } from "@/components/Toast";
 import { Avatar, Kbd, deployTone } from "@/components/ui";
-import { Bell, BookOpen, Copy, FolderKanban, LayoutDashboard, Moon, PanelLeftClose, PieChart, Plus, Rocket, ScrollText, Search, Settings, Sun, Users } from "@/components/icons";
+import { Bell, BookOpen, Copy, FolderKanban, Moon, PanelLeftClose, PieChart, Plus, Rocket, ScrollText, Search, Settings, Sun, Users } from "@/components/icons";
 import { CornerDownLeft, ExternalLink, HardDrive } from "@/components/icons-extra";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -20,15 +20,14 @@ interface Item {
 }
 
 const PAGES: Item[] = [
-  { id: "nav:overview", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, to: "/" },
-  { id: "nav:projects", label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/projects" },
+  { id: "nav:projects", label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/" },
   { id: "nav:deployments", label: "Deployments", icon: <Rocket className="h-4 w-4" />, to: "/deployments" },
   { id: "nav:activity", label: "Activity", hint: "audit log", icon: <ScrollText className="h-4 w-4" />, to: "/activity" },
   { id: "nav:usage", label: "Usage", hint: "build minutes, bandwidth", icon: <PieChart className="h-4 w-4" />, to: "/usage" },
   { id: "nav:teams", label: "Teams", icon: <Users className="h-4 w-4" />, to: "/teams" },
   { id: "nav:notifications", label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/notifications" },
   { id: "nav:settings", label: "Settings", icon: <Settings className="h-4 w-4" />, to: "/settings" },
-  { id: "nav:dependencies", label: "Airspace and dependencies", hint: "external services, latency", icon: <HardDrive className="h-4 w-4" />, to: "/settings#account-dependencies" },
+  { id: "nav:dependencies", label: "Dependencies", hint: "external services, latency", icon: <HardDrive className="h-4 w-4" />, to: "/settings#account-dependencies" },
   { id: "nav:docs", label: "Documentation", hint: "self-hosted guides", icon: <BookOpen className="h-4 w-4" />, to: "/docs" },
 ];
 
@@ -195,7 +194,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
                 id={scopedProj.id}
                 name={scopedProj.name}
                 hasAvatar={scopedProj.has_avatar}
-                className="h-4 w-4 rounded-[4px] text-[8px]"
+                className="h-4 w-4 text-[8px]"
               />
             ),
             to: tab === "overview" ? `/projects/${scopedId}` : `/projects/${scopedId}?tab=${tab}`,
@@ -218,7 +217,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
                 id={p.id}
                 name={p.name}
                 hasAvatar={p.has_avatar}
-                className="h-4 w-4 rounded-[4px] text-[8px]"
+                className="h-4 w-4 text-[8px]"
               />
               {d && <Lamp tone={deployTone(d)} size={6} />}
             </span>
@@ -233,7 +232,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
       .map((d) => ({
         id: `dep:${d.id}`,
         label: `${d.project_name ?? "deployment"} ${d.commit_sha.slice(0, 7)}`,
-        hint: d.environment_id === "prod" ? "production" : d.environment_id,
+        hint: envName(d.environment_id),
         icon: (
           <span className="flex h-4 w-4 items-center justify-center">
             <Lamp tone={deployTone(d)} size={7} />
@@ -250,7 +249,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
         label: "New project",
         hint: "create",
         icon: <Plus className="h-4 w-4" />,
-        to: "/projects?new=1",
+        to: "/?new=1",
       },
       {
         id: "act:theme",
@@ -297,7 +296,7 @@ export function CommandPalette({ open, onClose, isAdmin = false }: { open: boole
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#0f131a]/55 px-4 pt-[14vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#171716]/55 px-4 pt-[14vh] backdrop-blur-[2px]"
       onMouseDown={onClose}
     >
       <div

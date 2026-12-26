@@ -1,8 +1,7 @@
-// Product primitives for the "Airfield" system (dashboard/DESIGN.md).
-// Neutral surfaces, ink actions, airfield lights for state, orange for
-// intent only.
+// Product primitives (dashboard/DESIGN.md). Neutral surfaces, ink
+// actions, a small lamp for state, orange for intent only.
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn, timeAgo } from "@/lib/utils";
+import { cn, envName, timeAgo } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { Lamp, type Tone } from "@/components/brand";
 import { toast } from "@/components/Toast";
@@ -17,7 +16,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_-1px_0_rgb(0_0_0/0.18),0_1px_2px_rgb(0_0_0/0.2)] hover:bg-primary/88",
+          "bg-primary text-primary-foreground hover:bg-primary/88",
         brand: "btn-intent",
         outline: "bg-card text-foreground shadow-card hover:bg-raised",
         ghost: "text-muted-foreground hover:bg-raised hover:text-foreground",
@@ -84,7 +83,7 @@ export class ErrorBoundary extends Component<
             className="mt-5"
             onClick={() => window.location.assign("/")}
           >
-            Back to overview
+            Back to projects
           </Button>
         </Card>
       </div>
@@ -199,23 +198,16 @@ export function displayStatus(d: StatusLike): {
 } {
   const c = d.computed_status;
   if (d.conclusion === "succeeded" && c && NOT_SERVING.includes(c)) {
-    return {
-      label: cap(c),
-      // A container Runway stopped on purpose (superseded, retired) is a
-      // closed runway: lights off, not a warning.
-      variant:
-        c === "crashed" || c === "dead"
-          ? "destructive"
-          : c === "stopped" && d.container_status === "stopped"
-            ? "secondary"
-            : "warning",
-    };
+    // Runway stopped this container itself (superseded, retired): it
+    // worked, it just no longer serves. Not a warning.
+    if (c === "stopped" && d.container_status === "stopped") return { label: "Inactive", variant: "secondary" };
+    return { label: cap(c), variant: c === "crashed" || c === "dead" ? "destructive" : "warning" };
   }
   const key = d.conclusion ?? (d.status === "fail" ? "failed" : d.status);
   return { label: LABELS[key] ?? cap(key), variant: statusVariant(d.status, d.conclusion) };
 }
 
-/** The airfield light a deployment shows. */
+/** The lamp a deployment shows. */
 export function deployTone(d: StatusLike): Tone {
   const v = displayStatus(d).variant;
   if (v === "success") return "go";
@@ -277,7 +269,7 @@ export function StatusLabel({ d, className }: { d: StatusLike; className?: strin
 }
 
 /** Entity avatar — `/api/avatars/{kind}/{id}` when set, initial else.
- *  Projects get a squared tile (things), people and teams a circle. */
+ *  Projects and teams are rounded squares, people are circles. */
 export function Avatar({
   kind,
   id,
@@ -297,7 +289,7 @@ export function Avatar({
   }, [kind, id, hasAvatar]);
   const cls = cn(
     "flex h-7 w-7 shrink-0 select-none items-center justify-center overflow-hidden text-[11px] font-semibold uppercase",
-    kind === "project" ? "rounded-[7px]" : "rounded-full",
+    kind === "user" ? "rounded-full" : "rounded-[27%]",
     className,
   );
   if (hasAvatar && !failed) {
@@ -311,12 +303,11 @@ export function Avatar({
     );
   }
   if (kind === "project") {
-    // Projects wear their livery; people and teams stay neutral.
-    const l = livery(id);
+    // Projects have a colour of their own; people and teams stay neutral.
     return (
       <div
-        className={cn(cls, "text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(0_0_0/0.12)] [text-shadow:0_1px_1px_rgb(0_0_0/0.25)]")}
-        style={{ background: `linear-gradient(140deg, ${l.from}, ${l.to})` }}
+        className={cn(cls, "text-white")}
+        style={{ background: livery(id) }}
         aria-hidden
       >
         {name.charAt(0)}
@@ -493,7 +484,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn("inline-flex h-8 items-center rounded-control bg-sunken/80 p-0.5 shadow-[inset_0_0_0_1px_var(--rw-rule)]", className)}
+      className={cn("inline-flex h-9 items-center rounded-control bg-foreground/[0.055] p-[3px]", className)}
     >
       {options.map((o) => (
         <button
@@ -504,7 +495,7 @@ export function Segmented<T extends string>({
           title={o.title}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-[12.5px] font-medium transition-colors [&_svg]:size-3.5",
+            "inline-flex h-full items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium transition-colors [&_svg]:size-3.5",
             value === o.value
               ? "bg-card text-foreground shadow-card"
               : "text-muted-foreground hover:text-foreground",
@@ -517,46 +508,46 @@ export function Segmented<T extends string>({
   );
 }
 
-/** Page heading: condensed title, one plain sentence, actions right. */
+/** The one page frame: same width and padding on every screen. */
+export function Page({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("page-enter mx-auto max-w-[1120px] px-4 pb-20 pt-6 sm:px-8 sm:pt-9", className)}>{children}</div>;
+}
+
+/** Page heading: title, at most one plain sentence, actions right. */
 export function PageHeader({
   title,
   description,
   actions,
-  meta,
   className,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
-  meta?: React.ReactNode;
   className?: string;
 }) {
   return (
-    <header className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
+    <header className={cn("mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3", className)}>
       <div className="min-w-0">
-        <h1 className="title-condensed text-[26px] leading-[1.06] text-balance text-foreground">{title}</h1>
-        {description && (
-          <p className="mt-1 max-w-[68ch] text-[13.5px] text-muted-foreground">{description}</p>
-        )}
-        {meta && <div className="mt-2.5">{meta}</div>}
+        <h1 className="page-title text-[24px] leading-8 text-balance">{title}</h1>
+        {description && <p className="mt-1 max-w-[68ch] text-[14px] text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }
 
-/** Environment tag. Production is the main runway: solid ink. */
+/** Environment name. Production reads as ink, everything else is quiet. */
 export function EnvChip({ env, className }: { env: string; className?: string }) {
   const prod = env === "prod" || env === "production";
   return (
     <span
       className={cn(
-        "inline-flex h-[20px] items-center rounded-chip px-1.5 font-mono text-[11px] leading-none",
-        prod ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground",
+        "inline-flex h-[22px] items-center rounded-chip px-1.5 text-[12px] leading-none",
+        prod ? "bg-foreground/[0.07] font-medium text-foreground" : "text-muted-foreground ring-1 ring-border ring-inset",
         className,
       )}
     >
-      {prod ? "production" : env}
+      {envName(env)}
     </span>
   );
 }
@@ -806,8 +797,8 @@ export function ComboBox({
   );
 }
 
-/** Empty state — an unlit strip, a title, one line of direction, and
- *  the action that fills it. */
+/** Empty state: a title, one line of direction, and the action that
+ *  fills it. */
 export function EmptyState({
   icon: Icon,
   title,
@@ -824,13 +815,11 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "plate flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-12 text-center",
+        "flex flex-col items-center rounded-panel border border-dashed border-rule-strong px-6 py-14 text-center",
         className,
       )}
     >
-      <div className="surface mb-4 flex h-11 w-11 items-center justify-center rounded-full">
-        <Icon className="h-[18px] w-[18px] text-muted-foreground" />
-      </div>
+      <Icon className="mb-3 h-6 w-6 text-faint" />
       <p className="text-[15px] font-semibold">{title}</p>
       {hint && <p className="mt-1 max-w-sm text-[13.5px] text-muted-foreground">{hint}</p>}
       {children && <div className="mt-5 flex flex-wrap justify-center gap-2">{children}</div>}
@@ -851,7 +840,7 @@ export function CardFooter({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="-mx-5 -mb-5 mt-5 flex min-h-[52px] flex-wrap items-center justify-between gap-3 rounded-b-card border-t border-border bg-foreground/[0.025] px-5 py-2.5">
+    <div className="-mx-5 -mb-5 mt-5 flex min-h-[52px] flex-wrap items-center justify-between gap-3 rounded-b-card border-t border-border bg-foreground/[0.02] px-5 py-2.5">
       {doc ? (
         doc.startsWith("http") ? (
           <a
@@ -880,15 +869,13 @@ export function CardFooter({
   );
 }
 
-// Section header for settings-style cards: small icon, title, one line.
+/** Heading of a settings card: title, one line, optional control. */
 export function SectionHead({
-  icon: Icon,
   title,
   children,
   action,
   danger,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
   title: string;
   children?: React.ReactNode;
   /** Right-aligned control beside the title, e.g. a toggle or "Add". */
@@ -896,21 +883,44 @@ export function SectionHead({
   danger?: boolean;
 }) {
   return (
-    <div className="mb-5 flex items-start gap-3.5">
-      <div
-        className={cn(
-          "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] shadow-card",
-          danger ? "bg-stop/10 text-stop" : "bg-card text-foreground/75",
-        )}
-      >
-        <Icon className="h-[17px] w-[17px]" />
-      </div>
-      <div className="min-w-0 flex-1 pt-px">
-        <h2 className={cn("text-[15.5px] font-semibold leading-[1.3] tracking-[-0.005em]", danger && "text-stop")}>{title}</h2>
-        {children && <div className="mt-1 text-[13px] leading-[1.5] text-muted-foreground">{children}</div>}
+    <div className="mb-4 flex items-start gap-4">
+      <div className="min-w-0 flex-1">
+        <h2 className={cn("text-[15px] font-semibold leading-6 tracking-[-0.01em]", danger && "text-stop")}>{title}</h2>
+        {children && <div className="mt-0.5 max-w-[68ch] text-[13.5px] text-muted-foreground">{children}</div>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
+  );
+}
+
+/** On/off. The label comes from `label`, or from the element that labels it. */
+export function Switch({
+  checked,
+  onChange,
+  label,
+  className,
+  ...props
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onChange">) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className={cn(
+        "relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-60",
+        checked ? "bg-go" : "bg-rule-strong",
+        className,
+      )}
+      {...props}
+    >
+      <span className={cn("absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform", checked && "translate-x-4")} />
+    </button>
   );
 }
 

@@ -91,3 +91,10 @@ export function scrollIntoViewRespectingMotion(
     behavior: prefersReducedMotion() ? "auto" : (options?.behavior ?? "smooth"),
   });
 }
+
+/** An environment id as people say it. */
+export function envName(id: string): string {
+  if (id === "prod" || id === "production") return "Production";
+  if (id === "preview") return "Preview";
+  return id;
+}

@@ -43,8 +43,8 @@ export default function InvitePage() {
   return (
     <div className="page-enter mx-auto max-w-md px-4 pt-16 sm:pt-24">
       <Card className="overflow-hidden rounded-panel">
-        <div className="asphalt flex items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2.5 text-[#e9edf2]">
+        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div className="flex items-center gap-2.5">
             <RunwayMark className="h-6 w-6" />
             <span className="text-[14px] font-semibold">Team invitation</span>
           </div>
@@ -58,7 +58,7 @@ export default function InvitePage() {
           {preview === undefined && <Skeleton className="mx-auto h-28 w-full" />}
           {preview === null && (
             <>
-              <h1 className="title-condensed mb-2 text-[22px]">Invite unavailable</h1>
+              <h1 className="page-title mb-2 text-[22px]">Invite unavailable</h1>
               <p className="text-[13.5px] text-muted-foreground">
                 This invite was revoked, already used, or never existed. Ask the team for a new link.
               </p>
@@ -66,7 +66,7 @@ export default function InvitePage() {
           )}
           {preview && (
             <>
-              <h1 className="title-condensed mb-2 text-[24px]">Join {preview.team_name}</h1>
+              <h1 className="page-title mb-2 text-[24px]">Join {preview.team_name}</h1>
               <p className="mb-5 text-[13.5px] text-muted-foreground">
                 {preview.inviter ? `${preview.inviter} invited you` : "You have been invited"} to join as{" "}
                 <span className="font-medium text-foreground">{preview.role}</span>. This invite is bound to{" "}

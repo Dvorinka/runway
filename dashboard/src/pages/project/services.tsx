@@ -2,7 +2,7 @@ import { api, type Service } from "@/lib/api";
 import { Lamp } from "@/components/brand";
 import { toast } from "@/components/Toast";
 import { Button, Card, CardFooter, CopyButton, EmptyState, Input, SectionHead, Skeleton, TimeAgo } from "@/components/ui";
-import { AlertTriangle, KeyRound } from "@/components/icons";
+import { AlertTriangle } from "@/components/icons";
 import { Database, HardDrive, RefreshCw } from "@/components/icons-extra";
 import { fmtBytes } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -76,7 +76,7 @@ export function Services({ id }: { id: string }) {
     return error ? (
       <Err msg={error} />
     ) : (
-      <div className="max-w-3xl space-y-4">
+      <div className="space-y-4">
         <Skeleton className="h-44" />
         <Skeleton className="h-44" />
       </div>
@@ -84,7 +84,7 @@ export function Services({ id }: { id: string }) {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       <Err msg={error} />
       {KINDS.map((k) => (
         <Primitive key={k.kind} id={id} meta={k} service={services.find((s) => s.kind === k.kind)} reload={load} />
@@ -92,7 +92,6 @@ export function Services({ id }: { id: string }) {
       {services.length > 0 && (
         <Card className="p-5">
           <SectionHead
-            icon={KeyRound}
             title="Access tokens"
             action={
               rotateConfirm ? (
@@ -174,7 +173,6 @@ function Primitive({
   return (
     <Card className="p-5">
       <SectionHead
-        icon={icon}
         title={title}
         action={
           active ? (

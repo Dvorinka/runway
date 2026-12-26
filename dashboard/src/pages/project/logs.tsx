@@ -73,9 +73,9 @@ export function ProjectLogs({ id }: { id: string }) {
             const [ts, dep, ...rest] = l.split("\t");
             return (
               <div key={i} className="flex gap-3">
-                <span className="shrink-0 text-[var(--t-muted)] opacity-70">{ts?.slice(11, 19)}</span>
+                <span className="shrink-0 text-[var(--t-muted)]">{ts?.slice(11, 19)}</span>
                 <span className="w-16 shrink-0 truncate text-[var(--t-muted)]">{dep}</span>
-                <span className="min-w-0 whitespace-pre-wrap break-all">
+                <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
                   <Ansi text={rest.join("\t")} />
                 </span>
               </div>

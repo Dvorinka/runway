@@ -38,7 +38,7 @@ export function Redirects({ id }: { id: string }) {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       <form onSubmit={add} className="surface grid grid-cols-1 gap-2 rounded-panel p-3 sm:grid-cols-[1fr_1fr_92px_auto]">
         <Input
           placeholder="/old-path"
@@ -60,7 +60,7 @@ export function Redirects({ id }: { id: string }) {
           options={["301", "302", "307", "308"].map((c) => ({ value: c, label: c }))}
           placeholder="Code…"
         />
-        <Button type="submit" size="sm">
+        <Button type="submit">
           Add
         </Button>
       </form>

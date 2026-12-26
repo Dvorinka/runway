@@ -48,7 +48,7 @@ export function Toaster() {
         <div
           key={it.id}
           className={cn(
-            "asphalt pop-in pointer-events-auto flex items-center gap-2.5 rounded-[10px] px-3.5 py-2 text-[13px] font-medium text-[#e8ecf1] shadow-float",
+            "asphalt pop-in pointer-events-auto flex items-center gap-2.5 rounded-[10px] px-3.5 py-2 text-[13px] font-medium text-[#efefed] shadow-float",
           )}
         >
           <Lamp tone={it.tone} size={7} pulse={it.tone === "intent"} />

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
 import { ArrowUpRight, Monitor } from "@/components/icons";
 import { RefreshCw, Smartphone } from "@/components/icons-extra";
-import { Button, CopyButton, Skeleton } from "@/components/ui";
+import { Button, Skeleton } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
 
 const viewports = {
@@ -115,10 +115,23 @@ export function LivePreview({
           : "hold";
 
   return (
-    <section aria-label="Site preview" className="min-w-0 self-start overflow-hidden rounded-card border border-border bg-raised">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2">
+    <section aria-label="Site preview" className="min-w-0">
+      <div className="flex h-11 items-center justify-between gap-2 border-b border-border pl-4 pr-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          <h3 className="text-[13px] font-semibold">Site preview</h3>
+          {site && openHref ? (
+            <a
+              href={openHref}
+              target="_blank"
+              rel="noreferrer"
+              title="Open the full site in a new tab"
+              className="inline-flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <span className="truncate">{site.host}</span>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+            </a>
+          ) : (
+            <h3 className="text-[13px] font-medium">Site preview</h3>
+          )}
           {probe?.embeddable && probe.via_fallback && (
             <span
               title="Embedding via the Runway preview route because the public domain restricts iframes."
@@ -143,7 +156,7 @@ export function LivePreview({
                     aria-pressed={mode === value}
                     title={label}
                     onClick={() => setMode(value)}
-                    className={cn("h-8 w-8 px-0", mode === value && "bg-raised text-intent-ink")}
+                    className={cn("h-8 w-8 px-0", mode === value && "text-foreground")}
                   >
                     <Icon />
                   </Button>
@@ -154,7 +167,6 @@ export function LivePreview({
               </Button>
             </>
           )}
-          {site && <CopyButton value={site.href} label="Copy site URL" className="h-8 w-8" />}
         </div>
       </div>
       <div
@@ -171,7 +183,7 @@ export function LivePreview({
         ) : probe && !probe.embeddable ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-5 text-center">
             {ogTitle || ogDesc || (ogImage && !ogImgFailed) ? (
-              <div className="flex w-full max-w-[360px] flex-col overflow-hidden rounded-card border border-white/10 bg-[#12171f] text-left">
+              <div className="flex w-full max-w-[360px] flex-col overflow-hidden rounded-card border border-white/10 bg-[#1d1d1c] text-left">
                 {ogImage && !ogImgFailed && (
                   <img
                     src={ogImage}
@@ -181,9 +193,9 @@ export function LivePreview({
                   />
                 )}
                 <div className="space-y-1 p-3.5">
-                  {ogTitle && <p className="line-clamp-1 text-[13.5px] font-semibold text-[#e8ecf1]">{ogTitle}</p>}
-                  {ogDesc && <p className="line-clamp-2 text-[12px] text-[#8d98a9]">{ogDesc}</p>}
-                  <p className="pt-1 flex items-center gap-2 text-[11px] text-[#8d98a9]">
+                  {ogTitle && <p className="line-clamp-1 text-[13.5px] font-semibold text-[#efefed]">{ogTitle}</p>}
+                  {ogDesc && <p className="line-clamp-2 text-[12px] text-[#a3a39e]">{ogDesc}</p>}
+                  <p className="pt-1 flex items-center gap-2 text-[11px] text-[#a3a39e]">
                     <Lamp tone={lampTone} size={6} />
                     <span>{probe.reason || "Live embed unavailable"}</span>
                   </p>
@@ -191,19 +203,19 @@ export function LivePreview({
               </div>
             ) : (
               <div className="flex max-w-[320px] flex-col items-center gap-2.5">
-                <div className="flex items-center gap-2 font-mono text-[12px] text-[#e8ecf1]">
+                <div className="flex items-center gap-2 font-mono text-[12px] text-[#efefed]">
                   <Lamp tone={lampTone} size={7} />
                   {statusCode ? `HTTP ${statusCode}` : "Preview unavailable"}
                   {probe.content_type && (
-                    <span className="truncate text-[#8d98a9]">{probe.content_type.split(";")[0]}</span>
+                    <span className="truncate text-[#a3a39e]">{probe.content_type.split(";")[0]}</span>
                   )}
                 </div>
-                <p className="text-[12.5px] text-[#8d98a9]">
+                <p className="text-[12.5px] text-[#a3a39e]">
                   {probe.reason || "This deployment cannot be embedded right now."}
                 </p>
                 {openHref && (
                   <a href={openHref} target="_blank" rel="noreferrer">
-                    <Button variant="outline" size="sm" className="border-white/15 bg-white/5 text-[#e8ecf1] hover:bg-white/10">
+                    <Button variant="outline" size="sm" className="border-white/15 bg-white/5 text-[#efefed] hover:bg-white/10">
                       Open site <ArrowUpRight />
                     </Button>
                   </a>
@@ -227,20 +239,6 @@ export function LivePreview({
           </div>
         )}
       </div>
-      {site && openHref && (
-        <a
-          href={openHref}
-          target="_blank"
-          rel="noreferrer"
-          title="Open the full site in a new tab"
-          className="flex min-w-0 items-center justify-between gap-2 border-t border-border bg-card px-3 py-2.5 text-[12px] text-muted-foreground hover:text-foreground"
-        >
-          <span className="truncate font-mono">{site.host}</span>
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium">
-            Open site <ArrowUpRight className="h-3.5 w-3.5" />
-          </span>
-        </a>
-      )}
     </section>
   );
 }

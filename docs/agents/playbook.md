@@ -9,7 +9,7 @@ Self-contained execution guide for finishing the remaining items in
 - Workspace crates: `crates/core` (`runway-core`), `crates/api`
   (`runway-api`), `crates/worker` (`runway-worker`), `crates/cli`
   (binary package name `runway`).
-- Dashboard: `dashboard/` (React 19, Vite, Tailwind v4, Airfield design
+- Dashboard: `dashboard/` (React 19, Vite, Tailwind v4, Lamp design
   system in `dashboard/DESIGN.md`).
 - Migrations applied: `0001` through `0032_perf_indexes.sql`.
   **Next migration number: `0033`.** Never edit an existing migration.
@@ -24,7 +24,7 @@ Self-contained execution guide for finishing the remaining items in
     markers, restart-loop detection, upload redeploy framework
     redetection, `api_key.last_used_at` write throttling.
   - Universal live previews: Traefik `preview-frame` sibling routers +
-    `GET /api/v1/deployments/{id}/preview` + Airfield fallback card.
+    `GET /api/v1/deployments/{id}/preview` + fallback card.
   - Runway site toolbar v2: same-origin `/_runway/toolbar/*` Shadow DOM
     overlay with cross-domain auth handoff, live container stats, page
     vitals, analytics, speed insights, logs, redeploy, rollback, and

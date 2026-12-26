@@ -10,19 +10,19 @@ import {
   Menu,
   Skeleton,
   StatusLabel,
+  Switch,
   TimeAgo,
   isFailed,
   isRunning,
   type MenuItem,
+  Page,
 } from "@/components/ui";
-import { FlightPath, type Stage } from "@/components/viz/FlightPath";
-import { livery } from "@/lib/livery";
+import { StageTrack, type Stage } from "@/components/viz/StageTrack";
 import { LivePreview } from "@/components/LivePreview";
 import { Ansi, stripAnsi } from "@/lib/ansi";
-import { Lamp } from "@/components/brand";
 import { cn, duration, elapsed, firstLine, fmtBytes, scrollIntoViewRespectingMotion } from "@/lib/utils";
 import { ArrowUpRight, ChevronRight, Copy, Globe, Rocket, Search, X } from "@/components/icons";
-import { ArrowDown, ArrowUpToLine, Download, FolderTree, GitBranch, GitCommitHorizontal, History, ListPlus, RefreshCw, Repeat } from "@/components/icons-extra";
+import { ArrowDown, ArrowUpToLine, Download, FolderTree, GitBranch, History, ListPlus, RefreshCw, Repeat } from "@/components/icons-extra";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -96,7 +96,7 @@ function Figures({ cells, live }: { cells: [string, string, number[]?, number?][
             {k}
             {live && i === 0 && <span className="lamp lamp-go beacon" style={{ width: 6, height: 6 }} aria-label="live" />}
           </dt>
-          <dd className="designator mt-1 truncate text-[22px]">{v}</dd>
+          <dd className="figure mt-1 truncate text-[22px]">{v}</dd>
           {series && <Sparkline values={series} max={max} />}
         </div>
       ))}
@@ -177,9 +177,9 @@ function commitUrl(dep: Deployment) {
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[96px_1fr] items-baseline gap-3 py-2">
-      <dt className="text-[12.5px] text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-[13.5px]">{children}</dd>
+    <div>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 min-w-0 text-[14px]">{children}</dd>
     </div>
   );
 }
@@ -671,7 +671,7 @@ function DeploymentDetail({ id }: { id: string }) {
     if (following) logRef.current?.scrollTo(0, logRef.current.scrollHeight);
   }, [lines, following, logTab]);
 
-  // Step-marker timestamps drive the flight path's per-stage timing.
+  // Step-marker timestamps drive the per-stage timing.
   const marks = useMemo(() => {
     if (!logsLoaded) return null;
     const m: Record<string, string> = {};
@@ -712,7 +712,7 @@ function DeploymentDetail({ id }: { id: string }) {
 
   if (dep === null) {
     return (
-      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <Page>
         {id && !depErr ? (
           <div className="space-y-4" role="status" aria-label="Loading deployment">
             <Skeleton className="h-9 w-48" />
@@ -723,7 +723,7 @@ function DeploymentDetail({ id }: { id: string }) {
             {id && <Button variant="outline" onClick={() => refreshDep()}>Retry</Button>}
           </EmptyState>
         )}
-      </div>
+      </Page>
     );
   }
 
@@ -734,8 +734,9 @@ function DeploymentDetail({ id }: { id: string }) {
   }
 
   const lastSection = sections.length - 1;
-  // Completed phases collapse; a click toggles and sticks.
-  const sectionOpen = (i: number) => stepOpen[i] ?? i === lastSection;
+  // Everything is open while it fits; a long log collapses finished
+  // phases. A click toggles and sticks.
+  const sectionOpen = (i: number) => stepOpen[i] ?? (i === lastSection || buildLines.length < 400);
   const depFailed = !!dep && isFailed(dep);
 
   function selectStage(stageKey: Stage["key"]) {
@@ -865,37 +866,29 @@ function DeploymentDetail({ id }: { id: string }) {
   }
   const live = dep?.conclusion === "succeeded";
   const mainUrl = dep?.preview_url ?? null;
-  const title = firstLine(dep?.commit_meta?.message) || (dep ? `Deployment ${dep.commit_sha.slice(0, 7)}` : "");
+  const title = firstLine(dep.commit_meta?.message) || `Deployment ${dep.commit_sha.slice(0, 7)}`;
   const took = dep && !active ? duration(dep.created_at, dep.concluded_at) : null;
   const cUrl = dep ? commitUrl(dep) : null;
   const tone = aliasAction?.phase === "error" ? "stop" : aliasAction?.phase === "done" ? "go" : "hold";
 
   return (
-    <div className="page-enter mx-auto max-w-[1100px] space-y-6 px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+    <Page className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
-          {dep ? (
-            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <StatusLabel d={dep} />
-              <EnvChip env={dep.environment_id} />
-              {(isProduction || isCurrent) && (
-                <span className="rounded-chip border border-go/40 px-1.5 py-0.5 text-[11.5px] font-medium text-go">
-                  {isProduction ? "Serving production" : "Current in environment"}
-                </span>
-              )}
-              <Link to={`/projects/${dep.project_id}`} className="text-[13px] text-muted-foreground hover:text-foreground">
-                {dep.project_name}
-              </Link>
-            </div>
-          ) : (
-            <Skeleton className="mb-3 h-5 w-48" />
-          )}
-          <h1 className="title-condensed text-[26px] leading-tight sm:text-[30px]" data-testid="deployment-title">
-            {title || <Skeleton className="h-8 w-80" />}
+          <h1 className="page-title text-[24px] leading-8 text-balance" data-testid="deployment-title">
+            {title}
           </h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13.5px] text-muted-foreground">
+            <StatusLabel d={dep} className="text-[13.5px]" />
+            <Link to={`/projects/${dep.project_id}`} className="transition-colors hover:text-foreground">
+              {dep.project_name}
+            </Link>
+            <EnvChip env={dep.environment_id} />
+            {(isProduction || isCurrent) && <span>{isProduction ? "Serving production" : "Current in this environment"}</span>}
+          </div>
         </div>
         <div className="flex items-center gap-2">
-          {mainUrl && dep && (
+          {mainUrl && (
             <a
               href={`/api/v1/projects/${dep.project_id}/site-toolbar/launch?url=${encodeURIComponent(mainUrl)}`}
               target="_blank"
@@ -924,11 +917,11 @@ function DeploymentDetail({ id }: { id: string }) {
               <X /> Cancel
             </Button>
           )}
-          {dep && <Menu title="Deployment actions" items={menuItems(dep)} />}
+          <Menu title="Deployment actions" items={menuItems(dep)} />
         </div>
       </header>
 
-      {aliasAction && dep && (
+      {aliasAction && (
         <div
           role="status"
           className={cn(
@@ -968,212 +961,18 @@ function DeploymentDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {/* The flight strip: lifecycle route, then the facts and the live site. */}
-      <section className="surface overflow-hidden rounded-panel" aria-label="Deployment summary">
-        <div className="asphalt relative overflow-hidden px-5 pb-4 pt-6 sm:px-8">
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.06)_1px,transparent_1.2px)] [background-size:14px_14px]" />
-          {dep && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{ background: `radial-gradient(70% 90% at 100% 0%, color-mix(in oklab, ${livery(dep.project_id).from} 30%, transparent), transparent 70%)` }}
-            />
-          )}
-          {dep ? <FlightPath dep={dep} marks={marks} onStageSelect={selectStage} className="relative" /> : <Skeleton className="h-40 bg-white/5" />}
-        </div>
-        {errMsg && (
-          <div className="flex gap-3 border-b border-stop/30 bg-stop/10 px-5 py-3 sm:px-8">
-            <span className="lamp lamp-stop mt-1.5 shrink-0" style={{ width: 7, height: 7 }} />
-            <p className="min-w-0 whitespace-pre-wrap break-words font-mono text-[12.5px] text-stop">{errMsg}</p>
-          </div>
-        )}
-        {dep && (
-          <div className={cn("grid grid-cols-1 gap-6 p-5 sm:px-8", mainUrl && "md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]")}>
-            <dl className="min-w-0 divide-y divide-border">
-              <Fact label="Source">
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12.5px]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
-                    {dep.branch}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <GitCommitHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
-                    {cUrl ? (
-                      <a href={cUrl} target="_blank" rel="noreferrer" className="hover:underline">
-                        {dep.commit_sha.slice(0, 7)}
-                      </a>
-                    ) : (
-                      dep.commit_sha.slice(0, 7)
-                    )}
-                  </span>
-                </span>
-                {dep.repo_provider && dep.repo_provider !== "upload" && dep.repo_full_name && (
-                  <span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground">{dep.repo_full_name}</span>
-                )}
-              </Fact>
-              <Fact label="Created">
-                <TimeAgo at={dep.created_at} />
-                {dep.commit_meta?.author && <span className="text-muted-foreground"> by {dep.commit_meta.author}</span>}
-                {dep.trigger && <span className="text-muted-foreground"> via {dep.trigger}</span>}
-              </Fact>
-              <Fact label={active ? "Running for" : "Duration"}>
-                <span className="font-mono text-[12.5px]">{active ? elapsed(dep.created_at) : (took ?? "–")}</span>
-              </Fact>
-              <Fact label="CLI">
-                <span className="flex min-w-0 items-center gap-1">
-                  <code className="min-w-0 truncate text-[12px]" title={`runway inspect ${dep.id}`}>runway inspect {dep.id}</code>
-                  <CopyButton value={`runway inspect ${dep.id}`} label="Copy CLI inspection command" className="h-6 w-6 shrink-0" />
-                </span>
-              </Fact>
-              <Fact label="Domains">
-                {!dep.conclusion ? (
-                  <span className="text-muted-foreground">Available after the deployment is ready</span>
-                ) : !live ? (
-                  <span className="text-muted-foreground">This deployment never went live.</span>
-                ) : urls.length === 0 ? (
-                  <span className="text-muted-foreground">No domains are available</span>
-                ) : (
-                  <ul className="space-y-0.5">
-                    {urls.map((u) => (
-                      <li key={u.host} className="flex min-w-0 items-center gap-1">
-                        <a
-                          href={toHref(u.host)}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={u.label}
-                          className="truncate font-mono text-[12.5px] hover:underline"
-                        >
-                          {u.host}
-                        </a>
-                        <CopyButton value={toHref(u.host)} label={`Copy ${u.label.toLowerCase()} URL`} className="h-6 w-6 shrink-0" />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Fact>
-            </dl>
-            {mainUrl && (
-              <LivePreview
-                url={mainUrl}
-                deploymentId={dep.id}
-                projectId={dep.project_id}
-                launchToolbar
-              />
-            )}
-          </div>
-        )}
-      </section>
+      <StageTrack dep={dep} marks={marks} onStageSelect={selectStage} />
 
-      {/* Flight manifest & source pull (Bet 4 / Bet 5) */}
-      {dep && (
-        <section className="surface rounded-panel p-5 sm:px-8" aria-label="Flight manifest" data-testid="flight-manifest">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[14px] font-semibold">Flight manifest</h2>
-                <span className="font-mono text-[11.5px] text-faint">{manifest?.id.slice(0, 8) ?? dep.id.slice(0, 8)}</span>
-              </div>
-              <p className="mt-0.5 max-w-2xl text-[12.5px] text-muted-foreground">
-                Runtime metadata, usage totals, and env key names. Secret values are never exposed.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-              <button
-                type="button"
-                disabled={publicBusy}
-                aria-pressed={!!dep.public_inspect}
-                aria-busy={publicBusy}
-                aria-keyshortcuts="p"
-                onClick={togglePublicInspect}
-                data-testid="toggle-public-inspect"
-                title="Public inspect lets anyone with the manifest URL read metadata and env key names, never values."
-                className={cn(
-                  "inline-flex h-8 items-center gap-2 rounded-control border px-3 text-[12.5px] font-medium transition-colors disabled:opacity-60",
-                  dep.public_inspect
-                    ? "border-go/40 bg-go/10 text-foreground hover:bg-go/15"
-                    : "border-border bg-card hover:bg-raised",
-                )}
-              >
-                <Lamp tone={dep.public_inspect ? "go" : "off"} size={7} />
-                {publicBusy ? "Updating..." : dep.public_inspect ? "Public inspect on" : "Public inspect off"}
-              </button>
-              {dep.repo_provider === "upload" && (
-                <Button variant="outline" size="sm" onClick={downloadSource} disabled={sourceBusy}>
-                  <Download /> {sourceBusy ? "Preparing..." : "Download source"}
-                </Button>
-              )}
-            </div>
-          </div>
-          {manifest ? (
-            <div className="mt-4 space-y-3">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
-                  <div className="text-[11.5px] text-muted-foreground">Preset</div>
-                  <div className="mt-0.5 truncate font-mono text-[12.5px]">{manifest.preset ?? "custom"}</div>
-                </div>
-                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
-                  <div className="text-[11.5px] text-muted-foreground">Runtime</div>
-                  <div className="mt-0.5 font-mono text-[12.5px]">{manifest.runtime}</div>
-                </div>
-                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
-                  <div className="text-[11.5px] text-muted-foreground">Build time</div>
-                  <div className="mt-0.5 font-mono text-[12.5px] tabular">{manifest.usage.build_seconds}s</div>
-                </div>
-                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
-                  <div className="text-[11.5px] text-muted-foreground">Artifact</div>
-                  <div className="mt-0.5 font-mono text-[12.5px] tabular">{fmtBytes(manifest.usage.artifact_bytes)}</div>
-                </div>
-                <div className="rounded-control border border-border bg-raised/40 px-3 py-2">
-                  <div className="text-[11.5px] text-muted-foreground">Log size</div>
-                  <div className="mt-0.5 font-mono text-[12.5px] tabular">{fmtBytes(manifest.usage.log_bytes)}</div>
-                </div>
-              </div>
-              {manifest.env_keys.length > 0 && (
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="mr-1 text-[12px] text-muted-foreground">Env keys:</span>
-                  {manifest.env_keys.map((k) => (
-                    <code
-                      key={k}
-                      className="max-w-full break-all rounded-chip border border-border bg-raised px-2 py-0.5 font-mono text-[11.5px]"
-                    >
-                      {k}
-                    </code>
-                  ))}
-                </div>
-              )}
-              {dep.public_inspect && (
-                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-control border border-go/30 bg-go/10 px-3 py-2">
-                  <Lamp tone="go" size={7} />
-                  <span className="text-[12px] text-foreground">Public manifest URL</span>
-                  <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-foreground">
-                    {`${window.location.origin}/api/v1/deployments/${dep.id}/manifest`}
-                  </code>
-                  <CopyButton
-                    value={`${window.location.origin}/api/v1/deployments/${dep.id}/manifest`}
-                    label="Copy public manifest URL"
-                    className="h-6 w-6 shrink-0"
-                  />
-                </div>
-              )}
-            </div>
-          ) : manifestError ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-hold/30 bg-hold/10 px-3 py-2">
-              <span className="text-[12.5px] text-foreground">Manifest unavailable: {manifestError}</span>
-              <Button variant="ghost" size="sm" onClick={() => setManifestReload((n) => n + 1)}>
-                Retry
-              </Button>
-            </div>
-          ) : (
-            <div className="mt-4 space-y-2" aria-busy="true">
-              <Skeleton className="h-14" />
-              <div className="text-[12.5px] text-muted-foreground">Loading manifest...</div>
-            </div>
-          )}
-        </section>
+      {errMsg && (
+        <p role="alert" className="whitespace-pre-wrap break-words rounded-card border border-stop/30 bg-stop/8 px-4 py-3 font-mono text-[12.5px] text-stop">
+          {errMsg}
+        </p>
       )}
 
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_272px]">
+        <div className="min-w-0 space-y-8">
       {/* Logs are always read at night. */}
-      <section ref={logSectionRef} className="terminal relative flex h-[56vh] min-h-72 flex-col overflow-hidden rounded-panel" aria-label="Logs">
+      <section ref={logSectionRef} className="terminal relative flex h-[62vh] min-h-80 scroll-mt-20 flex-col overflow-hidden rounded-panel" aria-label="Logs">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--t-rule)] px-3 py-2">
           <div className="flex items-center gap-3">
             <div role="tablist" className="flex rounded-[7px] bg-white/[0.06] p-0.5">
@@ -1189,7 +988,7 @@ function DeploymentDetail({ id }: { id: string }) {
                   )}
                 >
                   {t === "build" ? "Build" : "Runtime"}
-                  <span className="ml-1.5 font-mono text-[11px] opacity-60">{(t === "build" ? buildLines : runtimeLines).length}</span>
+                  <span className="ml-1.5 font-mono text-[11px] opacity-85">{t === "build" ? sections.reduce((n, s) => n + s.lines.length, 0) : runtimeLines.length}</span>
                 </button>
               ))}
             </div>
@@ -1261,8 +1060,8 @@ function DeploymentDetail({ id }: { id: string }) {
               !stripAnsi(logText(l))
                 .toLowerCase()
                 .includes(filter.toLowerCase()) ? null : (
-                <div key={i} className={cn("flex gap-3", wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre")}>
-                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#7f8a99]">{i + 1}</span>
+                <div key={i} className={cn("flex gap-3", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <Ansi text={logText(l)} />
                   </span>
@@ -1278,11 +1077,11 @@ function DeploymentDetail({ id }: { id: string }) {
                   ref={err && i === firstErrorLine ? errLineRef : undefined}
                   className={cn(
                     "flex gap-3",
-                    wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre",
-                    err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
+                    wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre",
+                    err && "-mx-4 bg-stop/15 px-4",
                   )}
                 >
-                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#7f8a99]">{i + 1}</span>
+                  <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <Ansi text={logText(l)} />
                   </span>
@@ -1304,7 +1103,7 @@ function DeploymentDetail({ id }: { id: string }) {
                       <ChevronRight className={cn("h-3.5 w-3.5 text-[var(--t-muted)] transition-transform", sectionOpen(si) && "rotate-90")} />
                       <span className="text-[12.5px] font-semibold text-white">{stepTitle(s.step)}</span>
                       <span className="text-[11.5px] text-[var(--t-muted)]">
-                        {s.lines.length} line{s.lines.length === 1 ? "" : "s"}
+                        {s.lines.length === 0 ? "No output" : `${s.lines.length} line${s.lines.length === 1 ? "" : "s"}`}
                       </span>
                     </button>
                   )}
@@ -1320,12 +1119,12 @@ function DeploymentDetail({ id }: { id: string }) {
                         ref={attachErrRef ? errLineRef : undefined}
                         className={cn(
                           "flex gap-3",
-                          wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                          wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre",
                           s.step !== null && "pl-5",
-                          err && "border-l-2 border-stop/70 bg-stop/[0.06] pl-2",
+                          err && "-mx-4 bg-stop/15 px-4",
                         )}
                       >
-                        <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#7f8a99]">{lineNo}</span>
+                        <span className="w-8 shrink-0 select-none text-right text-[11px] text-[#8f8f8a]">{lineNo}</span>
                         <span className="min-w-0 flex-1">
                           <Ansi text={logText(l)} />
                         </span>
@@ -1349,14 +1148,136 @@ function DeploymentDetail({ id }: { id: string }) {
         )}
       </section>
 
-      {dep?.conclusion === "succeeded" && dep.container_status === "running" && <LiveStats id={id} />}
-      {dep && <DeployStats id={id} />}
-      {dep?.conclusion === "succeeded" && (
-        <div className="space-y-3">
-          <OgPanel id={id} />
-          <FilesPanel id={id} />
+          {live && dep.container_status === "running" && <LiveStats id={id} />}
+          <DeployStats id={id} />
+          {live && (
+            <div className="space-y-3">
+              <OgPanel id={id} />
+              <FilesPanel id={id} />
+            </div>
+          )}
         </div>
-      )}
-    </div>
+
+        <aside aria-label="Deployment details" className="min-w-0">
+          {mainUrl && (
+            <div className="surface mb-7 overflow-hidden rounded-panel">
+              <LivePreview url={mainUrl} deploymentId={dep.id} projectId={dep.project_id} launchToolbar />
+            </div>
+          )}
+          <dl className="space-y-5">
+            <Fact label="Source">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{dep.branch}</span>
+                {cUrl ? (
+                  <a href={cUrl} target="_blank" rel="noreferrer" className="font-mono text-[12.5px] text-muted-foreground underline-offset-2 hover:underline">
+                    {dep.commit_sha.slice(0, 7)}
+                  </a>
+                ) : (
+                  <span className="font-mono text-[12.5px] text-muted-foreground">{dep.commit_sha.slice(0, 7)}</span>
+                )}
+              </span>
+              {dep.repo_provider && dep.repo_provider !== "upload" && dep.repo_full_name && (
+                <span className="block truncate text-[13px] text-muted-foreground">{dep.repo_full_name}</span>
+              )}
+            </Fact>
+            <Fact label="Created">
+              <TimeAgo at={dep.created_at} />
+              {dep.commit_meta?.author && ` by ${dep.commit_meta.author}`}
+              {dep.trigger && <span className="text-muted-foreground"> via {dep.trigger}</span>}
+            </Fact>
+            <Fact label={active ? "Running for" : "Duration"}>
+              <span className="tabular">{active ? elapsed(dep.created_at) : (took ?? "–")}</span>
+            </Fact>
+            {live && urls.length > 0 && (
+              <Fact label="Domains">
+                <ul>
+                  {urls.map((u) => (
+                    <li key={u.host} className="flex h-7 min-w-0 items-center gap-1">
+                      <a href={toHref(u.host)} target="_blank" rel="noreferrer" title={u.host} className="truncate underline-offset-2 hover:underline">
+                        {u.host}
+                      </a>
+                      <CopyButton value={toHref(u.host)} label={`Copy ${u.label.toLowerCase()} URL`} className="-mr-1 ml-auto h-6 w-6" />
+                    </li>
+                  ))}
+                </ul>
+              </Fact>
+            )}
+            {manifest && (
+              <>
+                <Fact label="Runtime">
+                  {manifest.runtime}
+                  <span className="text-muted-foreground">, {manifest.preset ?? "custom"} preset</span>
+                </Fact>
+                <Fact label="Size">
+                  <span className="tabular">{fmtBytes(manifest.usage.artifact_bytes)}</span>
+                  <span className="text-muted-foreground"> and {fmtBytes(manifest.usage.log_bytes)} of logs</span>
+                </Fact>
+                {manifest.env_keys.length > 0 && (
+                  <Fact label="Environment variables">
+                    <ul className="flex flex-wrap gap-1 pt-0.5">
+                      {manifest.env_keys.map((k) => (
+                        <li key={k} className="max-w-full break-all rounded-chip bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[12px]">
+                          {k}
+                        </li>
+                      ))}
+                    </ul>
+                  </Fact>
+                )}
+              </>
+            )}
+            {manifestError && (
+              <Fact label="Runtime">
+                <span className="text-hold">Couldn't load it: {manifestError}</span>{" "}
+                <button type="button" className="underline underline-offset-2" onClick={() => setManifestReload((n) => n + 1)}>
+                  Retry
+                </button>
+              </Fact>
+            )}
+            <Fact label="CLI">
+              <span className="flex min-w-0 items-center gap-1">
+                <code className="min-w-0 truncate text-[12.5px]" title={`runway inspect ${dep.id}`}>
+                  runway inspect {dep.id.slice(0, 8)}…
+                </code>
+                <CopyButton value={`runway inspect ${dep.id}`} label="Copy CLI inspection command" className="-mr-1 ml-auto h-6 w-6" />
+              </span>
+            </Fact>
+            <div className="border-t border-border pt-5" data-testid="flight-manifest">
+              <div className="flex items-center justify-between gap-3 text-[14px]">
+                Public details
+                <Switch
+                  label="Public details"
+                  checked={!!dep.public_inspect}
+                  onChange={togglePublicInspect}
+                  disabled={publicBusy}
+                  aria-busy={publicBusy}
+                  aria-keyshortcuts="p"
+                  aria-describedby="public-inspect-hint"
+                  data-testid="toggle-public-inspect"
+                />
+              </div>
+              <p id="public-inspect-hint" className="mt-1 text-[13px] text-muted-foreground">
+                Anyone with the link can read the runtime, sizes and variable names, never values.
+              </p>
+              {dep.public_inspect && (
+                <span className="mt-2 flex min-w-0 items-center gap-1">
+                  <code className="min-w-0 truncate text-[12.5px]">/api/v1/deployments/{dep.id.slice(0, 8)}…/manifest</code>
+                  <CopyButton
+                    value={`${window.location.origin}/api/v1/deployments/${dep.id}/manifest`}
+                    label="Copy public manifest URL"
+                    className="-mr-1 ml-auto h-6 w-6"
+                  />
+                </span>
+              )}
+              {dep.repo_provider === "upload" && (
+                <Button variant="outline" size="sm" onClick={downloadSource} disabled={sourceBusy} className="mt-4">
+                  <Download /> {sourceBusy ? "Preparing..." : "Download source"}
+                </Button>
+              )}
+            </div>
+          </dl>
+        </aside>
+      </div>
+    </Page>
   );
 }

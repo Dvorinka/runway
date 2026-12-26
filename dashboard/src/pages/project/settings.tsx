@@ -1,7 +1,7 @@
 import { api, ApiRequestError, type AffectedItem, type DeployHook, type Project, type RemoteNode } from "@/lib/api";
 import { AvatarRow, Button, Card, ComboBox, CopyButton, Input, SectionHead, Skeleton, TimeAgo } from "@/components/ui";
 import { SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
-import { Database, Hammer, Link2, Shield, SlidersHorizontal, Trash2, TriangleAlert } from "@/components/icons-extra";
+import { Trash2 } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Err } from "./shared";
@@ -67,7 +67,6 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     {
       id: "general",
       title: "General",
-      icon: SlidersHorizontal,
       hint: "How the project looks and which Docker daemon runs it.",
       body: (
         <>
@@ -75,7 +74,7 @@ export function Settings({ id, project }: { id: string; project: Project | null 
             <Card className="p-5">
               <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Avatar</h3>
               <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
-                Shown on project cards, in the sidebar and in notifications. Without one, the project keeps its livery.
+                Shown on project cards, in the sidebar and in notifications. Without one, the project keeps its own colour.
               </p>
               <AvatarRow
                 className="mb-0"
@@ -117,7 +116,6 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     {
       id: "build",
       title: "Build and deploy",
-      icon: Hammer,
       hint: "What gets built, when it ships, and how Runway knows it is healthy.",
       body: (
         <>
@@ -132,7 +130,6 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     {
       id: "edge",
       title: "Edge and access",
-      icon: Shield,
       hint: "Rules applied at the edge before a request reaches the app.",
       body: (
         <>
@@ -145,7 +142,6 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     {
       id: "data",
       title: "Data",
-      icon: Database,
       hint: "Retention, and moving config between instances.",
       body: (
         <>
@@ -173,7 +169,6 @@ export function Settings({ id, project }: { id: string; project: Project | null 
     groups.push({
       id: "danger",
       title: "Danger zone",
-      icon: TriangleAlert,
       danger: true,
       hint: "Permanent actions. There is no undo.",
       body: <DangerZone project={project} />,
@@ -228,7 +223,7 @@ export function DeployHooks({ id }: { id: string }) {
 
   return (
     <Card className="p-5" data-testid="deploy-hooks">
-      <SectionHead icon={Link2} title="Deploy hooks">
+      <SectionHead title="Deploy hooks">
         A URL that starts a deployment when something sends it a POST: a CMS publish, a scheduler, another CI.
       </SectionHead>
 
@@ -327,7 +322,7 @@ export function DangerZone({ project }: { project: Project }) {
     setErr("");
     try {
       await api.deleteProject(project.id, confirm, forced);
-      nav("/projects");
+      nav("/");
     } catch (e) {
       if (e instanceof ApiRequestError && e.code === "requires_confirmation") {
         setAffected(e.affected ?? []);

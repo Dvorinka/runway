@@ -1,8 +1,7 @@
 import { api, type Project } from "@/lib/api";
 import { useCached } from "@/lib/cache";
 import { toast } from "@/components/Toast";
-import { Button, Card, CardFooter, ComboBox, Field, Input, SectionHead, Segmented, Skeleton } from "@/components/ui";
-import { BarChart3, SquareTerminal } from "@/components/icons";
+import { Button, Card, CardFooter, ComboBox, Field, Input, SectionHead, Segmented, Skeleton, Switch } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { DOCS, Err } from "./shared";
@@ -20,7 +19,7 @@ export function customSnippetError(custom: string): string {
   if (!s) return "";
   if (s.length > 16 * 1024) return "Snippet exceeds 16 KiB.";
   if (s.replace(SCRIPT_BLOCK, "").trim()) {
-    return "Only <script> tags are allowed — no other HTML.";
+    return "Only <script> tags are allowed, no other HTML.";
   }
   return "";
 }
@@ -62,17 +61,17 @@ function AnalyticsChart({ series }: { series: SeriesPoint[] }) {
         <span>Traffic over time</span>
         <span className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-[2px] bg-taxi/60" />
+            <span className="h-2 w-2 rounded-[2px] bg-foreground/20" />
             Pageviews
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-3 rounded-full bg-go" />
+            <span className="h-0.5 w-3 rounded-full bg-foreground" />
             Visitors
           </span>
         </span>
       </div>
       <div
-        className="plate relative h-40 rounded-card border border-border px-2 pb-2 pt-3"
+        className="relative h-40 rounded-card border border-border px-2 pb-2 pt-3"
         onPointerLeave={() => setHover(null)}
         role="img"
         aria-label="Pageviews and visitors over time"
@@ -86,7 +85,7 @@ function AnalyticsChart({ series }: { series: SeriesPoint[] }) {
             >
               <div
                 className={cn(
-                  "w-full rounded-t-[3px] bg-taxi/45 transition-opacity",
+                  "w-full rounded-t-[3px] bg-foreground/15 transition-opacity",
                   hover !== null && hover !== i && "opacity-45",
                 )}
                 style={{ height: `${Math.max(4, (s.views / maxViews) * 100)}%` }}
@@ -98,7 +97,7 @@ function AnalyticsChart({ series }: { series: SeriesPoint[] }) {
               <polyline
                 points={visitorPts}
                 fill="none"
-                stroke="var(--rw-go)"
+                stroke="var(--rw-ink)"
                 strokeWidth="2"
                 vectorEffect="non-scaling-stroke"
                 strokeLinejoin="round"
@@ -202,18 +201,13 @@ export function WebAnalytics({ id, project: parentProject }: { id: string; proje
     }
   }
 
-  const toggleCls = (on: boolean) =>
-    `relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-go" : "bg-muted"}`;
-  const knob = (on: boolean) =>
-    `absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? "left-[18px]" : "left-0.5"}`;
 
   const avgPerDay = data && data.days ? Math.round(data.views / data.days) : 0;
 
   return (
     <Card className="p-5">
       <SectionHead
-        icon={BarChart3}
-        title="Web analytics"
+        title="Built-in analytics"
         action={
           <div className="flex items-center gap-3">
             <Segmented
@@ -226,16 +220,7 @@ export function WebAnalytics({ id, project: parentProject }: { id: string; proje
                 { value: "90", label: "90 days" },
               ]}
             />
-            <button
-              type="button"
-              onClick={toggle}
-              role="switch"
-              aria-checked={enabled}
-              aria-label="Enable analytics"
-              className={toggleCls(enabled)}
-            >
-              <span className={knob(enabled)} />
-            </button>
+            <Switch label="Enable analytics" checked={enabled} onChange={toggle} />
           </div>
         }
       >
@@ -248,15 +233,15 @@ export function WebAnalytics({ id, project: parentProject }: { id: string; proje
           <dl className="surface grid grid-cols-3 divide-x divide-border overflow-hidden rounded-panel">
             <div className="px-4 py-3.5">
               <dt className="text-[12px] text-muted-foreground">Pageviews</dt>
-              <dd className="designator mt-1 text-[28px]">{data.views.toLocaleString()}</dd>
+              <dd className="figure mt-1 text-[28px]">{data.views.toLocaleString()}</dd>
             </div>
             <div className="px-4 py-3.5">
               <dt className="text-[12px] text-muted-foreground">Visitors</dt>
-              <dd className="designator mt-1 text-[28px]">{data.visitors.toLocaleString()}</dd>
+              <dd className="figure mt-1 text-[28px]">{data.visitors.toLocaleString()}</dd>
             </div>
             <div className="px-4 py-3.5">
               <dt className="text-[12px] text-muted-foreground">Daily average</dt>
-              <dd className="designator mt-1 text-[28px]">{avgPerDay.toLocaleString()}</dd>
+              <dd className="figure mt-1 text-[28px]">{avgPerDay.toLocaleString()}</dd>
             </div>
           </dl>
 
@@ -270,7 +255,7 @@ export function WebAnalytics({ id, project: parentProject }: { id: string; proje
         </div>
       )}
       {data && data.views === 0 && enabled && (
-        <p className="plate rounded-card border border-dashed border-rule-strong px-4 py-6 text-center text-[13px] text-muted-foreground">
+        <p className="rounded-card border border-dashed border-rule-strong px-4 py-6 text-center text-[13px] text-muted-foreground">
           No pageviews yet in the last {days} days. The beacon activates on the next deploy.
         </p>
       )}
@@ -336,10 +321,10 @@ export function Analytics({ id, project: parentProject }: { id: string; project?
   if (!project) return <Skeleton className="h-40 rounded-panel" />;
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <WebAnalytics id={id} project={project} />
       <Card className="p-5">
-        <SectionHead icon={SquareTerminal} title="Third-party snippet">
+        <SectionHead title="Third-party snippet">
           Injects a tracking snippet into every HTML page on the next static deploy.
           Works with Umami, Rybbit, Plausible, or a custom script tag.
         </SectionHead>

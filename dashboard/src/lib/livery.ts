@@ -1,11 +1,9 @@
-// Livery: every project is painted in one hue, the way an airline
-// paints its fleet, and gets a runway designator ("27L"). Both derive
-// from the project id, so they never change when the project is renamed.
-// Hues stay clear of orange (intent) and of the lighting colours, so a
-// livery never reads as a status.
+// Livery: every project is painted in one flat hue. It derives from the
+// project id, so it never changes when the project is renamed. Hues stay
+// clear of orange and of the status colours, so paint never reads as a
+// status.
 
 const HUES = [185, 215, 250, 280, 310, 340] as const;
-const SIDES = ["", "L", "R", "C"] as const;
 
 function hash(s: string): number {
   let h = 2166136261;
@@ -22,25 +20,7 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-export interface Livery {
-  hue: number;
-  /** Solid paint, readable on both themes. */
-  paint: string;
-  /** Two-stop gradient for tiles and covers. */
-  from: string;
-  to: string;
-  designator: string;
-}
-
-export function livery(id: string | number): Livery {
-  const h = hash(String(id));
-  const hue = HUES[h % HUES.length];
-  const heading = ((h >>> 8) % 36) + 1;
-  return {
-    hue,
-    paint: `oklch(0.64 0.17 ${hue})`,
-    from: `oklch(0.58 0.19 ${hue})`,
-    to: `oklch(0.75 0.13 ${(hue + 30) % 360})`,
-    designator: String(heading).padStart(2, "0") + SIDES[(h >>> 16) % SIDES.length],
-  };
+/** Flat paint for avatars; white text on it passes 4.5:1. */
+export function livery(id: string | number): string {
+  return `oklch(0.53 0.115 ${HUES[hash(String(id)) % HUES.length]})`;
 }

@@ -1,8 +1,7 @@
 import { api } from "@/lib/api";
 import { useCached } from "@/lib/cache";
 import { prefetchProjectTab } from "@/lib/prefetch";
-import { RunwayCover } from "@/components/viz/RunwayCover";
-import { Avatar, Button, CopyButton, EmptyState, Skeleton, StatusLabel } from "@/components/ui";
+import { Avatar, Button, EmptyState, Page, PageHeader, Skeleton } from "@/components/ui";
 import { Overview } from "@/pages/project/overview";
 import { DeployButton } from "@/components/DeployButton";
 import { cn } from "@/lib/utils";
@@ -39,9 +38,9 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number];
 
-// What each tab is for, said once at its top. Overview carries the header.
-const TAB_HEAD: Record<string, [string, string]> = {
-  deployments: ["Deployments", "Every build of this project, newest first. Production is what the main domain serves."],
+// What each tab is for, said once at its top. Overview shows the project.
+const TAB_HEAD: Record<Exclude<Tab, "overview">, [string, string]> = {
+  deployments: ["Deployments", "Every build of this project, newest first."],
   logs: ["Logs", "Build and runtime output from recent deployments, streamed as it happens."],
   analytics: ["Analytics", "Pageviews and visitors without cookies, or a third-party snippet of your choice."],
   speed: ["Speed insights", "Core Web Vitals measured in your visitors' browsers."],
@@ -78,13 +77,12 @@ export default function ProjectPage() {
     : "overview";
   const setTab = (t: Tab) => setParams(t === "overview" ? {} : { tab: t }, { replace: true });
 
-  const live = deps?.find((d) => d.environment_id === "prod") ?? deps?.[0];
 
   if (projErr) {
     return (
-      <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+      <Page>
         <EmptyState icon={Rocket} title="Project not found" hint="It was deleted, or the link is wrong." />
-      </div>
+      </Page>
     );
   }
 
@@ -97,72 +95,23 @@ export default function ProjectPage() {
       ? `/api/v1/projects/${project.id}/site-toolbar/launch?url=${encodeURIComponent(url)}`
       : url;
 
-  return (
-    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-      <header className="surface relative mb-6 rounded-panel">
-        {project ? (
-          <RunwayCover
-            id={project.id}
-            deployments={deps ?? []}
-            preset={project.preset}
-            wide
-            interactive
-            className="h-[96px] w-full rounded-t-panel sm:h-[116px]"
-          />
-        ) : (
-          <div className="skeleton h-[96px] rounded-t-panel rounded-b-none sm:h-[116px]" />
-        )}
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 px-4 pb-4 sm:px-6 sm:pb-5">
-          <div className="flex min-w-0 items-start gap-3 sm:items-end sm:gap-4">
-            {project ? (
-              <Avatar
-                kind="project"
-                id={project.id}
-                name={project.name}
-                hasAvatar={project.has_avatar}
-                className="relative -mt-6 h-12 w-12 rounded-[12px] text-[19px] ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16 sm:rounded-[14px] sm:text-[24px]"
-              />
-            ) : (
-              <div className="skeleton relative -mt-6 h-12 w-12 rounded-[12px] ring-4 ring-card sm:-mt-7 sm:h-16 sm:w-16" />
-            )}
-            <div className="min-w-0 pt-2 sm:pt-3">
-              <h1 className="title-condensed truncate text-[24px] leading-tight sm:text-[28px]">{project?.name ?? " "}</h1>
-              {project && (
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
-                  {live && <StatusLabel d={live} className="text-[12.5px]" />}
-                  {url && (
-                    <span className="inline-flex min-w-0 items-center">
-                      <a href={url} target="_blank" rel="noreferrer" className="truncate font-mono hover:text-foreground">
-                        {url.replace(/^https?:\/\//, "")}
-                      </a>
-                      <CopyButton value={url} label="Copy URL" className="h-6 w-6" />
-                    </span>
-                  )}
-                  <span className="inline-flex items-center gap-1 font-mono">
-                    <GitBranch className="h-3 w-3" />
-                    {project.repo_provider === "upload" ? "upload" : `${project.repo_full_name}`}
-                    <span className="text-faint">{project.repo_branch}</span>
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-          {project && (
-            <div className="flex items-center gap-2">
-              {visitUrl && (
-                <a href={visitUrl} target="_blank" rel="noreferrer">
-                  <Button variant="outline">
-                    Visit <ArrowUpRight />
-                  </Button>
-                </a>
-              )}
-              <DeployButton project={project} />
-            </div>
-          )}
-        </div>
-      </header>
+  const actions = project && (
+    <div className="flex items-center gap-2">
+      {visitUrl && (
+        <a href={visitUrl} target="_blank" rel="noreferrer">
+          <Button variant="outline">
+            Visit <ArrowUpRight />
+          </Button>
+        </a>
+      )}
+      <DeployButton project={project} />
+    </div>
+  );
 
-      {/* The rail carries project navigation on lg+; this strip is the mobile twin. */}
+  return (
+    <Page>
+      {/* The rail names the project on lg+; phones get its name and tabs here. */}
+      {project && tab !== "overview" && <p className="mb-3 text-[14px] font-semibold lg:hidden">{project.name}</p>}
       <div className="no-scrollbar -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0 lg:hidden">
         {TABS.map((t) => (
           <button
@@ -181,16 +130,35 @@ export default function ProjectPage() {
           </button>
         ))}
       </div>
-      {project && TAB_HEAD[tab] && (
-        <div className="mb-6" data-testid="tab-head">
-          <h2 className="text-[20px] font-semibold tracking-[-0.015em]">{TAB_HEAD[tab][0]}</h2>
-          <p className="mt-1 text-[13.5px] text-muted-foreground">{TAB_HEAD[tab][1]}</p>
-        </div>
+      {!project ? (
+        <Skeleton className="mb-6 h-12 w-72" />
+      ) : tab === "overview" ? (
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <Avatar kind="project" id={project.id} name={project.name} hasAvatar={project.has_avatar} className="h-11 w-11 text-[17px]" />
+            <div className="min-w-0">
+              <h1 className="page-title truncate text-[24px] leading-7">{project.name}</h1>
+              {project.repo_provider !== "upload" && (
+                <p className="flex items-center gap-1.5 truncate text-[13.5px] text-muted-foreground">
+                  <GitBranch className="h-3.5 w-3.5" />
+                  {project.repo_full_name}, {project.repo_branch}
+                </p>
+              )}
+            </div>
+          </div>
+          {actions}
+        </header>
+      ) : (
+        <PageHeader
+          title={TAB_HEAD[tab][0]}
+          description={TAB_HEAD[tab][1]}
+          actions={tab === "deployments" && actions}
+        />
       )}
       {project && (
         <Suspense fallback={tabFallback}>
           {tab === "overview" && <Overview id={id} project={project} deps={deps} />}
-          {tab === "deployments" && <Deployments id={id} project={project} />}
+          {tab === "deployments" && <Deployments id={id} />}
           {tab === "logs" && <ProjectLogs id={id} />}
           {tab === "environment" && <Environment id={id} project={project} />}
           {tab === "analytics" && <Analytics id={id} project={project} />}
@@ -203,6 +171,6 @@ export default function ProjectPage() {
           {tab === "settings" && <Settings id={id} project={project} />}
         </Suspense>
       )}
-    </div>
+    </Page>
   );
 }

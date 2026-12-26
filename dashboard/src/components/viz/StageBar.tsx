@@ -1,5 +1,5 @@
-// Where an in-flight deployment is in the pipeline: four segments,
-// done ones solid, the current one orange with a travelling sweep.
+// Where an in-flight deployment is in the pipeline: four segments. Done
+// ones are ink, the running one is moving orange dashes.
 import { cn } from "@/lib/utils";
 
 const STAGES = ["Queued", "Building", "Deploying", "Finalizing"] as const;
@@ -11,7 +11,7 @@ export function stageIndex(status: string): number {
   return 0;
 }
 
-export function StageBar({ status, className, onAsphalt }: { status: string; className?: string; onAsphalt?: boolean }) {
+export function StageBar({ status, className }: { status: string; className?: string }) {
   const at = stageIndex(status);
   return (
     <div
@@ -20,17 +20,12 @@ export function StageBar({ status, className, onAsphalt }: { status: string; cla
       aria-valuemin={1}
       aria-valuemax={STAGES.length}
       aria-valuenow={at + 1}
-      className={cn("grid grid-cols-4 gap-[3px]", className)}
+      className={cn("grid grid-cols-4 items-center gap-[3px]", className)}
     >
       {STAGES.map((s, i) => (
         <span
           key={s}
-          className={cn(
-            "h-[5px] rounded-full",
-            i < at && (onAsphalt ? "bg-white/55" : "bg-foreground/55"),
-            i === at && "sweep bg-brand",
-            i > at && (onAsphalt ? "bg-white/10" : "bg-foreground/10"),
-          )}
+          className={cn("h-[3px] rounded-full", i < at ? "bg-foreground/70" : i === at ? "centerline" : "bg-foreground/12")}
         />
       ))}
     </div>

@@ -9,12 +9,12 @@ import {
   type RemoteNode,
 } from "@/lib/api";
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel } from "@/lib/gitproviders";
-import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, CopyButton, Field, Input, SectionHead, Segmented, Skeleton } from "@/components/ui";
+import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, CopyButton, Field, Input, SectionHead, Segmented, Skeleton, Page } from "@/components/ui";
 import { Lamp } from "@/components/brand";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
 import { cn, fmtBytes, timeAgo } from "@/lib/utils";
-import { BookOpen, KeyRound, User } from "@/components/icons";
-import { AppWindow, CheckCircle2, Cloud, GitBranch, HardDrive, ListChecks, ListOrdered, RefreshCw, Server, ShieldCheck, Smartphone, Trash2 } from "@/components/icons-extra";
+import { BookOpen } from "@/components/icons";
+import { CheckCircle2, RefreshCw } from "@/components/icons-extra";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { prefetchRoute } from "@/lib/prefetch";
@@ -55,7 +55,7 @@ function GitProviders() {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={GitBranch} title="Git providers">
+      <SectionHead title="Git providers">
         Tokens for Gitea, Forgejo, GitLab, and Bitbucket. GitHub uses the App installation flow.
       </SectionHead>
       <form onSubmit={connect} className="mb-3 grid grid-cols-1 sm:grid-cols-[110px_1fr_1fr_auto] gap-2">
@@ -91,7 +91,7 @@ function GitProviders() {
           onChange={(e) => setToken(e.target.value)}
           required
         />
-        <Button type="submit" size="sm">
+        <Button type="submit">
           Connect
         </Button>
       </form>
@@ -182,7 +182,7 @@ function GithubApp() {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={AppWindow} title="GitHub App">
+      <SectionHead title="GitHub App">
         Powers repository browsing, push-triggered deploys, and preview URLs for GitHub projects.
       </SectionHead>
       {st === null ? (
@@ -214,7 +214,7 @@ function GithubApp() {
           </Button>
           {error && <p className="text-xs text-stop">{error}</p>}
           <p className="text-xs text-muted-foreground">
-            Creates a private GitHub App on your account with the permissions Runway needs —
+            Creates a private GitHub App on your account with the permissions Runway needs:
             credentials are stored encrypted on this instance. The GITHUB_APP_* environment
             variables remain a manual alternative.
           </p>
@@ -263,8 +263,8 @@ function ApiKeys() {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={KeyRound} title="API keys">
-        Personal access tokens for the REST API and CLI (`runway login --key`).
+      <SectionHead title="API keys">
+        Personal access tokens for the REST API and CLI (<code className="font-mono text-[0.94em]">runway login --key</code>).
       </SectionHead>
       <form onSubmit={create} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_170px_170px_auto]">
         <Input
@@ -279,14 +279,14 @@ function ApiKeys() {
           options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
         />
         <ComboBox value={access} onChange={setAccess} options={KEY_ACCESS} />
-        <Button type="submit" size="sm">
+        <Button type="submit">
           Create key
         </Button>
       </form>
       {created && (
         <div className="mb-4 rounded-md border border-border bg-sunken p-3">
           <p className="mb-2 text-xs text-hold">
-            This token is shown only once — store it somewhere safe.
+            This token is shown only once. Store it somewhere safe.
           </p>
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate font-mono text-xs">
@@ -336,7 +336,7 @@ function ApiKeys() {
         ))}
         {keys.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No keys yet — create one to deploy from CI or drive the API.
+            No keys yet. Create one to deploy from CI or drive the API.
           </p>
         )}
       </div>
@@ -369,7 +369,7 @@ function Allowlist() {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={ShieldCheck} title="Sign-up allowlist">
+      <SectionHead title="Sign-up allowlist">
         Empty list = open sign-up. Rules match emails, domains, or regex patterns.
       </SectionHead>
       <form onSubmit={add} className="mb-4 grid grid-cols-1 sm:grid-cols-[110px_1fr_auto] gap-2">
@@ -389,7 +389,7 @@ function Allowlist() {
           onChange={(e) => setValue(e.target.value)}
           required
         />
-        <Button type="submit" size="sm">
+        <Button type="submit">
           Add rule
         </Button>
       </form>
@@ -446,13 +446,13 @@ function JobQueue() {
           : "bg-faint";
   return (
     <Card className="p-5">
-      <SectionHead icon={ListOrdered} title="Job queue">
+      <SectionHead title="Job queue">
         <span className="inline-flex items-center gap-1.5">
           <span className="relative flex h-1.5 w-1.5">
             <span className="absolute h-full w-full animate-ping rounded-full bg-go opacity-60" />
             <span className="h-1.5 w-1.5 rounded-full bg-go" />
           </span>
-          Live — background work: deploys, cleanups, tunnel syncs. Failed jobs can be retried.
+          Live background work: deploys, cleanups, tunnel syncs. Failed jobs can be retried.
         </span>
       </SectionHead>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
@@ -493,7 +493,7 @@ function JobQueue() {
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-go/30 bg-go/10">
             <CheckCircle2 className="h-5 w-5 text-go" />
           </div>
-          <p className="text-xs text-muted-foreground">Queue is clear — nothing pending.</p>
+          <p className="text-xs text-muted-foreground">Queue is clear.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-1.5">
@@ -645,8 +645,8 @@ function Nodes() {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={Server} title="Remote Docker nodes">
-        Deploy projects to remote Docker daemons. Run one command on the machine — it installs
+      <SectionHead title="Remote Docker nodes">
+        Deploy projects to remote Docker daemons. Run one command on the machine: it installs
         Docker if needed, configures mTLS, and the node lands here waiting for approval.
       </SectionHead>
 
@@ -663,7 +663,7 @@ function Nodes() {
         <div className="mb-4 rounded-md border border-border bg-muted/30 p-3">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-medium">
-              Run on the node — the embedded token expires in {install.hours}h
+              Run on the node. The embedded token expires in {install.hours}h
             </p>
             <div className="flex gap-1">
               <Button
@@ -687,7 +687,7 @@ function Nodes() {
             {install.cmd}
           </pre>
           <p className="mt-2 text-xs text-muted-foreground">
-            The machine checks in and appears below as <em>waiting</em> — approve it to start
+            The machine checks in and appears below as <em>waiting</em>. Approve it to start
             routing deployments.
           </p>
         </div>
@@ -708,7 +708,7 @@ function Nodes() {
             onChange={(e) => setUrl(e.target.value)}
             required
           />
-          <Button type="submit" size="sm">
+          <Button type="submit">
             Add node
           </Button>
         </form>
@@ -821,7 +821,7 @@ function Nodes() {
         <div className="mt-4 rounded-md border border-border bg-muted/30 p-3">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-medium">
-              Server material for {bundle.node.name} — shown once
+              Server material for {bundle.node.name}, shown once
             </p>
             <Button variant="ghost" size="sm" onClick={() => setBundle(null)}>
               Dismiss
@@ -903,17 +903,17 @@ function AirspaceDependencies() {
 
   return (
     <Card className="overflow-hidden p-0" data-testid="airspace-dependencies">
-      <div className="asphalt p-5 text-[#e8ecf1]">
+      <div className="asphalt p-5 text-[#efefed]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-[14px] font-semibold text-[#e8ecf1]">Airspace and dependencies</h2>
+            <h2 className="text-[14px] font-semibold text-[#efefed]">Dependencies</h2>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span className="designator text-[38px] leading-none tabular">
+              <span className="figure text-[38px] leading-none tabular">
                 {s ? `${s.self_sufficiency_pct}%` : "--"}
               </span>
-              <span className="text-[13px] text-[#8d98a9]">self-controlled runtime</span>
+              <span className="text-[13px] text-[#a3a39e]">self-controlled runtime</span>
             </div>
-            <p className="mt-1 text-[12px] text-[#8d98a9]">
+            <p className="mt-1 text-[12px] text-[#a3a39e]">
               Owned plus self-hosted third-party among active runtime components. Secrets are never read.
             </p>
           </div>
@@ -940,7 +940,7 @@ function AirspaceDependencies() {
               type="button"
               onClick={load}
               disabled={loading}
-              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-white/15 bg-white/[0.06] px-2.5 text-[12px] font-medium text-[#e8ecf1] transition-colors hover:bg-white/[0.12] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-white/15 bg-white/[0.06] px-2.5 text-[12px] font-medium text-[#efefed] transition-colors hover:bg-white/[0.12] disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", loading && "motion-safe:animate-spin")} />
               {loading ? "Probing..." : "Refresh"}
@@ -958,7 +958,7 @@ function AirspaceDependencies() {
               <span style={{ width: `${(s.self_hosted_third_party_count / totalParts) * 100}%`, background: "var(--rw-taxi)" }} />
               <span style={{ width: `${(s.external_active_count / totalParts) * 100}%`, background: "var(--rw-hold)" }} />
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[#a8b2c1]">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[#c4c4c0]">
               <span>Owned: {s.owned_count}</span>
               <span>Self-hosted third-party: {s.self_hosted_third_party_count}</span>
               <span>External active: {s.external_active_count}</span>
@@ -1083,8 +1083,8 @@ function System() {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={HardDrive} title="Docker disk usage">
-        Host-node footprint from <code className="font-mono">docker system df</code> — runner
+      <SectionHead title="Docker disk usage">
+        Host-node footprint from <code className="font-mono">docker system df</code>: runner
         images and build cache accumulate with every deploy.
       </SectionHead>
       {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
@@ -1131,7 +1131,7 @@ function Profile({ me }: { me: Me }) {
 
   return (
     <Card className="p-5" data-testid="profile">
-      <SectionHead icon={User} title="Profile">
+      <SectionHead title="Profile">
         How you appear to your teams, and the address Runway writes to.
       </SectionHead>
       <AvatarRow kind="user" id={me.id} name={me.name ?? me.username} hasAvatar={me.has_avatar} onChanged={() => location.reload()} />
@@ -1205,7 +1205,7 @@ function Password({ me }: { me: Me }) {
 
   return (
     <Card className="p-5">
-      <SectionHead icon={KeyRound} title="Password">
+      <SectionHead title="Password">
         Used with your email to sign in to the dashboard.
       </SectionHead>
       <form onSubmit={save}>
@@ -1248,7 +1248,7 @@ function DeleteAccount() {
 
   return (
     <Card className="surface-danger p-5">
-      <SectionHead icon={Trash2} title="Delete account" danger>
+      <SectionHead title="Delete account" danger>
         Marks the account deleted and signs you out. Projects and teams stay with their teams.
       </SectionHead>
       {confirming ? (
@@ -1333,8 +1333,8 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
   return (
     <Card className="p-5">
       <div className="flex items-start justify-between gap-2">
-        <SectionHead icon={Smartphone} title="Two-factor authentication">
-          TOTP via any authenticator app — sign-in asks for a 6-digit code after
+        <SectionHead title="Two-factor authentication">
+          TOTP via any authenticator app: sign-in asks for a 6-digit code after
           your password. Recovery codes are shown once at setup.
         </SectionHead>
         {enabled && <Badge variant="success">on</Badge>}
@@ -1372,7 +1372,7 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
               required
               className="w-36 font-mono"
             />
-            <Button type="submit" size="sm">
+            <Button type="submit">
               Enable
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => setPhase("idle")}>
@@ -1385,7 +1385,7 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
       {phase === "codes" && (
         <div className="grid grid-cols-1 gap-3">
           <p className="text-xs text-hold">
-            Save these recovery codes — each works once in place of an
+            Save these recovery codes. Each works once in place of an
             authenticator code. They are shown only now.
           </p>
           <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-sunken p-3 font-mono text-xs sm:grid-cols-4">
@@ -1430,16 +1430,12 @@ function ProfileHeader({ me }: { me: Me }) {
   const name = me.name ?? me.username;
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
-    <div className="surface relative mb-10 overflow-hidden rounded-panel" data-testid="settings-header">
-      <div className="plate absolute inset-y-0 right-0 hidden w-[46%] opacity-70 [mask-image:linear-gradient(to_left,black,transparent)] sm:block" aria-hidden />
-      <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
-        <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-16 w-16 text-[22px] ring-4 ring-card" />
+    <div className="mb-8 border-b border-border pb-7" data-testid="settings-header">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-4">
+        <Avatar kind="user" id={me.id} name={name} hasAvatar={me.has_avatar} className="h-12 w-12 text-[17px]" />
         <div className="min-w-0 flex-1">
-          <h1 className="title-condensed truncate text-[28px] leading-[1.05]">{name}</h1>
-          <p className="mt-1 flex flex-wrap gap-x-3 text-[13.5px] text-muted-foreground">
-            <span className="font-mono text-[12.5px] leading-[1.6]">@{me.username}</span>
-            <span className="truncate">{me.email}</span>
-          </p>
+          <h1 className="page-title truncate text-[24px] leading-8">{name}</h1>
+          <p className="truncate text-[13.5px] text-muted-foreground">{me.email}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <button type="button" onClick={() => jump("account-security")} className="rounded-full transition-opacity hover:opacity-80">
@@ -1460,11 +1456,10 @@ function ProfileHeader({ me }: { me: Me }) {
 export default function SettingsPage({ me }: { me: Me }) {
   const admin = me.id === 1;
   const groups: SettingsGroup[] = [
-    { id: "profile", title: "Profile", icon: User, bare: true, body: <Profile me={me} /> },
+    { id: "profile", title: "Profile", bare: true, body: <Profile me={me} /> },
     {
       id: "security",
       title: "Security",
-      icon: ShieldCheck,
       hint: "Sign-in protection for this account.",
       body: (
         <>
@@ -1473,24 +1468,24 @@ export default function SettingsPage({ me }: { me: Me }) {
         </>
       ),
     },
-    { id: "keys", title: "API keys", icon: KeyRound, bare: true, body: <ApiKeys /> },
-    { id: "git", title: "Git providers", icon: GitBranch, bare: true, body: <GitProviders /> },
+    { id: "keys", title: "API keys", bare: true, body: <ApiKeys /> },
+    { id: "git", title: "Git providers", bare: true, body: <GitProviders /> },
   ];
   if (admin)
     groups.push(
-      { id: "github", title: "GitHub App", icon: AppWindow, section: "Instance", bare: true, body: <GithubApp /> },
-      { id: "allowlist", title: "Sign-up allowlist", icon: ListChecks, bare: true, body: <Allowlist /> },
-      { id: "jobs", title: "Job queue", icon: ListOrdered, bare: true, body: <JobQueue /> },
-      { id: "nodes", title: "Nodes", icon: Server, bare: true, body: <Nodes /> },
-      { id: "dependencies", title: "Airspace & deps", icon: Cloud, bare: true, body: <AirspaceDependencies /> },
-      { id: "system", title: "System", icon: HardDrive, bare: true, body: <System /> },
+      { id: "github", title: "GitHub App", section: "Instance", bare: true, body: <GithubApp /> },
+      { id: "allowlist", title: "Sign-up allowlist", bare: true, body: <Allowlist /> },
+      { id: "jobs", title: "Job queue", bare: true, body: <JobQueue /> },
+      { id: "nodes", title: "Nodes", bare: true, body: <Nodes /> },
+      { id: "dependencies", title: "Dependencies", bare: true, body: <AirspaceDependencies /> },
+      { id: "system", title: "System", bare: true, body: <System /> },
     );
-  groups.push({ id: "danger", title: "Delete account", icon: Trash2, danger: true, bare: true, body: <DeleteAccount /> });
+  groups.push({ id: "danger", title: "Delete account", danger: true, bare: true, body: <DeleteAccount /> });
 
   return (
-    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
+    <Page>
       <ProfileHeader me={me} />
       <SettingsShell groups={groups} prefix="account" />
-    </div>
+    </Page>
   );
 }

@@ -1,7 +1,7 @@
 import { api, type Deployment, type Project, type Team, type Usage } from "@/lib/api";
 import { useTowerData } from "@/lib/tower";
 import { prefetchRoute } from "@/lib/prefetch";
-import { Avatar, ComboBox, EmptyState, PageHeader, Segmented, Skeleton, isFailed } from "@/components/ui";
+import { Avatar, ComboBox, EmptyState, PageHeader, Segmented, Skeleton, isFailed, Page } from "@/components/ui";
 import { cn, fmtBytes } from "@/lib/utils";
 import { PieChart } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
@@ -15,7 +15,7 @@ function Figure({ label, value, sub }: { label: string; value: string; sub?: str
   return (
     <div className="px-4 py-4">
       <dt className="text-[12.5px] text-muted-foreground">{label}</dt>
-      <dd className="designator mt-1 text-[30px] leading-none">{value}</dd>
+      <dd className="figure mt-1 text-[30px] leading-none">{value}</dd>
       {sub && <dd className="mt-1.5 text-[12px] text-muted-foreground">{sub}</dd>}
     </div>
   );
@@ -57,9 +57,9 @@ function DailyChart({ deps, days }: { deps: Deployment[]; days: number }) {
         <span className="flex items-center gap-3 text-[12px] text-muted-foreground">
           {(
             [
-              ["Ready", "var(--rw-go)"],
+              ["Ready", "var(--rw-ink)"],
               ["Failed", "var(--rw-stop)"],
-              ["Other", "var(--rw-faint)"],
+              ["Other", "var(--rw-lamp-off)"],
             ] as const
           ).map(([k, c]) => (
             <span key={k} className="inline-flex items-center gap-1.5">
@@ -87,9 +87,9 @@ function DailyChart({ deps, days }: { deps: Deployment[]; days: number }) {
                   className={cn("flex flex-col-reverse gap-[2px] transition-opacity", hover !== null && hover !== i && "opacity-45")}
                   style={{ height: `${(n / peak) * 100}%` }}
                 >
-                  {b.ok > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.ok, background: "var(--rw-go)" }} />}
+                  {b.ok > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.ok, background: "var(--rw-ink)" }} />}
                   {b.fail > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.fail, background: "var(--rw-stop)" }} />}
-                  {b.other > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.other, background: "var(--rw-faint)" }} />}
+                  {b.other > 0 && <span className="min-h-[2px] rounded-[3px]" style={{ flexGrow: b.other, background: "var(--rw-lamp-off)" }} />}
                 </div>
                 {n === 0 && <span className="h-[2px] rounded-full bg-border" />}
               </div>
@@ -106,7 +106,7 @@ function DailyChart({ deps, days }: { deps: Deployment[]; days: number }) {
           >
             <div className="mb-0.5 opacity-70">{fmt(h.date)}</div>
             {[
-              ["Ready", h.ok, "bg-go"],
+              ["Ready", h.ok, "bg-primary-foreground"],
               ["Failed", h.fail, "bg-stop"],
               ["Other", h.other, "bg-faint"],
             ].map(([name, val, cls]) => (
@@ -222,16 +222,16 @@ export default function UsagePage() {
 
   if (teams && teams.length === 0) {
     return (
-      <div className="page-enter mx-auto max-w-[1100px] px-4 pt-8 sm:px-8">
+      <Page>
         <EmptyState icon={PieChart} title="No teams yet" hint="Usage is rolled up per team." />
-      </div>
+      </Page>
     );
   }
 
   const rate = total && total.succeeded + total.failed ? Math.round((total.succeeded / (total.succeeded + total.failed)) * 100) : null;
 
   return (
-    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+    <Page>
       <PageHeader
         title="Usage"
         description="What your team's projects built, stored and served."
@@ -265,7 +265,7 @@ export default function UsagePage() {
       {total === null ? (
         <Skeleton className="mb-6 h-[104px] rounded-panel" />
       ) : (
-        <dl className="surface mb-6 grid grid-cols-2 divide-border overflow-hidden rounded-panel md:grid-cols-4 md:divide-x [&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(even)]:border-l md:[&>*:nth-child(even)]:border-l-0">
+        <dl className="surface mb-6 grid grid-cols-2 divide-border overflow-hidden rounded-panel md:grid-cols-4 md:divide-x [&>*]:border-border [&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(even)]:border-l md:[&>*:nth-child(even)]:border-l-0">
           <Figure label="Deployments" value={total.deployments.toLocaleString()} sub={`${total.succeeded} ready, ${total.failed} failed`} />
           <Figure label="Ready rate" value={rate === null ? "–" : `${rate}%`} sub="Of concluded deployments" />
           <Figure label="Build time" value={minutes(total.build_seconds)} sub="Queue to conclusion" />
@@ -315,7 +315,7 @@ export default function UsagePage() {
                           {concluded > 0 && u.failed > 0 && <span className="text-[11.5px] text-stop">{u.failed} failed</span>}
                         </div>
                         <span className="flex h-1.5 w-full overflow-hidden rounded-full bg-sunken">
-                          <span className="h-full bg-go" style={{ width: `${max.deps ? (u.succeeded / max.deps) * 100 : 0}%` }} />
+                          <span className="h-full bg-foreground" style={{ width: `${max.deps ? (u.succeeded / max.deps) * 100 : 0}%` }} />
                           <span className="h-full bg-stop" style={{ width: `${max.deps ? (u.failed / max.deps) * 100 : 0}%` }} />
                         </span>
                       </td>
@@ -325,7 +325,7 @@ export default function UsagePage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="mb-1.5 font-mono text-[12.5px]">{fmtBytes(u.bandwidth_bytes)}</div>
-                        <Bar value={u.bandwidth_bytes} max={max.bw} className="bg-taxi" />
+                        <Bar value={u.bandwidth_bytes} max={max.bw} />
                       </td>
                     </tr>
                   );
@@ -335,6 +335,6 @@ export default function UsagePage() {
           </div>
         )}
       </section>
-    </div>
+    </Page>
   );
 }

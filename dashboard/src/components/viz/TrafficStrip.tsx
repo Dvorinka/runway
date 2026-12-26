@@ -1,12 +1,11 @@
-// Overview hero: every project is a lane of runway, every deployment a
-// light at the moment it started, "now" is the threshold at the right.
-// In-progress deployments roll toward it in orange.
+// Timeline: every project is a lane, every deployment a lamp at the
+// moment it started, "now" is the right edge. Dashes mean motion: a
+// deployment still rolling draws its centreline from start to now.
 import type { Deployment } from "@/lib/api";
 import { prefetchRoute } from "@/lib/prefetch";
 import { Lamp } from "@/components/brand";
-import { livery } from "@/lib/livery";
 import { Avatar, deployTone, displayStatus, isRunning } from "@/components/ui";
-import { cn, cssVars, firstLine, timeAgo } from "@/lib/utils";
+import { cn, envName, firstLine, timeAgo } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -68,7 +67,6 @@ export function TrafficStrip({
     const t = new Date(d.created_at).getTime();
     return t >= start || isRunning(d.status, d.conclusion);
   });
-  const runningCount = inWindow.filter((d) => isRunning(d.status, d.conclusion)).length;
   const lanes = lanesOf(inWindow);
   const pos = (iso: string) =>
     Math.min(100, Math.max(0, ((new Date(iso).getTime() - start) / span) * 100));
@@ -102,25 +100,10 @@ export function TrafficStrip({
   );
 
   return (
-    <div className="asphalt relative rounded-panel shadow-[0_1px_2px_rgb(0_0_0/0.3),0_12px_32px_-12px_rgb(0_0_0/0.5)]">
-      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-panel bg-[radial-gradient(90%_70%_at_100%_0%,rgb(255_77_0/0.09),transparent_60%)]" />
-      <div className="relative flex items-center justify-between gap-3 border-b border-white/[0.06] px-3 py-2 text-[12px] sm:px-4">
-        <span className="flex items-center gap-2 font-medium text-[#dfe5ec]">
-          <Lamp tone={runningCount > 0 ? "intent" : "go"} size={7} pulse={runningCount > 0} />
-          <span>{runningCount > 0 ? `${runningCount} in flight` : "Airspace clear"}</span>
-        </span>
-        <div className="flex items-center gap-3 font-mono text-[11px] tabular">
-          {cursorPct !== null && (
-            <span className="text-[#e8ecf1]">{formatCursor(start + (cursorPct / 100) * span, hours <= 24)}</span>
-          )}
-          <span className="text-[#8b96a7]">
-            {inWindow.length} {inWindow.length === 1 ? "deployment" : "deployments"}
-          </span>
-        </div>
-      </div>
+    <div className="surface relative rounded-panel">
       <div className="relative px-3 pb-2.5 pt-3 sm:px-4">
         {lanes.length === 0 && (
-          <div className="flex h-[120px] items-center justify-center text-[13px] text-[#8b96a7]">
+          <div className="flex h-[120px] items-center justify-center text-[13px] text-muted-foreground">
             No deployments in the last {hours <= 24 ? "24 hours" : "7 days"}.
           </div>
         )}
@@ -132,12 +115,13 @@ export function TrafficStrip({
               <div ref={lanesBoxRef} className="relative">
                 {cursorPct !== null && (
                   <span
-                    className="absolute inset-y-0 w-px bg-white/25"
+                    className="absolute inset-y-0 w-px bg-foreground/25"
                     style={{ left: `${cursorPct}%` }}
-                  />
-                )}
-                {runningCount > 0 && (
-                  <span className="absolute inset-y-0 right-0 w-[2px] rounded-full bg-brand shadow-[0_0_10px_var(--rw-intent)]" />
+                  >
+                    <span className="absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-chip bg-primary px-1.5 py-0.5 text-[11.5px] text-primary-foreground tabular">
+                      {formatCursor(start + (cursorPct / 100) * span, hours <= 24)}
+                    </span>
+                  </span>
                 )}
               </div>
             </div>
@@ -149,24 +133,20 @@ export function TrafficStrip({
               {lanes.map((lane) => (
                 <li key={lane.id} className="grid grid-cols-[96px_1fr] items-center gap-3 sm:grid-cols-[156px_1fr]">
                   {lane.id === "_rest" ? (
-                    <span className="truncate pl-[26px] text-[12px] text-[#8b96a7]">{lane.name}</span>
+                    <span className="truncate pl-[26px] text-[12px] text-muted-foreground">{lane.name}</span>
                   ) : (
                     <Link
                       to={`/projects/${lane.id}`}
                       onPointerEnter={() => prefetchRoute(`/projects/${lane.id}`)}
-                      className="flex min-w-0 items-center gap-2 text-[12.5px] font-medium text-[#dfe5ec] transition-colors hover:text-white"
+                      className="flex min-w-0 items-center gap-2 text-[12.5px] font-medium transition-colors hover:text-brand-ink"
                       title={lane.name}
                     >
-                      <Avatar kind="project" id={lane.id} name={lane.name} className="h-[18px] w-[18px] rounded-[5px] text-[9px]" />
+                      <Avatar kind="project" id={lane.id} name={lane.name} className="h-[18px] w-[18px] text-[9px]" />
                       <span className="truncate">{lane.name}</span>
                     </Link>
                   )}
-                  <div
-                    className="relative h-8 rounded-[5px] bg-white/[0.035] shadow-[inset_2px_0_0_var(--lane)]"
-                    style={cssVars({ "--lane": lane.id === "_rest" ? "transparent" : livery(lane.id).paint })}
-                  >
-                    <span aria-hidden className="centerline absolute inset-x-1 top-1/2 h-[2px] -translate-y-1/2 opacity-70" />
-                    <span aria-hidden className="threshold absolute inset-y-0.5 right-0.5 w-1.5 opacity-50" />
+                  <div className="relative h-8">
+                    <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-border" />
                     {lane.deps.map((d) => {
                       const running = isRunning(d.status, d.conclusion);
                       const left = pos(d.created_at);
@@ -175,11 +155,10 @@ export function TrafficStrip({
                       return (
                         <span key={d.id}>
                           {running && (
-                            // The takeoff roll: start → now, still in motion.
                             <span
                               aria-hidden
-                              className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[linear-gradient(90deg,transparent,var(--rw-intent))]"
-                              style={{ left: `${left}%`, right: 0 }}
+                              className="centerline absolute top-1/2 h-[3px] -translate-y-1/2"
+                              style={{ left: `${left}%`, right: 10 }}
                             />
                           )}
                           <Link
@@ -196,7 +175,7 @@ export function TrafficStrip({
                               prefetchRoute(`/deployments/${d.id}`);
                             }}
                             onBlur={() => setHover((h) => (h === id ? null : h))}
-                            className="group absolute top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                            className="group absolute top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand"
                             style={{ left: running ? "calc(100% - 10px)" : `${left}%` }}
                           >
                             <Lamp
@@ -211,25 +190,25 @@ export function TrafficStrip({
                               id={`tower-tip-${d.id}`}
                               role="tooltip"
                               className={cn(
-                                "pop-in pointer-events-none absolute bottom-full z-20 mb-2 w-60 rounded-card border border-white/10 bg-[#151b24] p-2.5 text-left shadow-float",
+                                "pop-in pointer-events-none absolute bottom-full z-20 mb-2 w-60 rounded-card bg-card p-2.5 text-left shadow-float",
                                 left > 70 || running ? "right-0" : left < 30 ? "left-0" : "-translate-x-1/2",
                               )}
                               style={left >= 30 && left <= 70 && !running ? { left: `${left}%` } : undefined}
                             >
-                              <div className="flex items-center gap-2 text-[12.5px] font-medium text-white">
+                              <div className="flex items-center gap-2 text-[12.5px] font-medium">
                                 <Lamp tone={deployTone(d)} size={7} />
                                 {s.label}
-                                <span className="ml-auto font-mono text-[11px] text-[#8b96a7]">
+                                <span className="ml-auto font-mono text-[11px] text-muted-foreground">
                                   {d.commit_sha.slice(0, 7)}
                                 </span>
                               </div>
                               {firstLine(d.commit_meta?.message) && (
-                                <p className="mt-1 line-clamp-2 text-[12px] text-[#b5bfcc]">
+                                <p className="mt-1 line-clamp-2 text-[12px] text-muted-foreground">
                                   {firstLine(d.commit_meta?.message)}
                                 </p>
                               )}
-                              <p className="mt-1.5 font-mono text-[11px] text-[#8b96a7]">
-                                {d.branch} to {d.environment_id === "prod" ? "production" : d.environment_id},{" "}
+                              <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+                                {d.branch} to {envName(d.environment_id)},{" "}
                                 {timeAgo(d.created_at)}
                               </p>
                             </div>
@@ -245,7 +224,7 @@ export function TrafficStrip({
         )}
         <div className="mt-1.5 grid grid-cols-[96px_1fr] gap-3 sm:grid-cols-[156px_1fr]">
           <span />
-          <div className="relative h-4 font-mono text-[10.5px] text-[#8b96a7]">
+          <div className="relative h-4 font-mono text-[10.5px] text-muted-foreground">
             {ticks.map((t, i) => (
               <span
                 key={t.label}

@@ -22,7 +22,7 @@ export function Environments({ id, project }: { id: string; project: Project | n
     try {
       await api.patchProject(id, { environments: next });
       setEnvs(next);
-      setMsg("Saved — applies to the next deploy.");
+      setMsg("Saved. Applies to the next deploy.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "failed");
     }
@@ -109,7 +109,7 @@ export function Environments({ id, project }: { id: string; project: Project | n
           value={branch}
           onChange={(e) => setBranch(e.target.value)}
         />
-        <Button type="submit" size="sm">
+        <Button type="submit">
           Add
         </Button>
       </form>
@@ -157,7 +157,7 @@ export function DockerBuild({ id, project }: { id: string; project: Project | nu
           build_args: buildArgs,
         },
       });
-      setMsg(path ? "Saved — next deploy builds the Dockerfile into an image." : "Saved.");
+      setMsg(path ? "Saved. Next deploy builds the Dockerfile into an image." : "Saved.");
       setTimeout(() => setMsg(""), 2500);
     } catch (e) {
       setError(e instanceof Error ? e.message : "save failed");
@@ -168,7 +168,7 @@ export function DockerBuild({ id, project }: { id: string; project: Project | nu
     <Card className="p-5">
       <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Dockerfile</h3>
       <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
-        Build the repo with <code className="font-mono">docker build</code> instead of a preset —
+        Build the repo with <code className="font-mono">docker build</code> instead of a preset:
         the image's own command serves the app. Path is relative to the repo root (or the root
         directory if set).
       </p>
@@ -220,7 +220,7 @@ export function HealthCheck({ id, project }: { id: string; project: Project | nu
       await api.patchProject(id, {
         config: { health_check: p || null },
       });
-      setMsg(p ? "Saved — applies to the next deploy." : "Saved — health checks disabled.");
+      setMsg(p ? "Saved. Applies to the next deploy." : "Saved. Health checks disabled.");
       setTimeout(() => setMsg(""), 2500);
     } catch (e) {
       setError(e instanceof Error ? e.message : "save failed");
@@ -232,7 +232,7 @@ export function HealthCheck({ id, project }: { id: string; project: Project | nu
       <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Health check</h3>
       <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         HTTP path probed on running containers (e.g. <code className="font-mono">/healthz</code>).
-        Repeated failures mark the deployment <em>unhealthy</em> and notify the team — catches
+        Repeated failures mark the deployment <em>unhealthy</em> and notify the team. This catches
         "container up, app dead". Applies to deployments created after saving.
       </p>
       <Input
@@ -275,7 +275,7 @@ export function DeployRules({ id, project }: { id: string; project: Project | nu
     setMsg("");
     try {
       await api.patchProject(id, { config: { deployment_rules: rules } });
-      setMsg("Saved — applies to the next push.");
+      setMsg("Saved. Applies to the next push.");
       setTimeout(() => setMsg(""), 2500);
     } catch (e) {
       setError(e instanceof Error ? e.message : "save failed");
@@ -289,7 +289,7 @@ export function DeployRules({ id, project }: { id: string; project: Project | nu
       <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Deploy rules</h3>
       <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Filter which pushes deploy. <code className="font-mono">paths</code> limits deploys to
-        pushes touching matching files — glob list like{" "}
+        pushes touching matching files, as a glob list like{" "}
         <code className="font-mono">apps/web/**,packages/shared/**</code> (monorepo filtering).
       </p>
       <div className="grid grid-cols-1 gap-3">
@@ -324,7 +324,7 @@ export function DeployRules({ id, project }: { id: string; project: Project | nu
         <div>
           <label className="mb-1.5 block text-[12.5px] font-medium text-foreground/80">Deploy only paths</label>
           <Input
-            placeholder="apps/web/** — empty deploys on any change"
+            placeholder="apps/web/** (empty deploys on any change)"
             value={rules.paths ?? ""}
             onChange={(e) => set({ paths: e.target.value })}
             className="font-mono"
@@ -382,8 +382,8 @@ export function Retention({ id, project }: { id: string; project: Project | null
       });
       setMsg(
         n > 0
-          ? `Saved — keeps the newest ${n} per environment, rollback targets spared.`
-          : "Saved — retention disabled.",
+          ? `Saved. Keeps the newest ${n} per environment, rollback targets spared.`
+          : "Saved. Retention disabled.",
       );
       setTimeout(() => setMsg(""), 2500);
     } catch (e) {
@@ -395,13 +395,13 @@ export function Retention({ id, project }: { id: string; project: Project | null
     <Card className="p-5">
       <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Deployment retention</h3>
       <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
-        Keep the newest <em>N</em> completed deployments per environment — older
+        Keep the newest <em>N</em> completed deployments per environment. Older
         rows, metrics, logs, and build artifacts are pruned after each deploy.
         Deployments an alias still points at (including rollback targets) are
         never pruned. Empty keeps everything.
       </p>
       <Input
-        placeholder="e.g. 5 — empty keeps all"
+        placeholder="e.g. 5, empty keeps all"
         value={count}
         onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))}
         className="w-44"
@@ -452,7 +452,7 @@ export function StatusPageCard({ id, project }: { id: string; project: Project |
       </div>
       <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         Publishes each environment's live status and 30-day uptime on an
-        unauthenticated page — safe to share outside the team. Nothing beyond
+        unauthenticated page, safe to share outside the team. Nothing beyond
         name, status, and uptime is exposed.
       </p>
       <div className="flex items-center gap-2">
@@ -537,8 +537,8 @@ export function PreviewDomain({ id, project }: { id: string; project: Project | 
       await api.patchProject(id, { config: { preview_domain: d } });
       setMsg(
         d === ""
-          ? "Cleared — branch previews use the deploy domain again."
-          : "Saved — new branch previews will live under " + d + ". Point *." + d + " at this instance (or assign via Cloudflare).",
+          ? "Cleared. Branch previews use the deploy domain again."
+          : "Saved. New branch previews will live under " + d + ". Point *." + d + " at this instance (or assign via Cloudflare).",
       );
       setTimeout(() => setMsg(""), 4000);
     } catch (e) {
@@ -605,7 +605,7 @@ export function Firewall({ id, project }: { id: string; project: Project | null 
           },
         },
       });
-      setMsg("Saved — applies at the edge immediately.");
+      setMsg("Saved. Applies at the edge immediately.");
       setTimeout(() => setMsg(""), 2500);
     } catch (e) {
       setError(e instanceof Error ? e.message : "save failed");
@@ -616,14 +616,14 @@ export function Firewall({ id, project }: { id: string; project: Project | null 
     <Card className="p-5">
       <h3 className="text-[15.5px] font-semibold tracking-[-0.005em]">Firewall</h3>
       <p className="mb-4 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
-        Applied at the edge (Traefik) — blocked traffic never reaches the app. One IP/CIDR per
+        Applied at the edge (Traefik): blocked traffic never reaches the app. One IP/CIDR per
         line; leave empty to allow everyone.
       </p>
       <div className="grid grid-cols-1 gap-3">
         <textarea
           value={allow}
           onChange={(e) => setAllow(e.target.value)}
-          placeholder={"IP allowlist — e.g.\n203.0.113.0/24\n198.51.100.7"}
+          placeholder={"IP allowlist, e.g.\n203.0.113.0/24\n198.51.100.7"}
           rows={3}
           className="w-full rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
         />
@@ -677,7 +677,7 @@ export function Protection({ id, project }: { id: string; project: Project | nul
       });
       setEnabled(enable);
       setPw("");
-      setMsg(enable ? "Protected — preview URLs now ask for a password." : "Protection removed.");
+      setMsg(enable ? "Protected. Preview URLs now ask for a password." : "Protection removed.");
       setTimeout(() => setMsg(""), 2500);
     } catch (e) {
       setError(e instanceof Error ? e.message : "failed");
@@ -691,7 +691,7 @@ export function Protection({ id, project }: { id: string; project: Project | nul
         {enabled && <Badge variant="success">on</Badge>}
       </div>
       <p className="text-xs text-muted-foreground">
-        HTTP password on every URL except production — previews, branch, and
+        HTTP password on every URL except production: previews, branch, and
         environment-id deployments ask for <code className="font-mono">runway</code> + this
         password at the edge.
       </p>
@@ -796,7 +796,7 @@ function BypassSecret({ id }: { id: string }) {
       <p className="text-xs text-muted-foreground">
         Send as <code className="font-mono">x-runway-protection-bypass</code> header or{" "}
         <code className="font-mono">?x-runway-protection-bypass=</code> query param to skip the
-        password prompt — for CI preview checks and uptime monitors. Production URLs are
+        password prompt, for CI preview checks and uptime monitors. Production URLs are
         unaffected.
       </p>
       <Err msg={error} />

@@ -1,6 +1,6 @@
 import { api, type AuditEntry, type Team } from "@/lib/api";
 import { AuditFeed, AUDIT_ACTIONS, actionLabel } from "@/components/AuditFeed";
-import { Button, Card, ComboBox, EmptyState, PageHeader, Skeleton } from "@/components/ui";
+import { Button, Card, ComboBox, EmptyState, PageHeader, Skeleton, Page } from "@/components/ui";
 import { ScrollText } from "@/components/icons";
 import { Download } from "@/components/icons-extra";
 import { useEffect, useRef, useState } from "react";
@@ -129,10 +129,10 @@ export default function ActivityPage() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
+    <Page>
       <PageHeader
         title="Activity"
-        description="Who changed what. Team admins see their teams, members see their own actions, and the instance admin sees every team."
+        description="Who changed what, for the teams and actions you are allowed to see."
         actions={
           entries && entries.length > 0 ? (
             <>
@@ -147,7 +147,7 @@ export default function ActivityPage() {
           ) : undefined
         }
       />
-      <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-[13rem_13rem]">
         <ComboBox
           value={teamId}
           onChange={setTeamId}
@@ -196,6 +196,6 @@ export default function ActivityPage() {
           </Card>
         )
       )}
-    </div>
+    </Page>
   );
 }

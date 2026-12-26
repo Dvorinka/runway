@@ -10,8 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource-variable/ubuntu-sans": "5.3.1",
-    "@fontsource-variable/ubuntu-sans-mono": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/onest": "^5.3.2",
     "@sentry/react": "11.20.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

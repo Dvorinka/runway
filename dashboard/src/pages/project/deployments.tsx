@@ -1,8 +1,6 @@
-import { api, projectEventsStream, type Deployment, type Project } from "@/lib/api";
+import { api, projectEventsStream, type Deployment } from "@/lib/api";
 import { EmptyState, Segmented, Skeleton, isFailed } from "@/components/ui";
 import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
-import { DeployButton } from "@/components/DeployButton";
-import { Preflight } from "@/components/Preflight";
 import { groupByDay } from "@/lib/utils";
 import { Rocket } from "@/components/icons";
 import { Upload } from "@/components/icons-extra";
@@ -10,11 +8,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Err } from "./shared";
 
-export { Preflight };
-
 type Filter = "all" | "production" | "preview" | "failed";
 
-export function Deployments({ id, project }: { id: string; project: Project }) {
+export function Deployments({ id }: { id: string }) {
   const nav = useNavigate();
   const [deployments, setDeployments] = useState<Deployment[] | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -93,7 +89,7 @@ export function Deployments({ id, project }: { id: string; project: Project }) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <Segmented
           label="Filter deployments"
           value={filter}
@@ -105,19 +101,12 @@ export function Deployments({ id, project }: { id: string; project: Project }) {
             { value: "failed", label: "Failed" },
           ]}
         />
-        <DeployButton project={project} size="sm" />
-      </div>
-
-      <div className="flex items-center gap-3 rounded-card border border-dashed border-rule-strong px-4 py-3 text-[13px] text-muted-foreground">
-        <Upload className="h-4 w-4 shrink-0" />
-        <p className="min-w-0">
+        <p className="text-[13px] text-muted-foreground">
           {uploading ? (
             "Packing and uploading…"
           ) : (
             <>
-              Drop files anywhere here to deploy, or run{" "}
-              <code className="rounded-chip bg-accent px-1.5 py-0.5 font-mono text-[12px] text-foreground">runway deploy</code>{" "}
-              from a linked directory.
+              Drop files here to deploy, or run <code className="text-[12.5px] text-foreground">runway deploy</code>
             </>
           )}
         </p>
@@ -138,7 +127,7 @@ export function Deployments({ id, project }: { id: string; project: Project }) {
       ) : (
         groups.map((g) => (
           <section key={g.day} aria-label={g.day}>
-            <h3 className="mb-2 text-[12.5px] font-medium text-muted-foreground">{g.day}</h3>
+            <h2 className="mb-2 text-[13px] font-medium text-muted-foreground">{g.day}</h2>
             <DeploymentList>
               {g.items.map((d) => (
                 <DeploymentRow key={d.id} d={d} />
