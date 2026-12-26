@@ -3,12 +3,14 @@
 //! Serves the REST API, the React SPA (static files), SSE streams for
 //! deployment status/logs, git provider webhooks, and the MCP endpoint.
 
+pub mod api_surface;
 pub mod auth;
 pub mod error;
 pub mod routes;
 pub mod state;
 
 use axum::extract::DefaultBodyLimit;
+use axum::extract::State;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderValue, Method, Request};
 use axum::middleware::Next;
@@ -22,6 +24,7 @@ pub use state::AppState;
 
 pub fn router(state: AppState) -> Router {
     let web_dir = std::path::PathBuf::from(&state.settings.web_dir);
+    let audit_state = state.clone();
     Router::new()
         .route("/health", get(health))
         .route("/llms.txt", get(routes::api::llms_txt))
@@ -585,11 +588,79 @@ pub fn router(state: AppState) -> Router {
         .fallback_service(tower_http::services::ServeDir::new(&web_dir).fallback(
             tower_http::services::ServeFile::new(web_dir.join("index.html")),
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            audit_state,
+            audit_agent_writes,
+        ))
         .layer(axum::middleware::from_fn(bump_revision_on_mutation))
         .layer(axum::middleware::from_fn(response_headers))
         .layer(CompressionLayer::new().compress_when(
             DefaultPredicate::new().and(NotForContentType::new("text/event-stream")),
         ))
+}
+
+/// Every successful write authenticated with an `ak_` API key leaves an
+/// `agent.write` audit row carrying the key's id and name. MCP tool writes
+/// carry their own tool-scoped row in `routes::mcp`.
+async fn audit_agent_writes(
+    State(state): State<AppState>,
+    req: Request<axum::body::Body>,
+    next: Next,
+) -> axum::response::Response {
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let raw_key = if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS)
+        && path.starts_with("/api/")
+        && path != "/api/mcp"
+    {
+        req.headers()
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer ak_"))
+            .map(|rest| format!("ak_{rest}"))
+    } else {
+        None
+    };
+    let res = next.run(req).await;
+    if let Some(raw) = raw_key {
+        if res.status().is_success() {
+            let hash = runway_core::crypto::sha256_hex(&raw);
+            let key: Option<(String, i64, String)> = sqlx::query_as(
+                "SELECT id, user_id, name FROM api_key WHERE token = $1 AND status = 'active'",
+            )
+            .bind(&hash)
+            .fetch_optional(&state.db)
+            .await
+            .unwrap_or(None);
+            if let Some((key_id, user_id, key_name)) = key {
+                let project_id = path
+                    .strip_prefix("/api/v1/projects/")
+                    .and_then(|rest| rest.split('/').next())
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_string);
+                let mut a = runway_core::audit::Audit::new("agent.write");
+                a.user_id = Some(user_id);
+                a.project_id = project_id;
+                if let Some(pid) = &a.project_id {
+                    a.team_id = sqlx::query_scalar::<_, String>(
+                        "SELECT team_id FROM project WHERE id = $1",
+                    )
+                    .bind(pid)
+                    .fetch_optional(&state.db)
+                    .await
+                    .unwrap_or(None);
+                }
+                a.resource_type = Some("api_key");
+                a.resource_id = Some(key_id);
+                a.detail = Some(format!(
+                    "method={} path={} api_key_name={}",
+                    method, path, key_name
+                ));
+                runway_core::audit::log(&state.db, a).await;
+            }
+        }
+    }
+    res
 }
 
 async fn api_not_found() -> impl axum::response::IntoResponse {

@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui";
 import { useWidth } from "@/lib/useWidth";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
+import { decideSiteFrame, parseHttpUrl } from "@/lib/preview";
 
 // These draw nothing until their script runs. Every other site is shown
 // with scripts off: a preview that ran them would be counted as a visit by
@@ -26,20 +27,28 @@ function useSeen<T extends HTMLElement>(ref: React.RefObject<T | null>): boolean
 
 /** What a deployment's site can be shown as: its address when it can be
  *  framed here, null when it cannot, undefined while that is being asked. */
-export function useSite(deploymentId: string | null | undefined, primary = false) {
+export function useSite(
+  deploymentId: string | null | undefined,
+  primary = false,
+  scripts = false,
+) {
   const { data: probe, error } = useCached(
     deploymentId ? `/api/v1/deployments/${deploymentId}/preview${primary ? "?primary" : ""}` : null,
     () => api.deploymentPreview(deploymentId ?? "", primary),
     { ttl: 300_000 },
   );
-  const src = probe?.embeddable ? http(probe.iframe_url) : null;
-  // A page cannot frame itself, and a secure page cannot frame a plain one.
-  const allowed =
-    src && new URL(src).hostname !== window.location.hostname && !(window.location.protocol === "https:" && src.startsWith("http:"));
-  return { probe, src: allowed ? src : deploymentId && !probe && !error ? undefined : null };
+  const decision = probe?.embeddable
+    ? decideSiteFrame(probe.iframe_url, probe.display_url, { scripts })
+    : null;
+  const src = decision?.ok ? decision.src : null;
+  return {
+    probe,
+    decision,
+    src: decision && !decision.ok
+      ? null
+      : src ?? (deploymentId && probe === undefined && !error ? undefined : null),
+  };
 }
-
-const http = (raw?: string | null) => (raw && /^https?:\/\//.test(raw) ? raw : null);
 
 export function SiteThumb({
   deploymentId,
@@ -69,12 +78,16 @@ export function SiteThumb({
   const [ref, width, height] = useWidth<HTMLDivElement>();
   const seen = useSeen(ref);
   const [loaded, setLoaded] = useState(false);
-  const { probe, src } = useSite(seen ? deploymentId : null, primary);
+  const { probe, src, decision } = useSite(seen ? deploymentId : null, primary, scripts);
   const og = probe?.og;
   const scale = Math.max(0, width - pad) / pageWidth;
+  const openHref =
+    decision && !decision.ok
+      ? decision.openUrl
+      : parseHttpUrl(probe?.display_url)?.href ?? null;
 
   return (
-    <div ref={ref} aria-hidden className={cn("relative h-full w-full overflow-hidden bg-raised", className)}>
+    <div ref={ref} className={cn("relative h-full w-full overflow-hidden bg-raised", className)}>
       {src && scale > 0 ? (
           <div className={cn("pointer-events-none absolute inset-0 transition-opacity duration-300", !loaded && "opacity-0")}>
             {pad > 0 && (
@@ -99,24 +112,37 @@ export function SiteThumb({
               title=""
               tabIndex={-1}
               loading="lazy"
-              sandbox={scripts ? "allow-scripts allow-same-origin" : "allow-same-origin"}
+              sandbox={decision?.ok ? decision.sandbox : ""}
               referrerPolicy="no-referrer"
               onLoad={() => setLoaded(true)}
               className="absolute top-0 origin-top-left border-0 bg-white"
               style={{ left: pad, width: pageWidth, height: height / scale, transform: `scale(${scale})` }}
             />
           </div>
-      ) : deploymentId && (!seen || src === undefined) ? (
+      ) : deploymentId && (!seen || probe === undefined) ? (
         <Skeleton className="h-full w-full rounded-none" />
       ) : (
         <span className="absolute inset-0 flex flex-col items-end justify-end gap-0.5 p-4 text-right text-[12.5px] text-muted-foreground">
           <span className="text-[13.5px] font-medium text-foreground">{og?.title || label}</span>
-          {probe?.content_type ? (
+          {decision && !decision.ok ? (
+            <span>{decision.reason}</span>
+          ) : probe?.content_type ? (
             <span className="font-mono text-[12px]">
               {probe.status} {probe.content_type.split(";")[0]}
             </span>
           ) : (
-            <span>{probe?.status && probe.status >= 400 ? `Answers with ${probe.status}` : "No picture of this site"}</span>
+            <span>{probe?.status && probe.status >= 400 ? `Answers with ${probe.status}` : probe?.reason || "No picture of this site"}</span>
+          )}
+          {openHref && (
+            <a
+              href={openHref}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="pointer-events-auto relative z-10 mt-1 inline-flex h-7 items-center rounded-control bg-canvas px-2.5 text-[12px] font-medium text-foreground hover:bg-raised"
+            >
+              Open site
+            </a>
           )}
         </span>
       )}

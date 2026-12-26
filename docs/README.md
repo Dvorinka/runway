@@ -8,7 +8,10 @@ Postgres is the only queue; Traefik does edge routing.
 - [Self-hosting](self-hosting.md) — install, env vars, Cloudflare tunnels, upgrades
 - [Framework presets](presets.md) — detection matrix, runners, overrides
 - [`runway.json` reference](runway-json.md) — per-repo config and project settings
-- [Agents: CLI, API keys, MCP](agents.md) — automation surface
+- [CLI reference](cli.md) - noun/verb commands, profiles, exit codes, MCP install
+- [MCP reference](mcp.md) - 31 task-shaped tools, resources, prompts, safety
+- [API coverage](api-coverage.md) - every HTTP operation mapped to CLI, MCP or exclusion
+- [Agents: CLI, API keys, MCP](agents.md) - automation surface
 - [Agent continuation playbook](agents/playbook.md) — Task Cards `T-01`..`T-10` for finishing the roadmap
 - [Managed app services](service-plane.md) — `/_runway/*` KV and Blob spec (Bet 8)
 - [Limits and defaults](limits.md) — upload, service-plane, retention, opt-in quotas
@@ -30,4 +33,4 @@ surface.
 curl -fsSL https://raw.githubusercontent.com/Dvorinka/runway/main/install.sh | bash
 ```
 
-then `runway login`, `runway link`, `runway deploy --follow` from any repo.
+then `runway login`, `runway link`, `runway deploy --yes --follow` from any repo, or connect an agent from the dashboard Connect page.

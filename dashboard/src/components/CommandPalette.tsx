@@ -5,7 +5,7 @@ import { cn, envName } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
 import { toast } from "@/components/Toast";
 import { Avatar, Kbd, deployTone } from "@/components/ui";
-import { Bell, BookOpen, Copy, FolderKanban, Moon, PanelLeftClose, PieChart, Plus, Rocket, ScrollText, Search, Settings, Sun, Users } from "@/components/icons";
+import { Bell, BookOpen, Copy, FolderKanban, KeyRound, Moon, PanelLeftClose, PieChart, Plus, Rocket, ScrollText, Search, Settings, Sun, Users } from "@/components/icons";
 import { CornerDownLeft, ExternalLink, HardDrive } from "@/components/icons-extra";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -24,6 +24,7 @@ const PAGES: Item[] = [
   { id: "nav:deployments", label: "Deployments", icon: <Rocket className="h-4 w-4" />, to: "/deployments" },
   { id: "nav:activity", label: "Activity", hint: "audit log", icon: <ScrollText className="h-4 w-4" />, to: "/activity" },
   { id: "nav:usage", label: "Usage", hint: "build minutes, bandwidth", icon: <PieChart className="h-4 w-4" />, to: "/usage" },
+  { id: "nav:connect", label: "Connect", hint: "MCP clients, scoped keys", icon: <KeyRound className="h-4 w-4" />, to: "/connect" },
   { id: "nav:teams", label: "Teams", icon: <Users className="h-4 w-4" />, to: "/teams" },
   { id: "nav:notifications", label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/notifications" },
   { id: "nav:settings", label: "Settings", icon: <Settings className="h-4 w-4" />, to: "/settings" },

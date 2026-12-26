@@ -23,6 +23,7 @@ Control classes:
 | Frontend | Site toolbar overlay | Owned | No | `/_runway/toolbar/*` Shadow DOM | Disable per project |
 | Frontend | In-app docs (`/docs`) | Owned | Yes | Embedded `GET /docs.json` + `/llms-full.txt` | None needed |
 | Frontend | `@sentry/react` | External SaaS (optional) | No | `VITE_SENTRY_DSN` (Rustrak or Sentry) | Leave unset |
+| Frontend/Agent | MCP client (Claude Code, Codex, Cursor, OpenCode, VS Code) | External local tool (optional) | No | User-installed; connects over stdio or HTTPS to `/api/mcp` | Use the CLI or REST directly |
 | Frontend | Cloudflare Insights CSP | External SaaS (optional) | No | `https://static.cloudflareinsights.com` | Only active behind CF proxy |
 | Frontend | 3rd-party analytics presets | External SaaS (optional) | No | `cloud.umami.is`, `app.rybbit.io`, `plausible.io` | Use built-in analytics |
 | Backend | Docker Engine | Self-hosted third-party | Yes | Host `/var/run/docker.sock` | Podman/remote node API |

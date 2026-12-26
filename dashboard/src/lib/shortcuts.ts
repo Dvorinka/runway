@@ -6,4 +6,5 @@ export const GO_TO: { key: string; label: string; to: string }[] = [
   { key: "n", label: "Notifications", to: "/notifications" },
   { key: "t", label: "Teams", to: "/teams" },
   { key: "s", label: "Settings", to: "/settings" },
+  { key: "c", label: "Connect", to: "/connect" },
 ];

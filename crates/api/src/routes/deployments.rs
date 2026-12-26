@@ -126,12 +126,9 @@ pub async fn index(
         return Ok(resp);
     }
     let generation = runway_core::events::revision();
-    let projects = crate::routes::projects::user_projects_scoped(
-        &state,
-        user.user.id,
-        user.project_scope(),
-    )
-    .await?;
+    let projects =
+        crate::routes::projects::user_projects_scoped(&state, user.user.id, user.project_scope())
+            .await?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let by_id: std::collections::HashMap<&str, &Project> =
         projects.iter().map(|p| (p.id.as_str(), p)).collect();

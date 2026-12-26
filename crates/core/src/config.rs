@@ -133,6 +133,9 @@ pub struct Settings {
     /// Zone.DNS + Account.Tunnel permissions.
     pub cf_api_token: Option<String>,
     pub cf_account_id: Option<String>,
+    /// Test/fixture isolation: skip attaching an existing Traefik container
+    /// to dynamic edge networks. Default false (normal product behavior).
+    pub disable_edge_reconcile: bool,
 }
 
 impl Settings {
@@ -228,6 +231,7 @@ impl Settings {
             web_dir: env_or("WEB_DIR", "./dashboard/dist"),
             cf_api_token,
             cf_account_id,
+            disable_edge_reconcile: env_bool("RUNWAY_DISABLE_EDGE_RECONCILE", false),
         })
     }
 
@@ -386,6 +390,7 @@ pub(crate) fn test_settings() -> Settings {
         web_dir: "./dashboard/dist".into(),
         cf_api_token: None,
         cf_account_id: None,
+        disable_edge_reconcile: false,
     }
 }
 

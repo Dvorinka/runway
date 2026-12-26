@@ -1,4 +1,4 @@
-# Runway — self-hosted Vercel-class deploy platform
+# Runway - self-hosted Vercel-class deploy platform
 
 > Single Rust binary: git-push deploys, preview URLs, real HTTPS on your
 > own hardware. Postgres is the queue. Static/SSR containers behind
@@ -6,45 +6,57 @@
 
 ## Agent entry points
 
-- **CLI** — `runway` (see `docs/agents.md` for the full command list;
-  every read command accepts `--json`, destructive commands take `--yes`).
-  `runway deploy --dry-run` prints the resolved deploy plan without
-  deploying. `runway doctor --json` is the preflight.
-- **REST** — `/api/v1/*` with `Authorization: Bearer ak_…` (API keys)
-  or `dp_…` deploy tokens. Sessions also work via `POST /api/auth/login`.
-- **MCP** — `POST /api/mcp`, JSON-RPC 2.0 (`initialize`/`tools/list`/
-  `tools/call`). ~26 tools: deploys, env, cron, audit, promote/rollback,
-  project config, deploy hooks.
+- **CLI** - `runway` (see `docs/cli.md`; consistent `<noun> <verb>` surface,
+  `--json` everywhere, stable exit codes, profiles, `--token-stdin` or
+  `RUNWAY_TOKEN`, destructive commands take `--yes`, risky commands preview).
+  `runway deploy --dry-run` prints the resolved plan; `runway doctor --json`
+  is the preflight; `runway mcp serve` is the stdio MCP bridge.
+- **REST** - `/api/v1/*` with `Authorization: Bearer ak_...` (scoped API keys;
+  new keys default to read-only `read`) or `dp_` deploy tokens. Sessions work
+  via `POST /api/auth/login`. Contract: `/api/v1/openapi.json` and
+  `docs/openapi.json`; coverage: `docs/api-coverage.md`.
+- **MCP** - Streamable HTTP at `POST /api/mcp` and stdio via `runway mcp serve`.
+  31 task-shaped tools, resources for docs/manifests/logs and 3 workflow prompts;
+  old 41 tool names remain callable aliases. Risky writes need `confirm: true`.
+  See `docs/mcp.md`.
+- **Connect UI** - dashboard `/connect` creates a read-only-by-default scoped
+  key, copies client config for Claude Code, Codex, Cursor, OpenCode and VS Code,
+  and shows each agent key's last MCP connection time.
 
 ## Docs
 
-- `docs/agents.md` — CLI/API-key/MCP surface, the agent's primary doc
-- `docs/runway-json.md` — `runway.json` (vercel.json-shaped) overrides:
-  build/pre-deploy/start commands, output_directory, redirects,
-  rewrites, headers, spa_fallback
-- `docs/presets.md` — framework preset + runner image matrix
-- `docs/self-hosting.md` — install, env vars, runner overrides, nodes
-- `docs/limits.md` — real caps, retention, opt-in `INSTANCE_*` quotas
-- `docs/vercel-migration.md` — `vercel.json` mapping + agent prompt
-- `docs/service-plane.md` — `/_runway/*` KV + Blob service plane
-- `docs/webmcp.md` — WebMCP recipe for `api/` handlers
-- `docs/integration-roadmap.md` — GitHub/preview/CI parity plan
-- `ARCHITECTURE.md` `DESIGN.md` `CONTEXT.md` — system map, bets, terms
+- `docs/cli.md` - CLI nouns, verbs, profiles, exit codes, MCP install
+- `docs/mcp.md` - tools, aliases, resources, prompts, safety, limits
+- `docs/agents.md` - agent surface and platform behavior reference
+- `docs/api-coverage.md` - every HTTP operation mapped to CLI/MCP/exclusion
+- `docs/openapi.json` - checked-in OpenAPI 3.1 contract
+- `docs/runway-json.md` - `runway.json` (vercel.json-shaped) overrides
+- `docs/presets.md` - framework preset + runner image matrix
+- `docs/self-hosting.md` - install, env vars, runner overrides, nodes
+- `docs/limits.md` - real caps, retention, opt-in `INSTANCE_*` quotas
+- `docs/vercel-migration.md` - `vercel.json` mapping + agent prompt
+- `docs/service-plane.md` - `/_runway/*` KV + Blob service plane
+- `docs/webmcp.md` - WebMCP recipe for `api/` handlers
+- `docs/integration-roadmap.md` - GitHub/preview/CI parity plan
+- `docs/external-dependencies.md` - external dependencies and exit paths
+- `ARCHITECTURE.md` `DESIGN.md` `CONTEXT.md` - system map, bets, terms
 
 ## Deploy flows
 
-- Git-push (GitHub App / GitLab / Gitea / Bitbucket webhooks → deploy
-  rules → build → alias). PRs get branch preview deploys + an upserted
+- Git-push (GitHub App / GitLab / Gitea / Bitbucket webhooks -> deploy
+  rules -> build -> alias). PRs get branch preview deploys + an upserted
   PR comment + `runway/<slug>` commit status.
 - Upload: `POST /api/v1/projects/{id}/deployments/upload` with a gzipped
-  source tarball (`?dry_run=1` returns the plan only). 512 MB cap.
-- Deploy hooks: `POST /api/deploy-hook/{token}` — tokenized trigger,
-  no auth (manage via `/api/v1/projects/{id}/hooks` or MCP).
+  source tarball (`?dry_run=1` returns the plan only). 512 MB cap. MCP
+  `deploy_project` accepts `source_tar_gz_base64` for upload projects.
+- Deploy hooks: `POST /api/deploy-hook/{token}` - tokenized trigger,
+  no auth (manage via `/api/v1/projects/{id}/hooks`; creation stays CLI/dashboard
+  so the one-time token secret is never returned over MCP).
 
 ## Deployment rules (`project.config.deployment_rules`)
 
 `auto_deploy`, `deploy_branches`, `ignored_authors`,
 `skip_merge_commits`, `paths`, `preview_prs`, `preview_drafts`,
-`preview_forks` (forks need explicit opt-in — untrusted code),
+`preview_forks` (forks need explicit opt-in - untrusted code),
 `preview_label`, `cancel_superseded`, `preview_comment`
 (off|minimal|full).

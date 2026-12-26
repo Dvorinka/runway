@@ -176,6 +176,7 @@ export interface ApiKey {
   name: string;
   status: string;
   last_used_at: string | null;
+  last_connected_at?: string | null;
   created_at: string;
   /** Set when the key only works on one project. */
   project_id: string | null;
@@ -671,7 +672,7 @@ export const api = {
     req<void>("/api/auth/me", { method: "DELETE", body: JSON.stringify({ password }) }),
   apiKeys: () => req<{ keys: ApiKey[] }>("/api/v1/keys"),
   createApiKey: (name: string, project_id?: string, scopes: string[] = []) =>
-    req<{ id: string; token: string }>("/api/v1/keys", {
+    req<{ id: string; token: string; scopes?: string[] }>("/api/v1/keys", {
       method: "POST",
       body: JSON.stringify({ name, project_id, scopes }),
     }),

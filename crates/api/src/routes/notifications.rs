@@ -25,11 +25,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
 ) -> ApiResult<Response> {
-    let cache_key = format!(
-        "notifications:{}:{}",
-        user.user.id,
-        user.cache_identity()
-    );
+    let cache_key = format!("notifications:{}:{}", user.user.id, user.cache_identity());
     if let Some(resp) = crate::routes::api::cached_etag_response(&state, &cache_key, &headers) {
         return Ok(resp);
     }

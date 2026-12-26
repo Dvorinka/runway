@@ -20,9 +20,32 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Start isolated scratch Postgres
+        run: |
+          name="rw-ci-pg-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-0}-$$"
+          echo "RW_CI_PG=$name" >> "$GITHUB_ENV"
+          docker run -d --rm --name "$name" \
+            --memory 768m \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=postgres \
+            -p 127.0.0.1::5432 postgres:17-alpine
+          port=""
+          for _ in $(seq 1 60); do
+            port=$(docker port "$name" 5432/tcp | head -1 | sed 's/.*://')
+            if [ -n "$port" ] && docker exec "$name" pg_isready -U postgres >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          test -n "$port"
+          echo "RUNWAY_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Stop isolated scratch Postgres
+        if: always()
+        run: docker rm -f "${RW_CI_PG:-}" || true
 
   dashboard:
     runs-on: [self-hosted, linux, x64]

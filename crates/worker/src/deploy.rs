@@ -1531,13 +1531,15 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     .await?;
     ctx.logs.step(deployment_id, "deploy").await;
 
-    deploy::enqueue(
-        &ctx.db,
-        "reconcile_edge_network",
-        json!({ "deployment_id": deployment_id }),
-        0,
-    )
-    .await?;
+    if !ctx.settings.disable_edge_reconcile {
+        deploy::enqueue(
+            &ctx.db,
+            "reconcile_edge_network",
+            json!({ "deployment_id": deployment_id }),
+            0,
+        )
+        .await?;
+    }
 
     // "started" fires once the container is up, per devpush.
     if let Ok(Some(dep_now)) = deploy::get(&ctx.db, deployment_id).await {

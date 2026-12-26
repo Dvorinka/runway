@@ -120,7 +120,8 @@ pub struct CreateKey {
     pub name: String,
     /// Restrict the key to one project.
     pub project_id: Option<String>,
-    /// Any of `read`, `deploy`, `env`, `manage`; empty = all of them.
+    /// Any of `read`, `deploy`, `env`, `manage`. Omitted or empty defaults
+    /// to read-only; writes are opt-in.
     #[serde(default)]
     pub scopes: Vec<String>,
 }
@@ -143,6 +144,20 @@ pub async fn create_key(
     if let Some(pid) = &body.project_id {
         accessible_project(&state, user.user.id, pid).await?;
     }
+    // New keys are read-only unless the caller opts into write scopes. A
+    // key asking for every scope with no project limit is a full-access
+    // account key, stored with the legacy empty scopes list.
+    let scopes: Vec<String> = if body.scopes.is_empty() {
+        vec!["read".to_string()]
+    } else if body.project_id.is_none()
+        && KEY_SCOPES
+            .iter()
+            .all(|scope| body.scopes.iter().any(|s| s == scope))
+    {
+        Vec::new()
+    } else {
+        body.scopes.clone()
+    };
     let (raw, hash) = ApiKey::generate();
     let id = token_hex(16);
     sqlx::query(
@@ -154,10 +169,14 @@ pub async fn create_key(
     .bind(&body.name)
     .bind(&hash)
     .bind(&body.project_id)
-    .bind(json!(body.scopes))
+    .bind(json!(scopes))
     .execute(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, Json(json!({ "id": id, "token": raw }))).into_response())
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "id": id, "token": raw, "scopes": scopes })),
+    )
+        .into_response())
 }
 
 pub async fn list_keys(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
@@ -176,6 +195,7 @@ pub async fn list_keys(user: AuthUser, State(state): State<AppState>) -> ApiResu
                 "project_id": k.project_id,
                 "scopes": k.scopes,
                 "last_used_at": k.last_used_at,
+                "last_connected_at": k.last_connected_at,
                 "created_at": k.created_at,
             })
         })
@@ -282,6 +302,12 @@ pub async fn api_deploy(
 const DOC_PAGES: &[(&str, &str)] = &[
     ("docs/README.md", include_str!("../../../../docs/README.md")),
     ("docs/agents.md", include_str!("../../../../docs/agents.md")),
+    ("docs/cli.md", include_str!("../../../../docs/cli.md")),
+    ("docs/mcp.md", include_str!("../../../../docs/mcp.md")),
+    (
+        "docs/api-coverage.md",
+        include_str!("../../../../docs/api-coverage.md"),
+    ),
     (
         "docs/self-hosting.md",
         include_str!("../../../../docs/self-hosting.md"),
@@ -425,154 +451,10 @@ pub async fn llms_full() -> Response {
 }
 
 /// `GET /api/v1/openapi.json` — machine-readable API surface for agents.
-/// jarvis: hand-maintained spec; upgrade to utoipa if drift becomes painful.
+/// Built from the checked-in `api_surface.json` inventory so every route
+/// has a summary and CLI/MCP decision in the live contract.
 pub async fn openapi() -> Response {
-    // (path, [(method, summary)])
-    const ROUTES: &[(&str, &[(&str, &str)])] = &[
-        ("/health", &[("get", "Liveness probe")]),
-        ("/api/auth/login", &[("post", "Email + password sign-in {email, password}")]),
-        ("/api/auth/register", &[("post", "Create account {email, password, username?} — allowlist-gated")]),
-        ("/api/auth/me", &[("get", "Current user")]),
-        ("/api/auth/logout", &[("post", "Destroy session")]),
-        ("/api/github/webhook", &[("post", "GitHub App webhook (push + pull_request)")]),
-        ("/api/v1/github/app/status", &[("get", "GitHub App registration status")]),
-        ("/api/v1/github/app/register", &[("get", "Start GitHub App manifest registration (admin)")]),
-        ("/api/v1/github/app/callback", &[("get", "GitHub App manifest callback (admin)")]),
-        ("/api/v1/github/installations", &[("get", "List GitHub App installations")]),
-        ("/api/v1/github/installations/{id}/repos", &[("get", "List repos for an installation")]),
-        ("/api/v1/projects", &[
-            ("get", "List accessible projects"),
-            ("post", "Create project {name, repo_id, repo_full_name, installation_id, branch?, preset?, config?} — preset auto-detected when omitted"),
-        ]),
-        ("/api/v1/projects/{id}", &[
-            ("get", "Project details"),
-            ("patch", "Update name/branch/config/environments"),
-            ("delete", "Delete project"),
-        ]),
-        ("/api/v1/projects/{id}/env", &[
-            ("get", "List env vars (values masked)"),
-            ("put", "Replace all env vars [{key, value, environment?}]"),
-            ("patch", "Upsert/delete individual vars [{key, value?, environment?, delete?}]"),
-        ]),
-        ("/api/v1/projects/{id}/deploy-tokens", &[("post", "Mint rw_ deploy token {name, environment_id?}")]),
-        ("/api/v1/projects/{id}/domains", &[
-            ("get", "List custom domains"),
-            ("post", "Add domain {hostname, type?, environment_id?}"),
-        ]),
-        ("/api/v1/projects/{id}/domains/{domain_id}", &[("delete", "Remove domain (cleans CF DNS + tunnel ingress)")]),
-        ("/api/v1/projects/{id}/domains/{domain_id}/assign-cloudflare", &[("post", "One-click Cloudflare DNS + tunnel ingress")]),
-        ("/api/v1/projects/{id}/webhooks", &[
-            ("get", "List project webhooks"),
-            ("post", "Create webhook {name, url, secret?, events?}"),
-        ]),
-        ("/api/v1/projects/{id}/webhooks/{webhook_id}", &[("delete", "Delete webhook")]),
-        ("/api/v1/projects/{id}/usage", &[("get", "Project usage metering (?days=1..365)")]),
-        ("/api/v1/projects/{id}/speed", &[("get", "Speed insights p75 aggregates (?days=1..90)")]),
-        ("/api/v1/projects/{id}/analytics", &[("get", "First-party analytics aggregates (?days=1..90)")]),
-        ("/api/v1/projects/{id}/deployments", &[
-            ("get", "List deployments for a project (?limit)"),
-            ("post", "Create a deployment from latest branch commit"),
-        ]),
-        ("/api/v1/projects/{id}/deployments/upload", &[("post", "Deploy a local tarball (application/gzip body, ≤512MB, no git). ?dry_run=1 returns the resolved plan without deploying. vercel.json at archive root is auto-imported")]),
-        ("/api/v1/projects/{id}/hooks", &[
-            ("get", "List deploy hooks (token hashes only)"),
-            ("post", "Create deploy hook {name?, branch?} — tokenized trigger URL returned once"),
-        ]),
-        ("/api/v1/projects/{id}/hooks/{hook_id}", &[("delete", "Revoke a deploy hook")]),
-        ("/api/deploy-hook/{token}", &[("post", "Unauthenticated deploy trigger — the hook token is the credential")]),
-        ("/api/v1/projects/{id}/environments/{env_id}/rollback", &[("post", "Roll back an environment to its previous deployment")]),
-        ("/api/v1/projects/{id}/events", &[("get", "SSE stream of project deployment events")]),
-        ("/api/v1/events/tower", &[("get", "Authenticated Tower SSE wake channel (deployments, projects, notifications)")]),
-        ("/api/v1/projects/{id}/cron", &[
-            ("get", "List cron jobs with last_status and last_error"),
-            ("post", "Create cron job {name, schedule, kind?: deploy|http, branch?, http_path?, http_method?, secret?}. kind=http returns the signing secret once"),
-        ]),
-        ("/api/v1/projects/{id}/cron/{job_id}", &[
-            ("patch", "Enable or pause a cron job {enabled}"),
-            ("delete", "Delete a cron job"),
-        ]),
-        ("/api/v1/projects/{id}/services", &[("get", "Managed primitives (blob, kv): status, usage, token kinds")]),
-        ("/api/v1/projects/{id}/services/{kind}", &[
-            ("post", "Enable blob or kv"),
-            ("delete", "Disable blob or kv, keeping data; ?purge=true deletes the data"),
-        ]),
-        ("/api/v1/projects/{id}/services/{kind}/rotate", &[("post", "Rotate the service token pair; secret returned once")]),
-        ("/api/v1/projects/{id}/services/blob/objects", &[("get", "List blob objects (?prefix&limit=1..500)")]),
-        ("/api/v1/projects/{id}/services/blob/objects/{object_id}", &[("delete", "Delete a blob object")]),
-        ("/api/v1/projects/{id}/services/kv/entries", &[("get", "List KV entries, metadata only (?prefix&limit=1..500)")]),
-        ("/api/v1/deployments", &[("get", "Recent deployments across accessible projects, newest first (?limit=1..500, default 50; ?hours=N window)")]),
-        ("/api/v1/deployments/{id}", &[
-            ("get", "Deployment details incl. status/conclusion/urls"),
-            ("patch", "Toggle opt-in public_inspect {public_inspect} (writer RBAC)"),
-        ]),
-        ("/api/v1/deployments/{id}/manifest", &[("get", "Metadata-only manifest + usage (env key names, never values); public when public_inspect=true")]),
-        ("/api/v1/deployments/{id}/preview", &[("get", "Probe deployment URLs for embeddability and preview metadata")]),
-        ("/api/v1/deployments/{id}/cancel", &[("post", "Cancel a running deployment")]),
-        ("/api/v1/deployments/{id}/skip", &[("post", "Skip a queued deployment")]),
-        ("/api/v1/deployments/{id}/redeploy", &[("post", "New deployment, same commit")]),
-        ("/api/v1/deployments/{id}/promote", &[("post", "Point an environment alias at this deployment {environment_id?} — default prod")]),
-        ("/api/v1/deployments/{id}/diff", &[("get", "Preview a promotion: env and config key changes, values omitted (?environment_id=prod)")]),
-        ("/api/v1/deployments/{id}/files", &[("get", "Deployed static-output file inventory")]),
-        ("/api/v1/deployments/{id}/source", &[("get", "Download the retained upload source tarball (read RBAC, audit-logged)")]),
-        ("/api/v1/deployments/{id}/stats", &[("get", "Live container resource snapshot")]),
-        ("/api/v1/deployments/{id}/metrics", &[("get", "Deployment resource sample series")]),
-        ("/api/v1/deployments/{id}/og", &[("get", "Fetch deployed page Open Graph metadata (?path)")]),
-        ("/api/v1/deployments/{id}/reconcile", &[("post", "Reconcile edge routing for a deployment")]),
-        ("/api/v1/deployments/{id}/logs", &[("get", "Plain-text log tail (?tail=N)")]),
-        ("/api/v1/deployments/{id}/logs/stream", &[("get", "SSE live log stream")]),
-        ("/api/v1/teams", &[
-            ("get", "List teams for the current user"),
-            ("post", "Create team {name}"),
-        ]),
-        ("/api/v1/audit", &[("get", "Audit log the caller may see (?team_id&action&limit&before_id&before_at). before_id and before_at page together. Returns entries and has_more. Instance admin sees every team; team admins see their teams; members see their own actions.")]),
-        ("/api/v1/audit/export", &[("get", "Audit export the caller may see (?team_id&action&limit&format). CSV by default, ?format=json for the entries payload. Same visibility rules as /api/v1/audit; limit caps at 10000.")]),
-        ("/api/v1/teams/{id}", &[("get", "Team details + members")]),
-        ("/api/v1/teams/{id}/usage", &[("get", "Team usage rollup (deploy counts, build/image/artifact/bandwidth bytes)")]),
-        ("/api/v1/teams/{id}/kern", &[
-            ("get", "Team KERN executor credential metadata (token never returned)"),
-            ("put", "Set encrypted team KERN credentials {url, token, project} (admin+)"),
-            ("delete", "Remove team KERN credentials (falls back to instance env)"),
-        ]),
-        ("/api/v1/teams/{id}/webhooks", &[
-            ("get", "List team webhooks"),
-            ("post", "Create team webhook {name, url, secret?, events?, project_ids?}"),
-        ]),
-        ("/api/v1/teams/{id}/webhooks/{webhook_id}", &[("delete", "Delete team webhook")]),
-        ("/api/v1/keys", &[
-            ("get", "List API keys"),
-            ("post", "Create API key {name, project_id?, scopes?: read|deploy|env|manage} — raw ak_ returned once"),
-        ]),
-        ("/api/v1/keys/{id}", &[("delete", "Revoke an API key")]),
-        ("/api/deploy", &[("post", "Trigger deploy with rw_ deploy token {project_id, branch?}")]),
-        ("/api/v1/admin/system", &[("get", "Docker disk-usage inventory (superadmin)")]),
-        ("/api/v1/admin/dependencies", &[("get", "Live dependency/self-sufficiency report (superadmin)")]),
-        ("/api/mcp", &[("post", "MCP JSON-RPC 2.0 (initialize, tools/list, tools/call) — Bearer ak_ auth")]),
-    ];
-
-    let mut paths = serde_json::Map::new();
-    for (path, methods) in ROUTES {
-        let mut ops = serde_json::Map::new();
-        for (method, summary) in *methods {
-            ops.insert(
-                (*method).into(),
-                json!({ "summary": summary,
-                        "responses": { "200": { "description": "OK" } } }),
-            );
-        }
-        paths.insert((*path).into(), Value::Object(ops));
-    }
-
-    Json(json!({
-        "openapi": "3.1.0",
-        "info": {
-            "title": "Runway API",
-            "version": env!("CARGO_PKG_VERSION"),
-            "description": "Self-hosted deployment platform. Auth: Bearer ak_ for /api/v1, rw_ deploy token for /api/deploy, GitHub App signature for webhooks.",
-        },
-        "servers": [{ "url": "/" }],
-        "paths": Value::Object(paths),
-    }))
-    .into_response()
+    Json(crate::api_surface::openapi_document()).into_response()
 }
 
 #[cfg(test)]

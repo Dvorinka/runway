@@ -42,7 +42,7 @@ export function CompareStage({ before, after }: { before: Side; after: Side }) {
   const roll = drag ? undefined : "360ms cubic-bezier(0.2, 0.7, 0.2, 1)";
   const site = (s: Side) => (
     <div className={cn("mx-auto h-full", device === "phone" && "w-[300px] max-w-[70%]")}>
-      <SiteThumb deploymentId={s.deploymentId} label={s.label} scripts pageWidth={device === "phone" ? 390 : 1280} />
+      <SiteThumb deploymentId={s.deploymentId} label={s.label} pageWidth={device === "phone" ? 390 : 1280} />
     </div>
   );
 

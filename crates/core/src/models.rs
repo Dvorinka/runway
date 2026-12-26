@@ -628,6 +628,7 @@ pub struct ApiKey {
     pub token: String,
     pub status: String,
     pub last_used_at: Option<DateTime<Utc>>,
+    pub last_connected_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     /// NULL = global key (today's behaviour); otherwise bound to a project.
     pub project_id: Option<String>,

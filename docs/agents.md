@@ -11,10 +11,13 @@ three front doors.
 
 ## CLI
 
+Full command reference: [cli.md](cli.md). Quick map:
+
 ```bash
-runway login                      # browser or API-key auth
-runway link [--force]             # link cwd → project (.runway/project.json + .runway/AGENTS.md)
-runway deploy --follow            # upload source, stream build logs
+runway login --profile work --server https://runway.example.com   # or --token-stdin / RUNWAY_TOKEN
+runway profile list               # multi-server profiles (active profile in ~/.config/runway/config.json)
+runway link [--force]             # link cwd -> project (.runway/project.json + .runway/AGENTS.md)
+runway deploy --yes --follow      # upload source, stream build logs
 runway deploy --root ../..        # monorepo: pack the repo root; project
                                   # config.root_directory picks the app subtree
 runway inspect <deployment-id> --json  # status, preview URL, current and previous targets
@@ -24,13 +27,13 @@ runway logs --follow              # runtime logs (deployment)
 runway logs --project             # merged tail across recent deployments
 runway stats                      # live CPU/mem/net snapshot
 runway usage [--days 30]          # deploy counts, build time, artifact/image/bandwidth bytes
-runway env set KEY=value          # env vars
+runway env set KEY=value --yes    # env vars (previews unless --yes)
 runway env pull                   # .env.local from project (decrypted)
 runway env diff prod staging      # key-presence diff between environments
 runway domains add app.example.com
 runway domains assign-cf app.example.com
-runway promote --diff             # env/config key changes a promotion would make
-runway rollback                   # instant alias re-point to previous deploy
+runway deployment promote --dry-run   # env/config key changes a promotion would make
+runway rollback --yes             # instant alias re-point to previous deploy
 runway open                       # current deployment URL
 runway nodes ls                   # remote Docker nodes + status
 runway nodes add --command        # print the one-line enroll command
@@ -55,37 +58,49 @@ runway deps [--json]                  # live dependency/self-sufficiency report 
 runway doctor --deps [--json]         # preflight plus dependency probes
 ```
 
-`--json` on the read commands (`projects`, `deployments`, `env`,
-`domains`, `cron`, `nodes`, `whoami`, `status`, `stats`, `inspect`, `audit`) prints the raw API
-payload for scripts. Destructive commands (`nodes rm`,
-`domains remove`, `cron rm`, `service disable --purge`, `service objects rm`)
-ask for typed confirmation on a TTY and require `--yes` when piped. When a
-delete hits the `409 requires_confirmation` gate the CLI prints the affected
-dependents, then asks again (or requires `--yes` non-interactively) before
-retrying with `?confirm=true`. `runway link` also writes
-`.runway/AGENTS.md` (skipped when present unless `--force`).
+`--json` on every read noun prints the stable API payload. Exit codes: 0 ok,
+1 usage/other, 2 auth/config/confirmation, 3 not found, 4 conflict, 5 rate
+limited, 6 server/network. Destructive commands require `--yes` when piped;
+risky commands (`deploy`, `promote`, `rollback`, `env set/unset/push`,
+`deployment create`, `reconcile`) preview first and require `--yes`. `runway
+link` also writes `.runway/AGENTS.md` (skipped when present unless `--force`).
+`runway mcp install <claude|codex|cursor|opencode|vscode>` previews and merges
+client config, and `runway mcp serve` bridges stdio MCP to `/api/mcp`.
 
-Auth config: `~/.config/runway`. Install via release tarball, the npm
-wrapper (`npm i -g @tdvorakdev/runway`), or Homebrew
-(`homebrew/runway.rb`).
+Auth config: `$XDG_CONFIG_HOME/runway/config.json` or `~/.config/runway/config.json`
+(profiles map, atomic 0600 writes; `RUNWAY_SERVER` / `RUNWAY_TOKEN` override).
+Install via release tarball, the npm wrapper (`npm i -g @tdvorakdev/runway`),
+or Homebrew (`homebrew/runway.rb`).
 
 ## API keys
 
-Settings → API keys mint `ak_` tokens (optional `project_id` and
-`scopes`: `read`, `deploy`, `env`, `manage`; empty = full access). Use
-as `Authorization: Bearer ak_…` against `/api/v1/*`. Deploy tokens
-(`dp_`) authenticate push-to-deploy CI without full account access.
-Restricted `ak_` keys fail closed on unlisted routes and cannot mint
-keys or call `/api/mcp`.
+Settings or the Connect page mint `ak_` tokens. New keys default to
+`scopes: ["read"]`; add `deploy`, `env` and `manage` explicitly for writes
+(or pass all four for full project access). Use as `Authorization: Bearer
+ak_...` against `/api/v1/*` and `/api/mcp`. Deploy tokens (`dp_`)
+authenticate push-to-deploy CI without account access. Restricted `ak_` keys
+fail closed on unlisted routes, cannot mint keys, can list only projects,
+deployments and notifications within their project scope, and call MCP with
+the same scope and project enforcement as REST. Every successful write by an
+API key records `agent.write` (REST/CLI) or `mcp.write` (MCP tool) in the
+audit log with the key id and name.
 
 ## MCP
 
-`POST /api/mcp` speaks JSON-RPC 2.0 (`initialize` / `tools/list` /
-`tools/call`). Tool surface:
+`POST /api/mcp` speaks JSON-RPC 2.0 Streamable HTTP (`initialize`,
+`tools/list`, `tools/call`, `prompts/list`, `prompts/get`,
+`resources/list`, `resources/templates/list`, `resources/read`, `ping`,
+notifications, `DELETE` session teardown), authenticated with the same
+`Authorization: Bearer ak_...` key as REST. `runway mcp serve` exposes the
+same server over stdio. See [mcp.md](mcp.md) for install, the 31 task-shaped
+tools, resources (`docs`, deployment manifests and logs), 3 workflow prompts,
+confirm previews, untrusted-data marking, audit and truncation.
 
-Also: `runway doctor [--json] [--deps]` (API/auth/link preflight, with
-optional live dependency probes) and `runway deploy --dry-run` (resolved
-plan JSON, nothing deployed).
+Aliases: the Phase 1 tool names (`list_projects`, `get_project_usage`,
+`list_env`, `set_env`, `list_domains`, `list_cron_jobs`, `list_audit`,
+`export_audit`, etc.) remain callable for one release and resolve to the
+consolidated tools. Deploy-hook creation and service token rotation stay on
+the CLI/dashboard so one-time secrets are never returned over MCP.
 
 ## api/ functions
 

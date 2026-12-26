@@ -225,7 +225,7 @@ function GithubApp() {
 }
 
 const KEY_ACCESS = [
-  { value: "", label: "Full access" },
+  { value: "read,deploy,env,manage", label: "Full access" },
   { value: "read,deploy", label: "Read and deploy" },
   { value: "read", label: "Read only" },
 ];
@@ -235,7 +235,7 @@ function ApiKeys() {
   const [name, setName] = useState("");
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [projectId, setProjectId] = useState("");
-  const [access, setAccess] = useState("");
+  const [access, setAccess] = useState("read");
   const [created, setCreated] = useState<{ id: string; token: string } | null>(null);
   const [error, setError] = useState("");
 
@@ -252,7 +252,7 @@ function ApiKeys() {
     e.preventDefault();
     setError("");
     try {
-      const res = await api.createApiKey(name.trim(), projectId || undefined, access ? access.split(",") : []);
+      const res = await api.createApiKey(name.trim(), projectId || undefined, (access || "read").split(","));
       setCreated(res);
       setName("");
       load();
@@ -264,7 +264,7 @@ function ApiKeys() {
   return (
     <Card className="p-5">
       <SectionHead title="API keys">
-        Personal access tokens for the REST API and CLI (<code className="font-mono text-[0.94em]">runway login --key</code>).
+        Personal access tokens for the REST API, CLI and MCP. Tokens are read-only unless you add write scopes; pass them with <code className="font-mono text-[0.94em]">--token-stdin</code> or <code className="font-mono text-[0.94em]">RUNWAY_TOKEN</code>. <a href="/connect" className="font-medium text-brand-ink underline underline-offset-2">Connect an agent</a>.
       </SectionHead>
       <form onSubmit={create} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_170px_170px_auto]">
         <Input
@@ -278,7 +278,7 @@ function ApiKeys() {
           onChange={setProjectId}
           options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
         />
-        <ComboBox value={access} onChange={setAccess} options={KEY_ACCESS} />
+        <ComboBox value={access || "read"} onChange={setAccess} options={KEY_ACCESS} />
         <Button type="submit">
           Create key
         </Button>
@@ -317,7 +317,10 @@ function ApiKeys() {
                 {k.last_used_at ? `, last used ${timeAgo(k.last_used_at)}` : ", never used"}
                 {(k.project_id || k.scopes.length > 0) &&
                   `. Limited to ${k.project_id ? projectName(k.project_id) : "all projects"}: ${
-                    KEY_ACCESS.find((a) => a.value === k.scopes.join(","))?.label.toLowerCase() ?? k.scopes.join(", ")
+                    (k.scopes.length === 0
+                      ? "Full access"
+                      : KEY_ACCESS.find((a) => a.value === k.scopes.join(","))?.label ?? k.scopes.join(", ")
+                    ).toLowerCase()
                   }`}
               </div>
             </div>

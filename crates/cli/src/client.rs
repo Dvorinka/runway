@@ -7,12 +7,47 @@ use anyhow::{bail, Context};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Serialize, Deserialize, Default)]
-pub struct CliConfig {
-    /// Instance base URL, e.g. "https://runway.example.com".
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+pub struct Profile {
     pub server: Option<String>,
-    /// `ak_` API key from `runway bootstrap` or the dashboard.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct CliConfig {
+    /// Legacy single-server fields, mirrored from the active profile.
+    #[serde(default)]
+    pub server: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default)]
+    pub profiles: std::collections::BTreeMap<String, Profile>,
+    #[serde(default)]
+    pub active_profile: Option<String>,
+}
+
+static PROFILE_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// The global `--profile` flag wins over RUNWAY_PROFILE, which wins over the
+/// stored active profile, which defaults to `default`.
+pub fn set_profile_override(name: &str) {
+    let _ = PROFILE_OVERRIDE.set(name.to_string());
+}
+
+pub fn active_profile_name(cfg: &CliConfig) -> String {
+    if let Some(name) = PROFILE_OVERRIDE.get() {
+        return name.clone();
+    }
+    if let Ok(name) = std::env::var("RUNWAY_PROFILE") {
+        if !name.trim().is_empty() {
+            return name.trim().to_string();
+        }
+    }
+    cfg.active_profile
+        .clone()
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or_else(|| "default".to_string())
 }
 
 /// Link file written by `runway link` into `<cwd>/.runway/project.json`.
@@ -43,13 +78,186 @@ pub fn load_config() -> CliConfig {
         .unwrap_or_default()
 }
 
+/// Atomic write: temp file in the same directory, mode 0600, then rename.
 pub fn save_config(cfg: &CliConfig) -> anyhow::Result<()> {
     let path = config_path();
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+    let dir = path.parent().context("config path has no parent")?;
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!(".config.json.tmp-{}", std::process::id()));
+    std::fs::write(&tmp, serde_json::to_string_pretty(cfg)?)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
     }
-    std::fs::write(&path, serde_json::to_string_pretty(cfg)?)?;
+    std::fs::rename(&tmp, &path)?;
     Ok(())
+}
+
+fn profile_for<'a>(cfg: &'a CliConfig, name: &str) -> Option<&'a Profile> {
+    if let Some(p) = cfg.profiles.get(name) {
+        return Some(p);
+    }
+    if name == "default" && (cfg.server.is_some() || cfg.key.is_some()) {
+        // Legacy single-server config.
+        return None;
+    }
+    None
+}
+
+/// Save (or replace) a named profile and make it active. Existing profiles
+/// stay untouched. The legacy top-level fields mirror the active profile.
+pub fn save_profile(name: &str, server: &str, key: &str) -> anyhow::Result<()> {
+    let mut cfg = load_config();
+    if cfg.profiles.is_empty() && (cfg.server.is_some() || cfg.key.is_some()) {
+        cfg.profiles.insert(
+            "default".into(),
+            Profile {
+                server: cfg.server.clone(),
+                key: cfg.key.clone(),
+            },
+        );
+    }
+    let profile = Profile {
+        server: Some(server.trim_end_matches('/').to_string()),
+        key: Some(key.to_string()),
+    };
+    cfg.profiles.insert(name.to_string(), profile.clone());
+    cfg.active_profile = Some(name.to_string());
+    cfg.server = profile.server.clone();
+    cfg.key = profile.key.clone();
+    save_config(&cfg)
+}
+
+pub fn use_profile(name: &str) -> anyhow::Result<(String, String)> {
+    let mut cfg = load_config();
+    let (server, key) = profile_credentials(&cfg, name)?;
+    cfg.active_profile = Some(name.to_string());
+    cfg.server = Some(server.clone());
+    cfg.key = Some(key.clone());
+    save_config(&cfg)?;
+    Ok((server, key))
+}
+
+pub fn delete_profile(name: &str) -> anyhow::Result<bool> {
+    let mut cfg = load_config();
+    if name == "default" {
+        anyhow::bail!("the default profile cannot be deleted");
+    }
+    let removed = cfg.profiles.remove(name).is_some();
+    if cfg.active_profile.as_deref() == Some(name) {
+        cfg.active_profile = Some("default".into());
+        if let Some(p) = cfg.profiles.get("default") {
+            cfg.server = p.server.clone();
+            cfg.key = p.key.clone();
+        }
+    }
+    save_config(&cfg)?;
+    Ok(removed)
+}
+
+fn profile_credentials(cfg: &CliConfig, name: &str) -> anyhow::Result<(String, String)> {
+    let profile = profile_for(cfg, name);
+    let profile_server = profile.and_then(|p| p.server.clone());
+    let profile_key = profile.and_then(|p| p.key.clone());
+    let server = if name == "default" {
+        profile_server.or_else(|| cfg.server.clone())
+    } else {
+        profile_server
+    };
+    let key = if name == "default" {
+        profile_key.or_else(|| cfg.key.clone())
+    } else {
+        profile_key
+    };
+    let Some(server) = server.filter(|s| !s.trim().is_empty()) else {
+        anyhow::bail!(
+            "profile '{name}' has no server — run `runway login --profile {name} --server <url>`"
+        );
+    };
+    let Some(key) = key.filter(|s| !s.trim().is_empty()) else {
+        anyhow::bail!(
+            "profile '{name}' has no token — run `runway login --profile {name}`, set RUNWAY_TOKEN, or pipe a token with --token-stdin"
+        );
+    };
+    Ok((server, key))
+}
+
+/// Resolve credentials: explicit env overrides (RUNWAY_SERVER/RUNWAY_TOKEN),
+/// then the selected profile, then the active profile. Never logs the token.
+pub fn resolve_credentials() -> anyhow::Result<(String, String, String)> {
+    let cfg = load_config();
+    let name = active_profile_name(&cfg);
+    let env_server = std::env::var("RUNWAY_SERVER")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("RUNWAY_URL")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        });
+    let env_key = std::env::var("RUNWAY_TOKEN")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("RUNWAY_API_KEY")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        })
+        .or_else(|| {
+            std::env::var("RUNWAY_KEY")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        });
+    if let (Some(server), Some(key)) = (env_server.clone(), env_key.clone()) {
+        return Ok((server.trim_end_matches('/').to_string(), key, name));
+    }
+    let (stored_server, stored_key) = profile_credentials(&cfg, &name).unwrap_or_else(|e| {
+        // Environment may supply one half; report the missing half clearly.
+        if env_key.is_some() || env_server.is_some() {
+            (String::new(), String::new())
+        } else {
+            eprintln!("{e}");
+            (String::new(), String::new())
+        }
+    });
+    let server = env_server.unwrap_or(stored_server);
+    let key = env_key.unwrap_or(stored_key);
+    if server.trim().is_empty() || key.trim().is_empty() {
+        anyhow::bail!(
+            "not logged in to profile '{name}' — run `runway login --server <url>` (email/password or --token-stdin), set RUNWAY_TOKEN, or pass `--profile <name>`"
+        );
+    }
+    Ok((server.trim_end_matches('/').to_string(), key, name))
+}
+
+pub fn profile_list() -> Vec<(String, String, bool)> {
+    let cfg = load_config();
+    let active = active_profile_name(&cfg);
+    let mut names: std::collections::BTreeSet<String> = cfg.profiles.keys().cloned().collect();
+    if cfg.profiles.is_empty() && (cfg.server.is_some() || cfg.key.is_some()) {
+        names.insert("default".into());
+    }
+    if names.is_empty() {
+        names.insert("default".into());
+    }
+    names
+        .into_iter()
+        .map(|name| {
+            let server = profile_for(&cfg, &name)
+                .and_then(|p| p.server.clone())
+                .or_else(|| {
+                    if name == "default" {
+                        cfg.server.clone()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_default();
+            let is_active = name == active;
+            (name, server, is_active)
+        })
+        .collect()
 }
 
 /// Resolve `path` (relative to CWD) for `.runway/project.json`.
@@ -84,12 +292,9 @@ pub struct Client {
 }
 
 impl Client {
-    /// Build from saved config; errors when `login` hasn't run.
+    /// Build from the active profile or RUNWAY_SERVER / RUNWAY_TOKEN env.
     pub fn from_config() -> anyhow::Result<Self> {
-        let cfg = load_config();
-        let (Some(server), Some(key)) = (cfg.server, cfg.key) else {
-            bail!("not logged in — run `runway login --server <url> --key <ak_...>`");
-        };
+        let (server, key, _profile) = resolve_credentials()?;
         Ok(Self::new(&server, &key))
     }
 
@@ -152,6 +357,16 @@ impl Client {
     pub async fn patch(&self, path: &str, body: &Value) -> anyhow::Result<Value> {
         Self::decode(
             self.req(reqwest::Method::PATCH, path)
+                .json(body)
+                .send()
+                .await?,
+        )
+        .await
+    }
+
+    pub async fn put(&self, path: &str, body: &Value) -> anyhow::Result<Value> {
+        Self::decode(
+            self.req(reqwest::Method::PUT, path)
                 .json(body)
                 .send()
                 .await?,

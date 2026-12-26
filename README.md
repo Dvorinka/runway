@@ -11,7 +11,7 @@
 
 Runway is an open-source, self-hosted alternative to Vercel. Connect a repository and every push is built, gets its own URL, and goes live over HTTPS on your own machine. All it needs is a server with Docker.
 
-[Install](#install) · [Showcase](#showcase) · [Capabilities](#capabilities) · [Architecture](#architecture) · [External dependencies](#external-dependencies) · [CLI](#from-the-terminal) · [Agents](#from-an-agent) · [Docs](docs/README.md) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/Dvorinka/runway/releases)
+[Install](#install) · [Showcase](#showcase) · [Capabilities](#capabilities) · [Architecture](#architecture) · [External dependencies](#external-dependencies) · [CLI](#from-the-terminal) · [Agents](#from-an-agent) · [CLI docs](docs/cli.md) · [MCP docs](docs/mcp.md) · [API coverage](docs/api-coverage.md) · [Docs](docs/README.md) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/Dvorinka/runway/releases)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase-hero-dark.webp">
@@ -111,7 +111,7 @@ To deploy from GitHub, open **Settings > GitHub App** and register the app with 
 | Observe and monitor | Built-in analytics without IP addresses, Core Web Vitals from visitors, runtime logs, deployment timeline, status pages, notifications and activity log |
 | Execution | Docker or BuildKit builds, preset runner images, remote Docker nodes over mTLS, optional KERN executor per team, `runner-overrides.json` image overrides |
 | Teams and access | Owner, admin and member roles, emailed invites, sign-up allowlist, scoped API keys, deploy tokens and two-factor authentication |
-| Agents and automation | MCP server at `/api/mcp`, REST API described at `/api/v1/openapi.json`, `runway` CLI, and the embedded docs at `/docs` |
+| Agents and automation | Task-shaped MCP server over Streamable HTTP at `/api/mcp` and stdio via `runway mcp serve`, checked-in OpenAPI at `/api/v1/openapi.json`, full `runway` CLI, Connect page with scoped keys and client configs, and embedded docs at `/docs` |
 
 ## Architecture
 
@@ -131,18 +131,18 @@ Postgres and Docker are required. Optional integrations and every external conta
 ## From the terminal
 
 ```bash
-runway login
-runway link              # connect this folder to a project
-runway deploy --follow   # upload, build and stream the logs
-runway rollback          # back to the previous deployment
-runway env pull          # write .env.local
+runway login --server https://runway.example.com        # or --token-stdin / RUNWAY_TOKEN
+runway link                                             # connect this folder to a project
+runway deploy --yes --follow                            # upload, build and stream the logs
+runway rollback --yes                                   # back to the previous deployment
+runway env pull                                         # write .env.local
 ```
 
-Get the CLI from the [latest release](https://github.com/Dvorinka/runway/releases/latest) for Linux and macOS. The same `runway` binary runs the server with `runway serve`.
+Get the CLI from the [latest release](https://github.com/Dvorinka/runway/releases/latest) for Linux and macOS. The same `runway` binary runs the server with `runway serve`. Full command reference and exit codes: [docs/cli.md](docs/cli.md).
 
 ## From an agent
 
-Runway has a built-in MCP server at `/api/mcp` and a REST API described at `/api/v1/openapi.json`. Both take an API key that can be limited to one project and to read, deploy, env or manage scopes. See [agents](docs/agents.md).
+Runway has a built-in MCP server over Streamable HTTP at `/api/mcp` and stdio via `runway mcp serve`, plus a REST API described at `/api/v1/openapi.json`. API keys are scoped to `read` by default, optionally pinned to one project, and can opt into `deploy`, `env` or `manage`. The dashboard **Connect** page creates a key, copies configs for Claude Code, Codex, Cursor, OpenCode and VS Code, and shows when each agent last connected. The generated [API coverage map](docs/api-coverage.md) tracks every operation; see [MCP reference](docs/mcp.md), [CLI reference](docs/cli.md) and [agents](docs/agents.md).
 
 ## Not included
 

@@ -42,7 +42,9 @@ async fn test_state() -> (AppState, Settings) {
     std::env::set_var("DATA_DIR", &data_dir);
 
     let settings = Settings::from_env().expect("test settings");
-    let db = runway_core::db::connect(&settings).await.expect("db connect");
+    let db = runway_core::db::connect(&settings)
+        .await
+        .expect("db connect");
     runway_core::db::migrate(&db).await.expect("migrations");
     let crypto = Crypto::new(&settings.encryption_key).expect("crypto");
     let bus = EventBus::new();
@@ -256,12 +258,7 @@ async fn scoped_key_cannot_read_session_cached_other_project_data() {
     assert_eq!(names(&projects_a), vec![project_a.clone()]);
     assert_ne!(etag_a, session_etag);
 
-    let (st, _, deps_a, _) = get(
-        &client,
-        &format!("{base}/api/v1/deployments"),
-        &auth_a,
-    )
-    .await;
+    let (st, _, deps_a, _) = get(&client, &format!("{base}/api/v1/deployments"), &auth_a).await;
     assert_eq!(st, StatusCode::OK);
     let dep_a_projects: Vec<String> = deps_a["deployments"]
         .as_array()
@@ -271,12 +268,7 @@ async fn scoped_key_cannot_read_session_cached_other_project_data() {
         .collect();
     assert_eq!(dep_a_projects, vec![project_a.clone()]);
 
-    let (st, _, notifs_a, _) = get(
-        &client,
-        &format!("{base}/api/v1/notifications"),
-        &auth_a,
-    )
-    .await;
+    let (st, _, notifs_a, _) = get(&client, &format!("{base}/api/v1/notifications"), &auth_a).await;
     assert_eq!(st, StatusCode::OK);
     let notif_a_projects: Vec<String> = notifs_a["notifications"]
         .as_array()
@@ -288,8 +280,7 @@ async fn scoped_key_cannot_read_session_cached_other_project_data() {
 
     // 3. Project-B-scoped key reads only B, and the session still reads both.
     let auth_b = format!("Bearer {key_b}");
-    let (_, _, projects_b, _) =
-        get(&client, &format!("{base}/api/v1/projects"), &auth_b).await;
+    let (_, _, projects_b, _) = get(&client, &format!("{base}/api/v1/projects"), &auth_b).await;
     assert_eq!(names(&projects_b), vec![project_b.clone()]);
 
     let (_, _, session_again, session_etag_2) =

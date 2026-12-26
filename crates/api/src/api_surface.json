@@ -1,0 +1,1666 @@
+[
+ {
+  "method": "GET",
+  "path": "/health",
+  "summary": "Liveness probe",
+  "cli": "runway doctor",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/llms.txt",
+  "summary": "Llms txt",
+  "cli": "",
+  "mcp": "",
+  "excluded": "agent documentation endpoint (generated llms.txt)"
+ },
+ {
+  "method": "GET",
+  "path": "/llms-full.txt",
+  "summary": "Llms full",
+  "cli": "",
+  "mcp": "",
+  "excluded": "agent documentation endpoint (concatenated docs)"
+ },
+ {
+  "method": "GET",
+  "path": "/docs.json",
+  "summary": "Docs json",
+  "cli": "",
+  "mcp": "",
+  "excluded": "agent documentation endpoint (doc index)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/login",
+  "summary": "Email + password sign-in {email, password}",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/register",
+  "summary": "Create account {email, password, username?} - allowlist-gated",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/logout",
+  "summary": "Destroy session",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/providers",
+  "summary": "Providers",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/email/login",
+  "summary": "Email login",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/email/resend",
+  "summary": "Email resend",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/email/verify",
+  "summary": "Email verify",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/me",
+  "summary": "Current user",
+  "cli": "runway whoami",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/auth/me",
+  "summary": "Update me",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/auth/me",
+  "summary": "Delete me",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/password",
+  "summary": "Change password",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/totp/enroll",
+  "summary": "Totp enroll",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/totp/verify",
+  "summary": "Totp verify",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/totp/challenge",
+  "summary": "Totp challenge",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/totp/disable",
+  "summary": "Totp disable",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/auth/avatar",
+  "summary": "Put user",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/auth/avatar",
+  "summary": "Delete user",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/avatars/{kind}/{id}",
+  "summary": "Get",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/oauth/{provider}",
+  "summary": "Authorize",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/oauth/{provider}/callback",
+  "summary": "Callback",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/oidc",
+  "summary": "Authorize",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/oidc/callback",
+  "summary": "Callback",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/oidc/info",
+  "summary": "Info",
+  "cli": "",
+  "mcp": "",
+  "excluded": "auth/session plumbing"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/admin/allowlist",
+  "summary": "List allowlist",
+  "cli": "runway admin allowlist list",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/admin/allowlist",
+  "summary": "Add allowlist rule",
+  "cli": "runway admin allowlist add",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/admin/allowlist/{id}",
+  "summary": "Delete allowlist rule",
+  "cli": "runway admin allowlist remove --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/admin/jobs",
+  "summary": "List jobs",
+  "cli": "runway admin jobs list",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/admin/jobs",
+  "summary": "Prune jobs",
+  "cli": "runway admin jobs prune --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/admin/jobs/{id}/retry",
+  "summary": "Retry job",
+  "cli": "runway admin jobs retry",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/admin/system",
+  "summary": "Docker disk-usage inventory (superadmin)",
+  "cli": "runway admin system",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/admin/dependencies",
+  "summary": "Live dependency/self-sufficiency report (superadmin)",
+  "cli": "runway deps",
+  "mcp": "get_platform_status",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/admin/nodes",
+  "summary": "List nodes",
+  "cli": "runway admin nodes list",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/admin/nodes",
+  "summary": "Create node",
+  "cli": "runway admin nodes add",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/admin/nodes/{id}",
+  "summary": "Delete node",
+  "cli": "runway admin nodes remove --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/admin/nodes/{id}/health",
+  "summary": "Check node",
+  "cli": "runway admin nodes health",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/admin/nodes/{id}/approve",
+  "summary": "Approve node",
+  "cli": "runway nodes approve",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/admin/nodes/{id}/tls",
+  "summary": "Provision node tls",
+  "cli": "runway admin nodes tls set",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/admin/nodes/{id}/tls",
+  "summary": "Clear node tls",
+  "cli": "runway admin nodes tls clear --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/admin/nodes/tokens",
+  "summary": "List node tokens",
+  "cli": "runway nodes token ls",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/admin/nodes/tokens",
+  "summary": "Create node token",
+  "cli": "runway admin nodes tokens create",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/admin/nodes/tokens/{id}",
+  "summary": "Revoke node token",
+  "cli": "runway nodes token rm",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/nodes/checkin",
+  "summary": "Node checkin",
+  "cli": "",
+  "mcp": "",
+  "excluded": "runner/agent node enrollment protocol"
+ },
+ {
+  "method": "GET",
+  "path": "/install-node.sh",
+  "summary": "Node install script",
+  "cli": "",
+  "mcp": "",
+  "excluded": "runner/agent node enrollment protocol"
+ },
+ {
+  "method": "POST",
+  "path": "/api/github/webhook",
+  "summary": "GitHub App webhook (push + pull_request)",
+  "cli": "",
+  "mcp": "",
+  "excluded": "webhook receiver (inbound provider event)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/deploy-hook/{token}",
+  "summary": "Unauthenticated deploy trigger - the hook token is the credential",
+  "cli": "",
+  "mcp": "",
+  "excluded": "webhook receiver (public deploy hook trigger)"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/github/app/status",
+  "summary": "GitHub App registration status",
+  "cli": "runway git github-app status",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/github/app/register",
+  "summary": "Start GitHub App manifest registration (admin)",
+  "cli": "runway git github-app register",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/github/app/callback",
+  "summary": "GitHub App manifest callback (admin)",
+  "cli": "",
+  "mcp": "",
+  "excluded": "browser OAuth manifest callback"
+ },
+ {
+  "method": "POST",
+  "path": "/api/gitea/webhook",
+  "summary": "Gitea webhook",
+  "cli": "",
+  "mcp": "",
+  "excluded": "webhook receiver (inbound provider event)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/forgejo/webhook",
+  "summary": "Forgejo webhook",
+  "cli": "",
+  "mcp": "",
+  "excluded": "webhook receiver (inbound provider event)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/gitlab/webhook",
+  "summary": "Gitlab webhook",
+  "cli": "",
+  "mcp": "",
+  "excluded": "webhook receiver (inbound provider event)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/bitbucket/webhook",
+  "summary": "Bitbucket webhook",
+  "cli": "",
+  "mcp": "",
+  "excluded": "webhook receiver (inbound provider event)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/git/{provider}/connect",
+  "summary": "Connect",
+  "cli": "runway git connect",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/git/{provider}/connections",
+  "summary": "List connections",
+  "cli": "runway git connections",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/git/{provider}/connections/{conn_id}",
+  "summary": "Delete connection",
+  "cli": "runway git disconnect --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/git/{provider}/connections/{conn_id}/repos",
+  "summary": "List repos",
+  "cli": "runway git repos",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/git/{provider}/connections/{conn_id}/branches/{*full}",
+  "summary": "List branches",
+  "cli": "runway git branches",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/github/installations",
+  "summary": "List GitHub App installations",
+  "cli": "runway git installations",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/github/installations/{id}/repos",
+  "summary": "List repos for an installation",
+  "cli": "runway git installation-repos",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects",
+  "summary": "List accessible projects",
+  "cli": "runway project list",
+  "mcp": "search_projects",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects",
+  "summary": "Create project {name, repo_id, repo_full_name, installation_id, branch?, preset?, config?} - preset auto-detected when omitted",
+  "cli": "runway project create",
+  "mcp": "create_project",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}",
+  "summary": "Project details",
+  "cli": "runway project show",
+  "mcp": "get_project",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/projects/{id}",
+  "summary": "Update name/branch/config/environments",
+  "cli": "runway project update",
+  "mcp": "update_project",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}",
+  "summary": "Delete project",
+  "cli": "runway project delete --yes",
+  "mcp": "delete_project",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/site-toolbar",
+  "summary": "Site toolbar",
+  "cli": "",
+  "mcp": "",
+  "excluded": "edge toolbar runtime"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/site-toolbar/handshake",
+  "summary": "Handshake",
+  "cli": "",
+  "mcp": "",
+  "excluded": "edge toolbar runtime"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/site-toolbar/authorize",
+  "summary": "Authorize",
+  "cli": "",
+  "mcp": "",
+  "excluded": "edge toolbar runtime"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/site-toolbar/launch",
+  "summary": "Launch",
+  "cli": "",
+  "mcp": "",
+  "excluded": "edge toolbar runtime"
+ },
+ {
+  "method": "GET",
+  "path": "/runway-toolbar-handshake.js",
+  "summary": "Handshake js",
+  "cli": "",
+  "mcp": "",
+  "excluded": "edge toolbar runtime"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/protection/bypass-secret",
+  "summary": "Get bypass secret",
+  "cli": "runway project bypass-secret",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/protection/bypass-secret/rotate",
+  "summary": "Rotate bypass secret",
+  "cli": "runway project rotate-bypass-secret --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}/avatar",
+  "summary": "Put project",
+  "cli": "",
+  "mcp": "",
+  "excluded": "dashboard avatar upload"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/avatar",
+  "summary": "Delete project",
+  "cli": "",
+  "mcp": "",
+  "excluded": "dashboard avatar upload"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/env",
+  "summary": "List env vars (values masked)",
+  "cli": "runway env list",
+  "mcp": "get_env",
+  "excluded": ""
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}/env",
+  "summary": "Replace all env vars [{key, value, environment?}]",
+  "cli": "runway env push --yes",
+  "mcp": "manage_env",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/projects/{id}/env",
+  "summary": "Upsert/delete individual vars [{key, value?, environment?, delete?}]",
+  "cli": "runway env set --yes",
+  "mcp": "manage_env",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/usage",
+  "summary": "Project usage metering (?days=1..365)",
+  "cli": "runway usage",
+  "mcp": "get_project_insights",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/deploy-tokens",
+  "summary": "Mint rw_ deploy token {name, environment_id?}",
+  "cli": "runway project deploy-token create",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/deploy-tokens/{token_id}",
+  "summary": "Delete deploy token",
+  "cli": "runway project deploy-token delete --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/domains",
+  "summary": "List custom domains",
+  "cli": "runway domains list",
+  "mcp": "manage_domain",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/domains",
+  "summary": "Add domain {hostname, type?, environment_id?}",
+  "cli": "runway domains add",
+  "mcp": "manage_domain",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/domains/{domain_id}/verify",
+  "summary": "Verify domain",
+  "cli": "runway domains verify",
+  "mcp": "manage_domain",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/domains/{domain_id}/assign-cloudflare",
+  "summary": "One-click Cloudflare DNS + tunnel ingress",
+  "cli": "runway domains assign-cf",
+  "mcp": "manage_domain",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/domains/{domain_id}",
+  "summary": "Remove domain (cleans CF DNS + tunnel ingress)",
+  "cli": "runway domains remove --yes",
+  "mcp": "manage_domain",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/deployments",
+  "summary": "List deployments for a project (?limit)",
+  "cli": "runway deployment list",
+  "mcp": "search_deployments",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/deployments",
+  "summary": "Create a deployment from latest branch commit",
+  "cli": "runway deployment create",
+  "mcp": "deploy_project",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/environments/{env_id}/rollback",
+  "summary": "Roll back an environment to its previous deployment",
+  "cli": "runway rollback --yes",
+  "mcp": "rollback_environment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/webhooks",
+  "summary": "List project webhooks",
+  "cli": "runway webhook list",
+  "mcp": "manage_webhook",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/webhooks",
+  "summary": "Create webhook {name, url, secret?, events?}",
+  "cli": "runway webhook create",
+  "mcp": "manage_webhook",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/cron",
+  "summary": "List cron jobs with last_status and last_error",
+  "cli": "runway cron list",
+  "mcp": "manage_cron",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/cron",
+  "summary": "Create cron job {name, schedule, kind?: deploy|http, branch?, http_path?, http_method?, secret?}. kind=http returns the signing secret once",
+  "cli": "runway cron add",
+  "mcp": "manage_cron",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/projects/{id}/cron/{job_id}",
+  "summary": "Enable or pause a cron job {enabled}",
+  "cli": "runway cron enable",
+  "mcp": "manage_cron",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/cron/{job_id}",
+  "summary": "Delete a cron job",
+  "cli": "runway cron rm --yes",
+  "mcp": "manage_cron",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/redirects",
+  "summary": "List redirects",
+  "cli": "runway redirect list",
+  "mcp": "manage_redirect",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/redirects",
+  "summary": "Create redirect",
+  "cli": "runway redirect create",
+  "mcp": "manage_redirect",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/projects/{id}/redirects/{rid}",
+  "summary": "Patch redirect",
+  "cli": "runway redirect update",
+  "mcp": "manage_redirect",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/redirects/{rid}",
+  "summary": "Delete redirect",
+  "cli": "runway redirect delete --yes",
+  "mcp": "manage_redirect",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/status/{slug}",
+  "summary": "Status page",
+  "cli": "",
+  "mcp": "",
+  "excluded": "public status page (browser surface)"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/status/{slug}/badge",
+  "summary": "Status badge",
+  "cli": "",
+  "mcp": "",
+  "excluded": "public status badge (browser surface)"
+ },
+ {
+  "method": "POST",
+  "path": "/_runway-rum",
+  "summary": "Beacon",
+  "cli": "",
+  "mcp": "",
+  "excluded": "browser analytics/rum ingest beacon"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/toolbar/loader.js",
+  "summary": "Loader js",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/toolbar/toolbar.css",
+  "summary": "Toolbar css",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/toolbar/state",
+  "summary": "State",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/toolbar/logs",
+  "summary": "Logs",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "POST",
+  "path": "/_runway/toolbar/exchange",
+  "summary": "Exchange",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/toolbar/login",
+  "summary": "Login",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/toolbar/callback",
+  "summary": "Callback",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "POST",
+  "path": "/_runway/toolbar/redeploy",
+  "summary": "Redeploy",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "POST",
+  "path": "/_runway/toolbar/rollback",
+  "summary": "Rollback",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "POST",
+  "path": "/_runway/toolbar/reconcile",
+  "summary": "Reconcile",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "POST",
+  "path": "/_runway/toolbar/logout",
+  "summary": "Logout",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/config",
+  "summary": "Config",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/kv",
+  "summary": "Kv list",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/kv/{*key}",
+  "summary": "Kv get",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "PUT",
+  "path": "/_runway/kv/{*key}",
+  "summary": "Kv put",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "DELETE",
+  "path": "/_runway/kv/{*key}",
+  "summary": "Kv delete",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "PUT",
+  "path": "/_runway/blob",
+  "summary": "Blob upload",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "GET",
+  "path": "/_runway/blob/{*key}",
+  "summary": "Blob get",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "PUT",
+  "path": "/_runway/blob/{*key}",
+  "summary": "Blob upload path",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "DELETE",
+  "path": "/_runway/blob/{*key}",
+  "summary": "Blob delete",
+  "cli": "",
+  "mcp": "",
+  "excluded": "service-plane runtime route (deployment origin)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/rum",
+  "summary": "Beacon",
+  "cli": "",
+  "mcp": "",
+  "excluded": "browser analytics/rum ingest beacon"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/logs",
+  "summary": "Project logs",
+  "cli": "runway logs --project",
+  "mcp": "get_project_insights",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/speed",
+  "summary": "Speed insights p75 aggregates (?days=1..90)",
+  "cli": "runway project speed",
+  "mcp": "get_project_insights",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/analytics",
+  "summary": "First-party analytics aggregates (?days=1..90)",
+  "cli": "runway project analytics",
+  "mcp": "get_project_insights",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/export",
+  "summary": "Export project",
+  "cli": "runway env pull",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/import",
+  "summary": "Import project",
+  "cli": "runway project import",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/webhooks/{webhook_id}",
+  "summary": "Delete webhook",
+  "cli": "runway webhook delete --yes",
+  "mcp": "manage_webhook",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/services",
+  "summary": "Managed primitives (blob, kv): status, usage, token kinds",
+  "cli": "runway service ls",
+  "mcp": "manage_services",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/services/{kind}",
+  "summary": "Enable blob or kv",
+  "cli": "runway service enable",
+  "mcp": "manage_services",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/services/{kind}",
+  "summary": "Disable blob or kv, keeping data; ?purge=true deletes the data",
+  "cli": "runway service disable --yes",
+  "mcp": "manage_services",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/services/{kind}/rotate",
+  "summary": "Rotate the service token pair; secret returned once",
+  "cli": "runway service rotate",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/services/blob/objects",
+  "summary": "List blob objects (?prefix&limit=1..500)",
+  "cli": "runway service objects list",
+  "mcp": "manage_services",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/services/blob/objects/{object_id}",
+  "summary": "Delete a blob object",
+  "cli": "runway service objects rm --yes",
+  "mcp": "manage_services",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/services/kv/entries",
+  "summary": "List KV entries, metadata only (?prefix&limit=1..500)",
+  "cli": "runway service kv list",
+  "mcp": "manage_services",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams",
+  "summary": "List teams for the current user",
+  "cli": "runway team list",
+  "mcp": "search_teams",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/teams",
+  "summary": "Create team {name}",
+  "cli": "runway team create",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}",
+  "summary": "Team details + members",
+  "cli": "runway team show",
+  "mcp": "get_team",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/teams/{id}",
+  "summary": "Update",
+  "cli": "runway team update",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}",
+  "summary": "Delete",
+  "cli": "runway team delete --yes",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/teams/{id}/avatar",
+  "summary": "Put team",
+  "cli": "",
+  "mcp": "",
+  "excluded": "dashboard avatar upload"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/avatar",
+  "summary": "Delete team",
+  "cli": "",
+  "mcp": "",
+  "excluded": "dashboard avatar upload"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/usage",
+  "summary": "Team usage rollup (deploy counts, build/image/artifact/bandwidth bytes)",
+  "cli": "runway team usage",
+  "mcp": "get_team",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/kern",
+  "summary": "Team KERN executor credential metadata (token never returned)",
+  "cli": "runway team kern get",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/teams/{id}/kern",
+  "summary": "Set encrypted team KERN credentials {url, token, project} (admin+)",
+  "cli": "runway team kern set",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/kern",
+  "summary": "Remove team KERN credentials (falls back to instance env)",
+  "cli": "runway team kern delete --yes",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/teams/{id}/members/{user_id}",
+  "summary": "Update member",
+  "cli": "runway team member role",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/members/{user_id}",
+  "summary": "Remove member",
+  "cli": "runway team member remove --yes",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/invites",
+  "summary": "List invites",
+  "cli": "runway team invite list",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/teams/{id}/invites",
+  "summary": "Create invite",
+  "cli": "runway team invite create",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/invites/{invite_id}",
+  "summary": "Revoke invite",
+  "cli": "runway team invite revoke --yes",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/invites/{id}",
+  "summary": "Invite preview",
+  "cli": "runway team invite show",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/invites/{id}/accept",
+  "summary": "Accept invite",
+  "cli": "runway team invite accept",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/audit",
+  "summary": "Team audit",
+  "cli": "runway audit --team",
+  "mcp": "search_audit",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/audit",
+  "summary": "Audit log the caller may see (?team_id&action&limit&before_id&before_at). before_id and before_at page together. Returns entries and has_more. Instance admin sees every team; team admins see their teams; members see their own actions.",
+  "cli": "runway audit",
+  "mcp": "search_audit",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/audit/export",
+  "summary": "Audit export the caller may see (?team_id&action&limit&format). CSV by default, ?format=json for the entries payload. Same visibility rules as /api/v1/audit; limit caps at 10000.",
+  "cli": "runway audit --export",
+  "mcp": "search_audit",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/notifications",
+  "summary": "List",
+  "cli": "runway notification list",
+  "mcp": "manage_notifications",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/notifications/mark-read",
+  "summary": "Mark read",
+  "cli": "runway notification read",
+  "mcp": "manage_notifications",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/deploy",
+  "summary": "Deploy button",
+  "cli": "",
+  "mcp": "",
+  "excluded": "public deploy button prefill (browser surface)"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/hooks",
+  "summary": "List deploy hooks (token hashes only)",
+  "cli": "runway hook list",
+  "mcp": "manage_hook",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/hooks",
+  "summary": "Create deploy hook {name?, branch?} - tokenized trigger URL returned once",
+  "cli": "runway hook create",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/hooks/{hook_id}",
+  "summary": "Revoke a deploy hook",
+  "cli": "runway hook delete --yes",
+  "mcp": "manage_hook",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/storage",
+  "summary": "List",
+  "cli": "runway storage list",
+  "mcp": "manage_storage",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/teams/{id}/storage",
+  "summary": "Create",
+  "cli": "runway storage create",
+  "mcp": "manage_storage",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/storage/{storage_id}",
+  "summary": "Get",
+  "cli": "runway storage show",
+  "mcp": "manage_storage",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/storage/{storage_id}",
+  "summary": "Delete",
+  "cli": "runway storage delete --yes",
+  "mcp": "manage_storage",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/teams/{id}/storage/{storage_id}/reset",
+  "summary": "Reset",
+  "cli": "runway storage reset --yes",
+  "mcp": "manage_storage",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/teams/{id}/storage/{storage_id}/link",
+  "summary": "Link",
+  "cli": "runway storage link",
+  "mcp": "manage_storage",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/storage/{storage_id}/link/{project_id}",
+  "summary": "Unlink",
+  "cli": "runway storage unlink --yes",
+  "mcp": "manage_storage",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/webhooks",
+  "summary": "List team webhooks",
+  "cli": "runway webhook list --team",
+  "mcp": "manage_webhook",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/teams/{id}/webhooks",
+  "summary": "Create team webhook {name, url, secret?, events?, project_ids?}",
+  "cli": "runway webhook create --team",
+  "mcp": "manage_webhook",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/webhooks/{webhook_id}",
+  "summary": "Delete team webhook",
+  "cli": "runway webhook delete --team --yes",
+  "mcp": "manage_webhook",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/cloudflare",
+  "summary": "Status",
+  "cli": "runway team cloudflare status",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/teams/{id}/cloudflare",
+  "summary": "Disconnect",
+  "cli": "runway team cloudflare disconnect --yes",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/teams/{id}/cloudflare/connect",
+  "summary": "Connect",
+  "cli": "runway team cloudflare connect",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/teams/{id}/cloudflare/zones",
+  "summary": "Zones",
+  "cli": "runway team cloudflare zones",
+  "mcp": "manage_team",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/mcp",
+  "summary": "MCP JSON-RPC 2.0 (initialize, tools/list, tools/call) - Bearer ak_ auth",
+  "cli": "runway mcp serve",
+  "mcp": "all tools (Streamable HTTP transport)",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/mcp",
+  "summary": "Close session",
+  "cli": "",
+  "mcp": "",
+  "excluded": "MCP session teardown (transport plumbing)"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/openapi.json",
+  "summary": "Openapi",
+  "cli": "",
+  "mcp": "",
+  "excluded": "contract endpoint (snapshot checked in docs/openapi.json)"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/events",
+  "summary": "SSE stream of project deployment events",
+  "cli": "",
+  "mcp": "",
+  "excluded": "browser live stream (SSE project events)"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/events/tower",
+  "summary": "Authenticated Tower SSE wake channel (deployments, projects, notifications)",
+  "cli": "",
+  "mcp": "",
+  "excluded": "browser live stream (SSE tower wake channel)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/deployments/upload",
+  "summary": "Deploy a local tarball (application/gzip body, <=512MB, no git). ?dry_run=1 returns the resolved plan without deploying. vercel.json at archive root is auto-imported",
+  "cli": "runway deploy",
+  "mcp": "deploy_project",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments",
+  "summary": "Recent deployments across accessible projects, newest first (?limit=1..500, default 50; ?hours=N window)",
+  "cli": "runway deployment list",
+  "mcp": "search_deployments",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}",
+  "summary": "Deployment details incl. status/conclusion/urls",
+  "cli": "runway deployment show",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/deployments/{id}",
+  "summary": "Toggle opt-in public_inspect {public_inspect} (writer RBAC)",
+  "cli": "runway deployment update",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/manifest",
+  "summary": "Metadata-only manifest + usage (env key names, never values); public when public_inspect=true",
+  "cli": "runway deployment manifest",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/preview",
+  "summary": "Probe deployment URLs for embeddability and preview metadata",
+  "cli": "runway deployment preview",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/deployments/{id}/cancel",
+  "summary": "Cancel a running deployment",
+  "cli": "runway deployment cancel --yes",
+  "mcp": "cancel_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/deployments/{id}/skip",
+  "summary": "Skip a queued deployment",
+  "cli": "runway deployment skip --yes",
+  "mcp": "skip_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/deployments/{id}/redeploy",
+  "summary": "New deployment, same commit",
+  "cli": "runway deployment redeploy",
+  "mcp": "redeploy_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/deployments/{id}/promote",
+  "summary": "Point an environment alias at this deployment {environment_id?} - default prod",
+  "cli": "runway deployment promote --yes",
+  "mcp": "promote_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/diff",
+  "summary": "Preview a promotion: env and config key changes, values omitted (?environment_id=prod)",
+  "cli": "runway deployment diff",
+  "mcp": "promote_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/logs",
+  "summary": "Plain-text log tail (?tail=N)",
+  "cli": "runway deployment logs",
+  "mcp": "get_deployment_logs",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/logs/stream",
+  "summary": "SSE live log stream",
+  "cli": "",
+  "mcp": "",
+  "excluded": "browser live stream (SSE deployment logs)"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/stats",
+  "summary": "Live container resource snapshot",
+  "cli": "runway deployment stats",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/metrics",
+  "summary": "Deployment resource sample series",
+  "cli": "runway deployment metrics",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/og",
+  "summary": "Fetch deployed page Open Graph metadata (?path)",
+  "cli": "runway deployment og",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/files",
+  "summary": "Deployed static-output file inventory",
+  "cli": "runway deployment files",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/deployments/{id}/source",
+  "summary": "Download the retained upload source tarball (read RBAC, audit-logged)",
+  "cli": "runway deployment source",
+  "mcp": "get_deployment",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/deployments/{id}/reconcile",
+  "summary": "Reconcile edge routing for a deployment",
+  "cli": "runway deployment reconcile --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/keys",
+  "summary": "List API keys",
+  "cli": "runway key list",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/keys",
+  "summary": "Create API key {name, project_id?, scopes?: read|deploy|env|manage} - raw ak_ returned once",
+  "cli": "runway key create",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/keys/{id}",
+  "summary": "Revoke an API key",
+  "cli": "runway key revoke --yes",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "POST",
+  "path": "/api/deploy",
+  "summary": "Trigger deploy with rw_ deploy token {project_id, branch?}",
+  "cli": "runway deployment trigger",
+  "mcp": "",
+  "excluded": ""
+ },
+ {
+  "method": "ANY",
+  "path": "/api/{*rest}",
+  "summary": "Api not found",
+  "cli": "",
+  "mcp": "",
+  "excluded": "API 404 fallback (SPA catch-all)"
+ }
+]

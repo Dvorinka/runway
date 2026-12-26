@@ -633,6 +633,7 @@ function MainRailNav({ tower, collapsed }: { tower: TowerData; collapsed: boolea
     ["Deployments", "/deployments", Rocket],
     ["Activity", "/activity", ScrollText],
     ["Usage", "/usage", PieChart],
+    ["Connect", "/connect", KeyRound],
   ];
   return (
     <>

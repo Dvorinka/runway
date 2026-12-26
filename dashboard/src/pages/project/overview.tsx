@@ -72,7 +72,6 @@ function ProductionCard({ prod, live, facts }: { prod: Deployment; live: boolean
             key={reload}
             deploymentId={prod.id}
             primary
-            scripts
             pageWidth={device === "phone" ? 390 : 1280}
             pad={wide && device === "desktop" ? 118 : 0}
             label="Production"

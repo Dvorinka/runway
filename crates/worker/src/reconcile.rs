@@ -31,6 +31,9 @@ pub fn spawn(ctx: Ctx) {
             if let Err(e) = tick(&ctx).await {
                 tracing::warn!(error = %e, "reconcile tick failed");
             }
+            if ctx.settings.disable_edge_reconcile {
+                continue;
+            }
             let now = dkr::service_container_id(&ctx.docker, "traefik").await;
             if now.is_some() && now != traefik_id {
                 if traefik_id.is_some() {

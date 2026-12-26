@@ -170,6 +170,7 @@ pub struct ApiKeyPrincipal {
 }
 
 /// Authenticated user — cookie session or `Authorization: Bearer ak_...`.
+#[derive(Clone)]
 pub struct AuthUser {
     pub user: User,
     pub api_key: Option<ApiKeyPrincipal>,
@@ -198,9 +199,7 @@ impl AuthUser {
 
     /// Project a restricted key is pinned to, if any.
     pub fn project_scope(&self) -> Option<&str> {
-        self.api_key
-            .as_ref()
-            .and_then(|k| k.project_id.as_deref())
+        self.api_key.as_ref().and_then(|k| k.project_id.as_deref())
     }
 
     pub fn api_key_id(&self) -> Option<&str> {
@@ -407,6 +406,11 @@ async fn authorize_key(
     if method == axum::http::Method::GET && path == "/api/auth/me" {
         return Ok(());
     }
+    // MCP authorizes each tool call against the key's scopes and project
+    // binding inside the handler; the transport itself needs only a valid key.
+    if path == "/api/mcp" || (method == axum::http::Method::GET && path == "/api/v1/openapi.json") {
+        return Ok(());
+    }
     let access = key_access(method, path)
         .ok_or_else(|| ApiError::forbidden("this API key is restricted and cannot do this"))?;
     if !scopes.is_empty() && !scopes.contains(&access.scope) {
@@ -526,14 +530,17 @@ mod tests {
             "/api/v1/teams/t1",
             "/api/v1/admin/jobs",
             "/api/auth/password",
-            "/api/mcp",
             "/api/v1/projects/",
         ] {
             assert_eq!(scope(Method::GET, path), None, "{path}");
             assert_eq!(scope(Method::POST, path), None, "{path}");
         }
         // Read-only collection lists are allowed for read keys; writes stay closed.
-        for path in ["/api/v1/projects", "/api/v1/deployments", "/api/v1/notifications"] {
+        for path in [
+            "/api/v1/projects",
+            "/api/v1/deployments",
+            "/api/v1/notifications",
+        ] {
             assert_eq!(scope(Method::GET, path), Some("read"), "{path}");
             assert_eq!(scope(Method::POST, path), None, "{path}");
         }
