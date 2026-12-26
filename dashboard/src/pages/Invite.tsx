@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
-import { RunwayMark } from "@/components/brand";
-import { Chip } from "@/components/SettingsShell";
+import { Wordmark } from "@/components/brand";
+import { RunwaySplit } from "@/components/RunwaySplit";
 import { Button, Card, Skeleton } from "@/components/ui";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -42,20 +42,17 @@ export default function InvitePage() {
 
   return (
     <div className="page-enter mx-auto max-w-md px-4 pt-16 sm:pt-24">
-      <Card className="overflow-hidden rounded-panel">
-        <div className="flex items-center justify-between border-b border-border px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <RunwayMark className="h-6 w-6" />
-            <span className="text-[14px] font-semibold">Team invitation</span>
-          </div>
-          {preview && (
-            <Chip tone={preview.role === "owner" ? "intent" : preview.role === "admin" ? "go" : "off"}>
-              {preview.role}
-            </Chip>
-          )}
-        </div>
-        <div className="p-6 text-center">
-          {preview === undefined && <Skeleton className="mx-auto h-28 w-full" />}
+      <Card className="overflow-hidden rounded-panel" aria-label="Team invitation">
+        <RunwaySplit
+          height={104}
+          pic="54%"
+          gap={14}
+          className="rounded-none bg-canvas"
+          words={<Wordmark className="absolute left-6 top-6 text-[18px]" />}
+          picture={<div className="h-full bg-brand" />}
+        />
+        <div className="p-6 sm:p-7">
+          {preview === undefined && <Skeleton className="h-28 w-full" />}
           {preview === null && (
             <>
               <h1 className="page-title mb-2 text-[22px]">Invite unavailable</h1>

@@ -1,50 +1,35 @@
 import { api } from "@/lib/api";
 import { Button, Input, Segmented } from "@/components/ui";
-import { MARK, Wordmark } from "@/components/brand";
+import { Wordmark } from "@/components/brand";
 import { KeyRound } from "@/components/icons";
 import { Eye, EyeOff, GitBranch, Mail } from "@/components/icons-extra";
+import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 
-// The mark at full size, and its runway in use. Both edges of the cut meet
-// at VP, so scaling the dashes about that point rolls each one into the
-// place of the next.
-const VP = [207.7, -85.8];
-const LEFT = [-145.9, 299.1];
-const RIGHT = [-66.2, 320.9];
-const at = (u: number, t: number) =>
-  [0, 1].map((i) => (VP[i] + t * (LEFT[i] * (1 - u) + RIGHT[i] * u)).toFixed(2)).join(" ");
-const DASHES = Array.from({ length: 8 }, (_, k) => {
-  const near = 1.35 / 1.3 ** k;
-  const far = near / 1.13;
-  return `M${at(0.46, far)}L${at(0.54, far)}L${at(0.54, near)}L${at(0.46, near)}Z`;
-});
-
-function SignInRunway() {
+// The right half of the mark at the size of the window. Its runway parts
+// the form from the brand, and lights up while the sign-in is on its way.
+function SignInRunway({ live }: { live: boolean }) {
   return (
-    <div className="relative hidden overflow-hidden bg-[#161615] text-white lg:block" aria-hidden>
-      <svg
-        viewBox="20 20 216 216"
-        className="absolute left-[-7%] top-[36%] h-[104%] w-auto max-w-none overflow-visible"
-      >
-        <clipPath id="lamp">
-          <circle cx="128" cy="128" r="108" />
-        </clipPath>
-        <path d={MARK} className="fill-brand" />
-        <g clipPath="url(#lamp)">
-          <g className="runway-roll fill-brand" style={{ transformOrigin: `${VP[0]}px ${VP[1]}px` }}>
-            {DASHES.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </g>
-        </g>
-      </svg>
-      <div className="absolute left-10 right-10 top-10">
-        <Wordmark className="text-[20px] text-white" />
-        <h2 className="page-title mt-10 max-w-[13ch] text-[clamp(36px,3.9vw,56px)] leading-[1.04]">
+    <>
+      <div className="signin-slab split-pic flex items-end justify-end bg-brand p-6 text-[#140500] sm:p-12" aria-hidden>
+        <p className="page-title max-w-[9ch] text-right text-[clamp(44px,5.6vw,92px)] leading-[0.98] max-lg:hidden">
           Push to git. Live on your own server.
-        </h2>
+        </p>
       </div>
-    </div>
+      <div className="split-gap" aria-hidden>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
+          {["M5.7 100 94.3 0", "M15 100 85 0"].map((d, phone) => (
+            <path
+              key={d}
+              className={cn("signin-dashes", live && "runway-live", phone ? "lg:hidden" : "max-lg:hidden")}
+              d={d}
+              strokeWidth={phone ? 3 : 5}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+      </div>
+    </>
   );
 }
 
@@ -111,15 +96,15 @@ export default function Login() {
   const altAuth = oidc?.enabled || oauth.github || oauth.google;
 
   return (
-    <div className="grid min-h-screen grid-cols-1 bg-background lg:grid-cols-[minmax(0,1.15fr)_minmax(440px,1fr)]">
-      <SignInRunway />
+    <div className="signin relative min-h-screen overflow-hidden bg-background">
+      <div className="split signin-split">
+        <SignInRunway live={busy} />
+        <Wordmark className="absolute left-5 top-6 text-[21px] sm:left-10 sm:top-9" />
+      </div>
 
       {/* Form */}
-      <div className="flex items-center justify-center px-5 py-10 sm:px-10">
-        <div className="w-full max-w-[380px]">
-          <div className="mb-10 text-[20px] lg:hidden">
-            <Wordmark />
-          </div>
+      <div className="relative flex px-5 pb-10 pt-10 sm:px-10 lg:min-h-screen lg:w-[46%] lg:items-center lg:justify-center lg:py-24">
+        <div className="w-full max-w-[380px] max-lg:mx-auto">
 
           <h1 className="page-title text-[30px] leading-tight">
             {pending ? "Two-factor check" : mode === "login" ? "Sign in" : "Create your account"}

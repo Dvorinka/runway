@@ -1,5 +1,6 @@
 // Shared frame for every settings page: a sticky section index that
 // follows the scroll, pills on narrow screens, one content column.
+import { Lamp } from "@/components/brand";
 import { cn, scrollIntoViewRespectingMotion } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -103,7 +104,7 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
                   className={cn(
                     "-ml-2.5 flex h-8 w-full items-center rounded-control px-2.5 text-left text-[13.5px] transition-colors",
                     on
-                      ? "bg-foreground/[0.06] font-medium text-foreground"
+                      ? "bg-card font-medium text-foreground"
                       : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
                     g.danger && !on && "hover:text-stop",
                   )}
@@ -119,7 +120,7 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
       <div className="min-w-0">
         <nav
           aria-label="Settings sections"
-          className="sticky top-14 z-10 -mx-4 mb-6 overflow-x-auto bg-panel/90 px-4 py-2 backdrop-blur-md no-scrollbar sm:-mx-8 sm:px-8 lg:top-0 xl:hidden"
+          className="sticky top-14 z-10 -mx-4 mb-6 overflow-x-auto bg-canvas px-4 py-2 no-scrollbar sm:-mx-8 sm:px-8 lg:top-0 xl:hidden"
         >
           <ul className="flex w-max gap-1.5">
             {groups.map((g) => {
@@ -170,10 +171,9 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
 
 /** Small lit status chip used in settings headers. */
 export function Chip({ tone, children }: { tone: "go" | "hold" | "stop" | "intent" | "off"; children: React.ReactNode }) {
-  const dot = { go: "bg-go", hold: "bg-hold", stop: "bg-stop", intent: "bg-brand", off: "bg-faint" }[tone];
   return (
-    <span className="inline-flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-foreground ring-1 ring-border ring-inset">
-      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} />
+    <span className="inline-flex h-[26px] items-center gap-1.5 rounded-chip bg-card px-2.5 text-[13px] text-foreground">
+      {tone !== "off" && <Lamp tone={tone} size={13} />}
       {children}
     </span>
   );

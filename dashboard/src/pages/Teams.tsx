@@ -57,12 +57,12 @@ function TeamCard({ t, projects, light }: { t: Team; projects: Project[]; light:
           </span>
           {deploying > 0 ? (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-brand-ink">
-              <Lamp tone="intent" size={6} pulse />
+              <Lamp tone="intent" size={13} pulse />
               {deploying} deploying
             </span>
           ) : ready > 0 ? (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted-foreground">
-              <Lamp tone="go" size={6} />
+              <Lamp tone="go" size={13} />
               {ready} ready
             </span>
           ) : null}

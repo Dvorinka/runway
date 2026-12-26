@@ -1,22 +1,24 @@
 import type { ReactNode } from "react";
 
+// The sixteen terminal colours, each readable on the light and the dark
+// page. White and black both mean "the text colour" here.
 const COLORS: Record<number, string> = {
-  30: "text-zinc-600",
-  31: "text-red-400",
-  32: "text-emerald-400",
-  33: "text-amber-400",
-  34: "text-blue-400",
-  35: "text-purple-400",
-  36: "text-cyan-400",
-  37: "text-zinc-300",
-  90: "text-zinc-500",
-  91: "text-red-300",
-  92: "text-emerald-300",
-  93: "text-amber-300",
-  94: "text-blue-300",
-  95: "text-purple-300",
-  96: "text-cyan-300",
-  97: "text-zinc-100",
+  30: "text-muted-foreground",
+  31: "text-red-700 dark:text-red-400",
+  32: "text-emerald-700 dark:text-emerald-400",
+  33: "text-amber-800 dark:text-amber-400",
+  34: "text-blue-700 dark:text-blue-400",
+  35: "text-purple-700 dark:text-purple-400",
+  36: "text-cyan-800 dark:text-cyan-400",
+  37: "text-foreground",
+  90: "text-muted-foreground",
+  91: "text-red-700 dark:text-red-300",
+  92: "text-emerald-700 dark:text-emerald-300",
+  93: "text-amber-800 dark:text-amber-300",
+  94: "text-blue-700 dark:text-blue-300",
+  95: "text-purple-700 dark:text-purple-300",
+  96: "text-cyan-800 dark:text-cyan-300",
+  97: "text-foreground",
 };
 
 const ESC = String.fromCharCode(0x1b);

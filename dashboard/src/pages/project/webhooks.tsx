@@ -69,7 +69,7 @@ export function Webhooks({ id }: { id: string }) {
             <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Lamp tone={w.status === "active" ? "go" : "off"} size={7} />
+                  <Lamp tone={w.status === "active" ? "go" : "off"} size={14} />
                   <span className="text-[13.5px] font-medium">{w.name}</span>
                   {w.has_secret && <Badge variant="secondary">Signed</Badge>}
                 </div>

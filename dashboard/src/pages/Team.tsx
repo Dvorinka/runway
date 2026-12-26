@@ -280,7 +280,7 @@ function StorageSection({ teamId, admin }: { teamId: string; admin: boolean }) {
               <div className="text-sm">
                 {s.name}
                 <span className="ml-2 text-xs text-muted-foreground">
-                  {s.type} · {s.engine}
+                  {s.type}, {s.engine}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -508,7 +508,7 @@ function Cloudflare({ teamId, admin }: { teamId: string; admin: boolean }) {
             <span className="text-muted-foreground">Account:</span> {status.account_name}
             {status.tunnel_name && (
               <span className="ml-3 text-xs text-muted-foreground">
-                tunnel {status.tunnel_name} · {status.container_status ?? "unknown"}
+                tunnel {status.tunnel_name}, {status.container_status ?? "unknown"}
               </span>
             )}
           </div>
@@ -838,18 +838,18 @@ export default function TeamPage({ me }: { me: Me }) {
 
   return (
     <Page>
-      <div className="mb-8 border-b border-border pb-7" data-testid="team-header">
+      <div className="mb-8" data-testid="team-header">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-4">
           <Avatar kind="team" id={team.id} name={team.name} hasAvatar={team.has_avatar} className="h-12 w-12 text-[17px]" />
           <div className="min-w-0 flex-1">
-            <h1 className="page-title break-words text-[24px] leading-8">{team.name}</h1>
+            <h1 className="page-title break-words text-[25px] leading-[1.2] sm:text-[28px]">{team.name}</h1>
             <p className="text-[13.5px] text-muted-foreground">
               <span>
                 {team.members.length} {team.members.length === 1 ? "member" : "members"}
               </span>
             </p>
           </div>
-          <Chip tone={myRole === "owner" ? "go" : "off"}>
+          <Chip tone="off">
             {myRole === "owner" ? "Owner" : myRole === "admin" ? "Admin" : "Member"}
           </Chip>
         </div>

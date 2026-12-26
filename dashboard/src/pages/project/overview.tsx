@@ -1,14 +1,16 @@
 import { api, type Deployment, type Project, type Usage } from "@/lib/api";
-import { Button, CopyButton, EmptyState, Skeleton, StatusLabel, TimeAgo } from "@/components/ui";
+import { Button, CopyButton, EmptyState, Segmented, Skeleton, StatusLabel, TimeAgo } from "@/components/ui";
 import { HistoryBars } from "@/components/viz/HistoryBars";
 import { DeploymentList, DeploymentRow } from "@/components/DeploymentRow";
 import { DeployButton } from "@/components/DeployButton";
-import { LivePreview } from "@/components/LivePreview";
+import { RunwaySplit } from "@/components/RunwaySplit";
+import { SiteThumb } from "@/components/SiteThumb";
 import { Preflight } from "@/components/Preflight";
-import { duration, firstLine, fmtBytes } from "@/lib/utils";
+import { useWidth } from "@/lib/useWidth";
+import { cn, duration, firstLine, fmtBytes } from "@/lib/utils";
 import { useCached } from "@/lib/cache";
-import { Rocket, ScrollText } from "@/components/icons";
-import { GitBranch, History } from "@/components/icons-extra";
+import { Monitor, Rocket, ScrollText } from "@/components/icons";
+import { GitBranch, History, RefreshCw, Smartphone } from "@/components/icons-extra";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -53,6 +55,68 @@ function UsageFigures({ id }: { id: string }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** What production serves: its facts, the runway, and the site itself. */
+function ProductionCard({ prod, live, facts }: { prod: Deployment; live: boolean; facts: React.ReactNode }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [device, setDevice] = useState<"desktop" | "phone">("desktop");
+  const [reload, setReload] = useState(0);
+  const wide = width >= 720;
+  const picture = (
+    <>
+      {live ? (
+        <div className={cn("h-full", device === "phone" && "mx-auto w-[260px]")}>
+          <SiteThumb
+            key={reload}
+            deploymentId={prod.id}
+            primary
+            scripts
+            pageWidth={device === "phone" ? 390 : 1280}
+            pad={wide && device === "desktop" ? 118 : 0}
+            label="Production"
+          />
+        </div>
+      ) : (
+        <p className="flex h-full items-center justify-center bg-raised pl-32 pr-8 text-center text-[13.5px] text-muted-foreground max-md:px-6">
+          {prod.conclusion !== "succeeded"
+            ? `The production deployment ended as ${prod.conclusion ?? prod.status}.`
+            : `The production container is ${prod.computed_status ?? prod.container_status ?? "unavailable"}. Its logs say why.`}
+        </p>
+      )}
+      {live && (
+        <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-[11px] bg-canvas p-1">
+          <Segmented
+            label="Screen"
+            className="h-8 bg-transparent p-0"
+            value={device}
+            onChange={setDevice}
+            options={[
+              { value: "desktop", label: <Monitor />, title: "Desktop" },
+              { value: "phone", label: <Smartphone />, title: "Phone" },
+            ]}
+          />
+          <Button variant="ghost" size="sm" aria-label="Reload the picture" title="Reload" className="h-8 w-8 px-0" onClick={() => setReload((n) => n + 1)}>
+            <RefreshCw />
+          </Button>
+        </div>
+      )}
+    </>
+  );
+  return (
+    <div ref={ref} aria-label="Production site">
+      {width === 0 ? (
+        <Skeleton className="h-[436px] rounded-panel" />
+      ) : wide ? (
+        <RunwaySplit height={436} pic="62%" gap={20} words={facts} picture={picture} />
+      ) : (
+        <div className="surface overflow-hidden rounded-panel">
+          <div className="relative h-[230px]">{picture}</div>
+          {facts}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -167,27 +231,11 @@ export function Overview({
           )}
         </div>
         {prod ? (
-          <div className="surface grid grid-cols-1 overflow-hidden rounded-panel md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-            <div className="border-border max-md:border-b md:border-r">
-              {live ? (
-                <LivePreview
-                  url={live}
-                  deploymentId={prod.id}
-                  preferPrimary
-                  projectId={id}
-                  launchToolbar={
-                    ((project.config?.site_toolbar as { enabled?: boolean } | undefined)?.enabled ?? true) !== false
-                  }
-                />
-              ) : (
-                <div className="flex h-full min-h-64 items-center justify-center bg-raised px-6 text-center text-[13.5px] text-muted-foreground">
-                  {prod.conclusion !== "succeeded"
-                    ? `Latest production deployment ${prod.conclusion ?? prod.status}`
-                    : `Production container is ${prod.computed_status ?? prod.container_status ?? "unavailable"} - check deployment logs`}
-                </div>
-              )}
-            </div>
-            <dl className="min-w-0 space-y-5 p-5 sm:p-6">
+          <ProductionCard
+            prod={prod}
+            live={!!live}
+            facts={
+            <dl className="min-w-0 space-y-4 p-5 sm:p-6">
               <Fact label="Status">
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   <StatusLabel d={prod} className="text-[14px]" />
@@ -225,12 +273,11 @@ export function Overview({
                 </span>
               </Fact>
               <Fact label="Last 20 deployments">
-                <Link to="?tab=deployments" className="mt-1.5 block" aria-label="All deployments">
-                  <HistoryBars deployments={deps} />
-                </Link>
+                <HistoryBars deployments={deps} className="mt-1.5 max-w-[320px]" />
               </Fact>
             </dl>
-          </div>
+            }
+          />
         ) : (
           <p className="surface rounded-panel p-5 text-[13.5px] text-muted-foreground">
             {productionError ? "Couldn't load the production deployment." : productionId ? "Loading the production deployment…" : "No deployment serves the production domain yet."}

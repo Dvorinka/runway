@@ -60,7 +60,7 @@ export default function StatusPage() {
         <header className="mb-6 flex items-center justify-between gap-4">
           <Wordmark className="text-[18px]" />
           <span className="inline-flex items-center gap-2 text-[12px] text-muted-foreground">
-            <Lamp tone="go" size={6} pulse />
+            <Lamp tone="go" size={13} pulse />
             Live, refreshes every 30s
           </span>
         </header>
@@ -77,7 +77,7 @@ export default function StatusPage() {
                 <div className="min-w-0">
                   <div className="text-[13.5px] font-medium text-muted-foreground">{data.name}</div>
                   <h1 className="page-title mt-1.5 flex items-center gap-3 text-[26px] leading-tight sm:text-[30px]">
-                    <Lamp tone={banner.tone} size={12} />
+                    <Lamp tone={banner.tone} size={22} />
                     {banner.text}
                   </h1>
                   {data.description && (
@@ -110,7 +110,7 @@ export default function StatusPage() {
                       <li key={e.slug} className="grid grid-cols-[1fr_auto] items-center gap-4 px-5 py-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(140px,1fr)_auto]">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2.5">
-                            <Lamp tone={meta.tone} size={7} />
+                            <Lamp tone={meta.tone} size={14} />
                             <span className="truncate text-[14px] font-medium">{e.name}</span>
                           </div>
                           <div className="mt-0.5 pl-[17px] text-[12px] text-muted-foreground">{meta.label}</div>

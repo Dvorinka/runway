@@ -199,7 +199,7 @@ function Primitive({
         <>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px]">
             <span className="inline-flex items-center gap-2 font-medium">
-              <Lamp tone={active ? "go" : "off"} size={7} />
+              <Lamp tone={active ? "go" : "off"} size={14} />
               {active ? "On" : "Off, data kept"}
             </span>
             <span className="tabular text-muted-foreground">

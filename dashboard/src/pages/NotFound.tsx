@@ -1,19 +1,31 @@
-import { MARK } from "@/components/brand";
-import { Button } from "@/components/ui";
-import { Link } from "react-router-dom";
+import { RunwaySplit } from "@/components/RunwaySplit";
+import { Button, Page } from "@/components/ui";
+import { Link, useLocation } from "react-router-dom";
 
-/** 404: the mark with its lamp off. */
+/** 404: a runway with nothing on it. */
 export default function NotFound() {
+  const { pathname } = useLocation();
   return (
-    <div className="page-enter mx-auto flex min-h-[72vh] flex-col items-center justify-center px-4 text-center">
-      <svg viewBox="20 20 216 216" className="mb-7 w-20 fill-(--rw-rule-strong)" aria-hidden>
-        <path d={MARK} />
-      </svg>
-      <h1 className="page-title text-[24px] leading-8">Page not found</h1>
-      <p className="mt-1 max-w-sm text-[14px] text-muted-foreground">The page doesn't exist, or it moved.</p>
-      <Link to="/" className="mt-6">
-        <Button>Go to projects</Button>
-      </Link>
-    </div>
+    <Page>
+      <RunwaySplit
+        height={300}
+        pic="50%"
+        gap={20}
+        words={
+          <div className="flex h-full flex-col p-5 sm:p-7">
+            <h1 className="page-title text-[25px] leading-[1.15] sm:text-[30px]">Page not found</h1>
+            <p className="mt-2 max-w-[34ch] text-[14.5px] text-muted-foreground">It was moved or deleted, or the link has a typo.</p>
+            <Link to="/" className="mt-auto self-start">
+              <Button>Go to projects</Button>
+            </Link>
+          </div>
+        }
+        picture={
+          <p className="flex h-full items-end justify-end bg-raised p-5 text-right font-mono text-[13px] text-muted-foreground [overflow-wrap:anywhere] sm:p-7">
+            {pathname}
+          </p>
+        }
+      />
+    </Page>
   );
 }

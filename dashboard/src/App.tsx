@@ -30,7 +30,7 @@ const pageFallback = (
 
 const fullFallback = (
   <div className="flex min-h-screen items-center justify-center">
-    <ApproachLights size={7} label="Loading Runway" />
+    <ApproachLights size={28} label="Loading Runway" />
   </div>
 );
 

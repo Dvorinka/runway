@@ -80,7 +80,7 @@ export function Deployments({ id }: { id: string }) {
       className="relative space-y-5"
     >
       {dragging && (
-        <div className="pointer-events-none absolute -inset-3 z-10 flex items-center justify-center rounded-panel border-2 border-dashed border-brand bg-background/85 backdrop-blur-sm">
+        <div className="pointer-events-none absolute -inset-3 z-10 flex items-center justify-center rounded-panel border-2 border-dashed border-brand bg-background/90">
           <div className="text-center">
             <Upload className="mx-auto mb-2 h-6 w-6 text-brand-ink" />
             <p className="text-[15px] font-semibold">Drop to deploy</p>

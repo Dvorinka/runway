@@ -10,10 +10,10 @@ import {
   type Repo,
 } from "@/lib/api";
 import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel, type GitProvider } from "@/lib/gitproviders";
-import { Avatar, Button, ComboBox, EmptyState, Input, Page, PageHeader, Segmented, Skeleton, StatusLabel, deployTone, isFailed } from "@/components/ui";
+import { Avatar, Button, ComboBox, EmptyState, Input, Page, PageHeader, Segmented, Skeleton, StatusLabel, deployTone, isFailed, isRunning } from "@/components/ui";
 import { HistoryBars } from "@/components/viz/HistoryBars";
-import { ProjectCard } from "@/components/ProjectCard";
-import { cn, envName, firstLine, timeAgo } from "@/lib/utils";
+import { FailedCard, ProjectCard, hostOf } from "@/components/ProjectCard";
+import { cn, firstLine, timeAgo } from "@/lib/utils";
 import { ArrowUpRight, BookOpen, Plus, Search, X } from "@/components/icons";
 import { FolderPlus, LayoutGrid, List } from "@/components/icons-extra";
 import { useEffect, useMemo, useState } from "react";
@@ -220,7 +220,7 @@ function NewProject({ onDone }: { onDone: () => void }) {
   }
 
   const step = (title: string, children: React.ReactNode) => (
-    <li className="grid gap-x-8 gap-y-3 border-t border-border py-6 sm:grid-cols-[150px_1fr]">
+    <li className="grid gap-x-8 gap-y-3 border-b border-border py-6 first:pt-0 sm:grid-cols-[150px_1fr]">
       <h2 className="text-[14px] font-semibold leading-9">{title}</h2>
       <div className="min-w-0">{children}</div>
     </li>
@@ -228,17 +228,15 @@ function NewProject({ onDone }: { onDone: () => void }) {
 
   return (
     <section aria-label="New project">
-      <div className="mb-8 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="page-title text-[24px] leading-8">New project</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">
-            Pick a source. Runway detects the framework and ships the first deployment.
-          </p>
-        </div>
-        <Button type="button" variant="ghost" size="icon" onClick={onDone} aria-label="Close">
-          <X />
-        </Button>
-      </div>
+      <PageHeader
+        title="New project"
+        description="Pick a source. Runway detects the framework and ships the first deployment."
+        actions={
+          <Button type="button" variant="ghost" size="icon" onClick={onDone} aria-label="Close">
+            <X />
+          </Button>
+        }
+      />
       <form onSubmit={create}>
         <ol>
           {step(
@@ -376,7 +374,7 @@ function NewProject({ onDone }: { onDone: () => void }) {
           )}
         </ol>
         {error && <p className="mb-3 text-[13px] text-stop">{error}</p>}
-        <div className="flex items-center gap-2 border-t border-border pt-5">
+        <div className="flex items-center gap-2 pt-6">
           <Button
             type="submit"
             variant="brand"
@@ -394,10 +392,6 @@ function NewProject({ onDone }: { onDone: () => void }) {
   );
 }
 
-function hostOf(url: string) {
-  return url.replace(/^https?:\/\//, "");
-}
-
 /** Environments whose newest deployment failed, or stopped serving. */
 function needsLook(deployments: Deployment[]) {
   const seen = new Set<string>();
@@ -409,47 +403,41 @@ function needsLook(deployments: Deployment[]) {
   });
 }
 
+/** Failures stand in the same grid as the projects, ahead of them. */
 function Attention({ items }: { items: Deployment[] }) {
   if (items.length === 0) return null;
   return (
-    <section aria-label="Needs a look" className="mb-6 flex flex-wrap items-center gap-2 text-[13px]" data-testid="attention">
-      <span className="mr-1 font-medium">Needs a look</span>
+    <section aria-label="Needs a look" className="contents" data-testid="attention">
       {items.slice(0, 4).map((d) => (
-        <Link
-          key={d.id}
-          to={`/deployments/${d.id}`}
-          onPointerEnter={() => prefetchRoute(`/deployments/${d.id}`)}
-          className="surface surface-lift inline-flex h-8 max-w-full items-center gap-2 rounded-control px-2.5"
-        >
-          <span className="truncate">
-            {d.project_name}
-            <span className="text-muted-foreground"> {envName(d.environment_id)}</span>
-          </span>
-          <StatusLabel d={d} />
-        </Link>
+        <FailedCard key={d.id} d={d} />
       ))}
       {items.length > 4 && (
-        <Link to="/deployments?status=failed" className="px-1 text-muted-foreground transition-colors hover:text-foreground">
-          {items.length - 4} more
+        <Link
+          to="/deployments?status=failed"
+          className="col-span-full text-[13.5px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+        >
+          {items.length - 4} more need a look
         </Link>
       )}
     </section>
   );
 }
 
+const ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1.35fr)_minmax(0,0.9fr)_104px]";
+
 function ProjectRow({ p, deps }: { p: Project; deps: Deployment[] }) {
   const latest = deps[0] ?? p.latest_deployment ?? null;
   const url = p.primary_url ?? p.url;
   return (
     <li
-      className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-foreground/[0.025] md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,0.9fr)_104px]"
+      className={cn(ROW, "relative border-b border-border px-1 py-3.5 transition-colors hover:bg-raised/60 sm:px-3")}
       data-testid="project-row"
       onPointerEnter={() => prefetchRoute(`/projects/${p.id}`)}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-8 w-8 text-[13px]" />
+        <Avatar kind="project" id={p.id} name={p.name} hasAvatar={p.has_avatar} className="h-8 w-8 text-[15px]" />
         <div className="min-w-0">
-          <Link to={`/projects/${p.id}`} className="block truncate text-[14px] font-semibold after:absolute after:inset-0">
+          <Link to={`/projects/${p.id}`} className="block truncate text-[14.5px] font-semibold after:absolute after:inset-0">
             {p.name}
           </Link>
           {url ? (
@@ -466,10 +454,16 @@ function ProjectRow({ p, deps }: { p: Project; deps: Deployment[] }) {
           )}
         </div>
       </div>
-      <div className="hidden min-w-0 md:block">
+      <div className={"hidden min-w-0 md:block"}>
         {latest ? (
           <>
-            <p className="truncate text-[13.5px]">{firstLine(latest.commit_meta?.message) || latest.commit_sha.slice(0, 7)}</p>
+            <Link
+              to={`/deployments/${latest.id}`}
+              onPointerEnter={() => prefetchRoute(`/deployments/${latest.id}`)}
+              className="relative z-10 block truncate text-[14px] underline-offset-2 hover:underline"
+            >
+              {firstLine(latest.commit_meta?.message) || latest.commit_sha.slice(0, 7)}
+            </Link>
             <p className="truncate text-[13px] text-muted-foreground">
               {timeAgo(latest.created_at)} on {latest.branch}
             </p>
@@ -481,6 +475,17 @@ function ProjectRow({ p, deps }: { p: Project; deps: Deployment[] }) {
       <HistoryBars deployments={deps.length ? deps : latest ? [latest] : []} slots={28} className="hidden md:flex" />
       <div className="justify-self-end md:justify-self-start">{latest && <StatusLabel d={latest} />}</div>
     </li>
+  );
+}
+
+function HomeSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
+      <Skeleton className="h-[262px] rounded-panel xl:col-span-2" />
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-[158px] rounded-panel" />
+      ))}
+    </div>
   );
 }
 
@@ -502,9 +507,9 @@ export default function Projects() {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"grid" | "list">(() => {
     try {
-      return localStorage.getItem("runway-projects-view") === "grid" ? "grid" : "list";
+      return localStorage.getItem("runway-projects-view") === "list" ? "list" : "grid";
     } catch {
-      return "list";
+      return "grid";
     }
   });
   const [searchParams, setSearchParams] = useSearchParams();
@@ -527,6 +532,11 @@ export default function Projects() {
   }, [deployments]);
   const attention = useMemo(() => needsLook(towerDeps ?? []), [towerDeps]);
 
+  // What is deploying comes first, then by newest deployment.
+  const activity = (p: Project) => {
+    const d = byProject.get(p.id)?.[0] ?? p.latest_deployment;
+    return d ? new Date(d.created_at).getTime() * (isRunning(d.status, d.conclusion) ? 2 : 1) : 0;
+  };
   const filtered = projects?.filter((p) => {
     const q = query.toLowerCase();
     return (
@@ -535,7 +545,9 @@ export default function Projects() {
       p.repo_full_name.toLowerCase().includes(q) ||
       (p.primary_url ?? p.url ?? "").toLowerCase().includes(q)
     );
-  });
+  }).sort((a, b) => activity(b) - activity(a));
+  // The wide card is what is deploying now, or what moved last.
+  const lead = query ? undefined : filtered?.[0];
 
   const setViewPersist = (v: "grid" | "list") => {
     setView(v);
@@ -588,9 +600,8 @@ export default function Projects() {
           </>
         }
       />
-      {!query && <Attention items={attention} />}
       {error && <p className="mb-4 text-[13.5px] text-stop">{error}</p>}
-      {projects === null && !error && <Skeleton className="h-[420px] rounded-panel" />}
+      {projects === null && !error && <HomeSkeleton />}
       {filtered !== undefined && filtered.length === 0 && !error && (
         <EmptyState
           icon={projects?.length === 0 ? FolderPlus : Search}
@@ -611,17 +622,38 @@ export default function Projects() {
       {filtered &&
         filtered.length > 0 &&
         (view === "grid" ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((p) => (
-              <ProjectCard key={p.id} p={p} deps={byProject.get(p.id) ?? []} />
-            ))}
+          <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2" data-testid="project-grid">
+            {lead && (
+              <div className="xl:col-span-2">
+                <ProjectCard p={lead} deps={byProject.get(lead.id) ?? []} lead />
+              </div>
+            )}
+            {!query && <Attention items={attention} />}
+            {filtered
+              .filter((p) => p !== lead)
+              .map((p) => (
+                <ProjectCard key={p.id} p={p} deps={byProject.get(p.id) ?? []} />
+              ))}
           </div>
         ) : (
-          <ul className="surface divide-y divide-border overflow-hidden rounded-panel">
-            {filtered.map((p) => (
-              <ProjectRow key={p.id} p={p} deps={byProject.get(p.id) ?? []} />
-            ))}
-          </ul>
+          <>
+            {!query && attention.length > 0 && (
+              <div className="mb-6 grid grid-cols-1 gap-3.5 xl:grid-cols-2">
+                <Attention items={attention} />
+              </div>
+            )}
+            <div className={cn(ROW, "border-b border-rule-strong px-1 pb-2 text-[13px] text-muted-foreground max-md:hidden sm:px-3")} aria-hidden>
+              <span>Project</span>
+              <span>Latest deployment</span>
+              <span>Recent deployments</span>
+              <span>Status</span>
+            </div>
+            <ul className="max-md:border-t max-md:border-border">
+              {filtered.map((p) => (
+                <ProjectRow key={p.id} p={p} deps={byProject.get(p.id) ?? []} />
+              ))}
+            </ul>
+          </>
         ))}
     </Page>
   );
