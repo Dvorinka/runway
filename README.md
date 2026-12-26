@@ -27,7 +27,7 @@ Runway is an open-source, self-hosted alternative to Vercel. Connect a repositor
 - **Hosts the parts around the site:** `api/` functions, cron jobs, Postgres, MongoDB, Redis, key-value and file storage.
 - **Shows what is happening:** live logs, visitor analytics that store no IP addresses, page speed, uptime and status pages.
 
-Follow a deployment from push to live, and see which stage took the time:
+Hold a new version against the live one, promote it, and see which stage of the build took the time:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/deployment-dark.webp">

@@ -4,7 +4,7 @@ import { prefetchProjectTab } from "@/lib/prefetch";
 import { Avatar, Button, EmptyState, Page, PageHeader, Skeleton } from "@/components/ui";
 import { Overview } from "@/pages/project/overview";
 import { DeployButton } from "@/components/DeployButton";
-import { cn } from "@/lib/utils";
+import { centerInStrip, cn } from "@/lib/utils";
 import { ArrowUpRight, Rocket } from "@/components/icons";
 import { GitBranch } from "@/components/icons-extra";
 import { lazy, Suspense } from "react";
@@ -116,6 +116,7 @@ export default function ProjectPage() {
         {TABS.map((t) => (
           <button
             key={t}
+            ref={tab === t ? centerInStrip : undefined}
             onPointerEnter={() => prefetchProjectTab(t)}
             onClick={() => setTab(t)}
             aria-current={tab === t ? "page" : undefined}

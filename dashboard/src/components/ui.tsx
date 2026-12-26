@@ -886,8 +886,8 @@ export function SectionHead({
   danger?: boolean;
 }) {
   return (
-    <div className="mb-4 flex items-start gap-4">
-      <div className="min-w-0 flex-1">
+    <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
+      <div className="min-w-52 flex-1">
         <h2 className={cn("text-[15px] font-semibold leading-6 tracking-[-0.01em]", danger && "text-stop")}>{title}</h2>
         {children && <div className="mt-0.5 max-w-[68ch] text-[13.5px] text-muted-foreground">{children}</div>}
       </div>

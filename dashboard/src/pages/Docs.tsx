@@ -1,7 +1,7 @@
 import { CopyButton, EmptyState, PageHeader, Skeleton } from "@/components/ui";
 import { BookOpen, Search } from "@/components/icons";
 import { ExternalLink } from "@/components/icons-extra";
-import { cn } from "@/lib/utils";
+import { centerInStrip, cn } from "@/lib/utils";
 import { resolveDocHref, slugAnchor, slugFromPath, splitLlmsFull, type DocPageMeta } from "@/lib/docs";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -526,6 +526,7 @@ export default function DocsPage() {
                   <button
                     key={p.path}
                     type="button"
+                    ref={on ? centerInStrip : undefined}
                     aria-current={on ? "page" : undefined}
                     onClick={() => nav(`/docs/${s}${location.hash}`)}
                     className={cn(

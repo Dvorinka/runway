@@ -57,8 +57,10 @@ export function stageState(
 const BAR_TOP = 24;
 const READY = 66;
 
+const PLAIN = { Queued: "Queue", Building: "Build", Deploying: "Deploy", Finalizing: "Finalize" };
 const NAME: Partial<Record<StageState, Record<string, string>>> = {
-  done: { Queued: "Queue", Building: "Build", Deploying: "Deploy", Finalizing: "Finalize" },
+  done: PLAIN,
+  pending: PLAIN,
   failed: { Building: "Build failed", Deploying: "Deploy failed", Finalizing: "Finalize failed" },
   stopped: { Queued: "Stopped", Building: "Stopped", Deploying: "Stopped", Finalizing: "Stopped" },
 };
@@ -215,7 +217,7 @@ export function StageTrack({
                     st === "failed" && "text-stop",
                   )}
                 >
-                  {NAME[st]?.[s.label] ?? s.label}
+                  {small && st === "failed" ? "Failed" : NAME[st]?.[s.label] ?? s.label}
                   {took && <span className="font-normal text-muted-foreground tabular">{took}</span>}
                 </span>
               </button>

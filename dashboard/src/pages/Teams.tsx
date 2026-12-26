@@ -9,10 +9,10 @@ import { ChevronRight, Plus, Users } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-const ROLE = { owner: ["intent", "Owner"], admin: ["go", "Admin"] } as const;
+const ROLE = { owner: "Owner", admin: "Admin" } as const;
 
 function TeamCard({ t, projects, light }: { t: Team; projects: Project[]; light: Map<string, Deployment> }) {
-  const [tone, label] = ROLE[t.role as keyof typeof ROLE] ?? ["off", "Member"];
+  const label = ROLE[t.role as keyof typeof ROLE] ?? "Member";
   const deploying = projects.filter((p) => {
     const d = light.get(p.id);
     return d && isRunning(d.status, d.conclusion);
@@ -37,7 +37,7 @@ function TeamCard({ t, projects, light }: { t: Team; projects: Project[]; light:
             {t.name.charAt(0).toUpperCase()}
           </div>
         )}
-        <Chip tone={tone}>{label}</Chip>
+        <Chip tone="off">{label}</Chip>
       </div>
       <div className="mt-4 min-w-0">
         <div className="truncate text-[15.5px] font-semibold">{t.name}</div>

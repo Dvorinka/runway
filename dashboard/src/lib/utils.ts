@@ -98,3 +98,12 @@ export function envName(id: string): string {
   if (id === "preview") return "Preview";
   return id;
 }
+
+/** Ref for the current tab: brings it to the middle of a tab strip that scrolls. */
+export function centerInStrip(el: HTMLElement | null) {
+  const strip = el?.closest(".no-scrollbar");
+  if (!el || !strip) return;
+  const a = el.getBoundingClientRect();
+  const b = strip.getBoundingClientRect();
+  strip.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2);
+}

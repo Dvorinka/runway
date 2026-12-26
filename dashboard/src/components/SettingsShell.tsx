@@ -1,7 +1,7 @@
 // Shared frame for every settings page: a sticky section index that
 // follows the scroll, pills on narrow screens, one content column.
 import { Lamp } from "@/components/brand";
-import { cn, scrollIntoViewRespectingMotion } from "@/lib/utils";
+import { cn, centerInStrip, scrollIntoViewRespectingMotion } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
@@ -130,6 +130,7 @@ export function SettingsShell({ groups, prefix = "s" }: { groups: SettingsGroup[
                 <li key={g.id}>
                   <button
                     type="button"
+                    ref={on ? centerInStrip : undefined}
                     onClick={() => go(id)}
                     aria-current={on ? "location" : undefined}
                     className={cn(

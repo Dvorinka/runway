@@ -12,7 +12,7 @@ import { GIT_PROVIDERS, PROVIDER_GUIDES, providerLabel } from "@/lib/gitprovider
 import { Avatar, AvatarRow, Badge, Button, Card, CardFooter, ComboBox, CopyButton, Field, Input, SectionHead, Segmented, Skeleton, Page } from "@/components/ui";
 import { Lamp } from "@/components/brand";
 import { Chip, SettingsShell, type SettingsGroup } from "@/components/SettingsShell";
-import { cn, fmtBytes, timeAgo } from "@/lib/utils";
+import { cn, fmtBytes, scrollIntoViewRespectingMotion, timeAgo } from "@/lib/utils";
 import { BookOpen } from "@/components/icons";
 import { CheckCircle2, RefreshCw } from "@/components/icons-extra";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -1428,7 +1428,7 @@ function TwoFactor({ enabled: initiallyEnabled }: { enabled: boolean }) {
 /** Who is signed in, and how well the account is protected. */
 function ProfileHeader({ me }: { me: Me }) {
   const name = me.name ?? me.username;
-  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const jump = (id: string) => scrollIntoViewRespectingMotion(document.getElementById(id), { block: "start" });
   return (
     <div className="mb-8" data-testid="settings-header">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-4">
