@@ -1,6 +1,6 @@
 {
   "name": "@tdvorakdev/runway",
-  "version": "1.2.4",
+  "version": "1.3.0",
   "description": "Runway CLI — self-hosted deployment platform (binary wrapper)",
   "license": "MIT",
   "bin": {

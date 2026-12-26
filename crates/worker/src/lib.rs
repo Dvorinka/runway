@@ -73,7 +73,9 @@ pub async fn run(
     let startup_ctx = ctx.clone();
     tokio::spawn(async move {
         runway_core::traefik::sweep_stale_configs(&startup_ctx.settings.data_dir).await;
-        if let Err(e) = deploy::reconcile_edge_network(&startup_ctx, None).await {
+        if startup_ctx.settings.disable_edge_reconcile {
+            tracing::info!("edge reconcile disabled by RUNWAY_DISABLE_EDGE_RECONCILE");
+        } else if let Err(e) = deploy::reconcile_edge_network(&startup_ctx, None).await {
             tracing::warn!(error = %e, "startup edge reconcile failed");
         }
         // Regenerate project Traefik configs on boot so existing deployments

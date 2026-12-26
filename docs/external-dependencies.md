@@ -23,6 +23,7 @@ Control classes:
 | Frontend | Site toolbar overlay | Owned | No | `/_runway/toolbar/*` Shadow DOM | Disable per project |
 | Frontend | In-app docs (`/docs`) | Owned | Yes | Embedded `GET /docs.json` + `/llms-full.txt` | None needed |
 | Frontend | `@sentry/react` | External SaaS (optional) | No | `VITE_SENTRY_DSN` (Rustrak or Sentry) | Leave unset |
+| Frontend/Agent | MCP client (Claude Code, Codex, Cursor, OpenCode, VS Code) | External local tool (optional) | No | User-installed; connects over stdio or HTTPS to `/api/mcp` | Use the CLI or REST directly |
 | Frontend | Cloudflare Insights CSP | External SaaS (optional) | No | `https://static.cloudflareinsights.com` | Only active behind CF proxy |
 | Frontend | 3rd-party analytics presets | External SaaS (optional) | No | `cloud.umami.is`, `app.rybbit.io`, `plausible.io` | Use built-in analytics |
 | Backend | Docker Engine | Self-hosted third-party | Yes | Host `/var/run/docker.sock` | Podman/remote node API |
@@ -64,7 +65,7 @@ Control classes:
 ### External touches
 
 - **`@sentry/react`**: dynamically imported only when `VITE_SENTRY_DSN` is supplied at build time (`dashboard/src/main.tsx`). Compatible with self-hosted Rustrak or Sentry.
-- **CSP allowlist (`crates/api/src/lib.rs`)**: `script-src` allows `https://static.cloudflareinsights.com` so Cloudflare-proxied instances do not trip CSP errors when Cloudflare injects its beacon. Remove if you never proxy through Cloudflare.
+- **CSP allowlist (`crates/api/src/lib.rs`)**: `script-src` allows `https://static.cloudflareinsights.com` so Cloudflare-proxied instances do not trip CSP errors when Cloudflare injects its beacon (remove that source if you never proxy through Cloudflare). `img-src 'self' data: https: http:` lets the fallback OG preview card load metadata image URLs captured by the preview probe; they are validated as absolute http(s) URLs and use `referrerPolicy="no-referrer"` with no script execution.
 - **Third-party analytics presets (`dashboard/src/pages/project/analytics.tsx`)**: templates for Umami (`cloud.umami.is`), Rybbit (`app.rybbit.io`), Plausible (`plausible.io`), and Google Site Verification meta tags. Completely dormant unless a project owner pastes them in.
 - **Secondary documentation source link**: the in-app `/docs` viewer provides an optional link to `https://github.com/Dvorinka/runway` for browsing raw files; primary navigation stays on-instance.
 

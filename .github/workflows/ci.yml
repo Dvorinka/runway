@@ -14,15 +14,62 @@ concurrency:
 jobs:
   rust:
     runs-on: [self-hosted, linux, x64]
+    env:
+      KERN_JOB_MEMORY: 4g
+      RUNWAY_TEST_WORK_ROOT: ${{ github.workspace }}/.runway-e2e
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Start isolated scratch Postgres
+        run: |
+          name="rw-ci-pg-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-0}-${GITHUB_JOB:-job}-$$"
+          echo "RW_CI_PG=$name" >> "$GITHUB_ENV"
+          if docker inspect "$(hostname)" --format '{{.Name}}' >/dev/null 2>&1; then
+            # Inside a job container (KERN): join this job's network namespace
+            # so Postgres listens on loopback without publishing a host port.
+            docker run -d --rm --name "$name" \
+              --memory 768m \
+              --network "container:$(hostname)" \
+              -e POSTGRES_USER=postgres \
+              -e POSTGRES_PASSWORD=postgres \
+              -e POSTGRES_DB=postgres \
+              postgres:17-alpine
+            port=5432
+          else
+            # Self-hosted host runner (GitHub Actions): bind an ephemeral
+            # port on loopback only, never a fixed or all-interfaces port.
+            docker run -d --rm --name "$name" \
+              --memory 768m \
+              -e POSTGRES_USER=postgres \
+              -e POSTGRES_PASSWORD=postgres \
+              -e POSTGRES_DB=postgres \
+              -p 127.0.0.1::5432 postgres:17-alpine
+            port=""
+          fi
+          for _ in $(seq 1 60); do
+            if [ -z "$port" ]; then
+              port=$(docker port "$name" 5432/tcp | head -1 | sed 's/.*://')
+            fi
+            if [ -n "$port" ] && docker exec "$name" pg_isready -U postgres >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          test -n "$port"
+          echo "RUNWAY_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Stop isolated scratch Postgres
+        if: always()
+        run: docker rm -f "${RW_CI_PG:-}" || true
+      - name: Remove E2E scratch workspace
+        if: always()
+        run: docker run --rm --network none --entrypoint sh -v "${{ github.workspace }}/.runway-e2e:/w" node:24-alpine -c 'rm -rf /w/* /w/.[!.]* /w/..?* 2>/dev/null || true' || true
+        continue-on-error: true
 
   dashboard:
     runs-on: [self-hosted, linux, x64]

@@ -1,7 +1,7 @@
 import type { AuditEntry } from "@/lib/api";
 import { Avatar } from "@/components/ui";
 import { cn, timeAgo } from "@/lib/utils";
-import { Rocket, Users } from "@/components/icons";
+import { KeyRound, Rocket, Users } from "@/components/icons";
 import { Database, FolderX, Mail, UserCog, UserMinus } from "@/components/icons-extra";
 import { Link } from "react-router-dom";
 
@@ -16,6 +16,8 @@ const ACTION_LABEL: Record<string, string> = {
   "invite.accept": "Accepted an invite",
   "storage.create": "Created storage",
   "storage.delete": "Deleted storage",
+  "agent.write": "Agent changed state",
+  "mcp.write": "Agent called a tool",
 };
 
 export function actionLabel(action: string): string {
@@ -34,6 +36,7 @@ function look(action: string): [Icon, string] {
   if (action === "member.role") return [UserCog, "bg-taxi/12 text-taxi"];
   if (action.startsWith("invite.")) return [Mail, "bg-taxi/12 text-taxi"];
   if (action.startsWith("storage.")) return [Database, "bg-foreground/[0.06] text-foreground/70"];
+  if (action.startsWith("agent.") || action.startsWith("mcp.")) return [KeyRound, "bg-taxi/12 text-taxi"];
   return [Users, "bg-foreground/[0.06] text-foreground/70"];
 }
 

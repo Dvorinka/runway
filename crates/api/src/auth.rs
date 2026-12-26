@@ -158,9 +158,80 @@ pub(crate) fn session_user_id(secret: &str, token: &str) -> Option<i64> {
         .map(|c| c.sub)
 }
 
+/// The `ak_` API key principal that authenticated a request. Sessions
+/// carry `None`. Handlers use this for project-scope filtering, cache
+/// isolation, MCP tool authorization, and agent audit attribution.
+#[derive(Debug, Clone)]
+pub struct ApiKeyPrincipal {
+    pub id: String,
+    pub name: String,
+    pub project_id: Option<String>,
+    pub scopes: Vec<String>,
+}
+
 /// Authenticated user — cookie session or `Authorization: Bearer ak_...`.
+#[derive(Clone)]
 pub struct AuthUser {
     pub user: User,
+    pub api_key: Option<ApiKeyPrincipal>,
+}
+
+impl AuthUser {
+    /// Which credential authenticated this request. Used in every
+    /// private ETag cache key so a project-scoped key can never read a
+    /// response cached by the session or another key.
+    pub fn cache_identity(&self) -> String {
+        match &self.api_key {
+            None => "session".to_string(),
+            Some(key) => {
+                let mut scopes = key.scopes.clone();
+                scopes.sort();
+                scopes.dedup();
+                format!(
+                    "key:{}:project:{}:scopes:{}",
+                    key.id,
+                    key.project_id.as_deref().unwrap_or("*"),
+                    scopes.join(",")
+                )
+            }
+        }
+    }
+
+    /// Project a restricted key is pinned to, if any.
+    pub fn project_scope(&self) -> Option<&str> {
+        self.api_key.as_ref().and_then(|k| k.project_id.as_deref())
+    }
+
+    pub fn api_key_id(&self) -> Option<&str> {
+        self.api_key.as_ref().map(|k| k.id.as_str())
+    }
+
+    /// True for any restricted key (`scopes` or `project_id` set).
+    pub fn is_restricted_key(&self) -> bool {
+        self.api_key
+            .as_ref()
+            .is_some_and(|k| k.project_id.is_some() || !k.scopes.is_empty())
+    }
+
+    /// True when the key has the named scope or is unrestricted (a
+    /// session, or an `ak_` key with no scopes and no project limit).
+    pub fn has_scope(&self, scope: &str) -> bool {
+        match &self.api_key {
+            None => true,
+            Some(key) => {
+                (key.project_id.is_none() && key.scopes.is_empty())
+                    || key.scopes.iter().any(|s| s == scope)
+            }
+        }
+    }
+
+    /// True when this principal may act on `project_id`.
+    pub fn allows_project(&self, project_id: &str) -> bool {
+        match self.project_scope() {
+            None => true,
+            Some(allowed) => allowed == project_id,
+        }
+    }
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -189,7 +260,23 @@ impl FromRequestParts<AppState> for AuthUser {
                     .await
                     .ok();
                     let user = user_by_id(state, key.user_id).await?;
-                    return Ok(Self { user });
+                    return Ok(Self {
+                        user,
+                        api_key: Some(ApiKeyPrincipal {
+                            id: key.id.clone(),
+                            name: key.name.clone(),
+                            project_id: key.project_id.clone(),
+                            scopes: key
+                                .scopes
+                                .as_array()
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(|v| v.as_str().map(String::from))
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        }),
+                    });
                 }
             }
             return Err(ApiError::unauthorized("invalid credentials"));
@@ -218,7 +305,10 @@ impl FromRequestParts<AppState> for AuthUser {
                 return Err(ApiError::unauthorized("session revoked"));
             }
         }
-        Ok(Self { user })
+        Ok(Self {
+            user,
+            api_key: None,
+        })
     }
 }
 
@@ -261,12 +351,23 @@ struct KeyAccess<'a> {
 /// restricted key. New routes are off limits until they are listed here,
 /// so forgetting one fails closed.
 fn key_access<'a>(method: &axum::http::Method, path: &'a str) -> Option<KeyAccess<'a>> {
+    let read = method == axum::http::Method::GET;
+    // User-scoped collections a read-capable key may list. Project-scoped
+    // keys get only their project's rows; handlers enforce that filter.
+    match path {
+        "/api/v1/projects" | "/api/v1/deployments" | "/api/v1/notifications" if read => {
+            return Some(KeyAccess {
+                resource: ("collection", path),
+                scope: "read",
+            });
+        }
+        _ => {}
+    }
     let mut seg = path.strip_prefix("/api/v1/")?.splitn(3, '/');
     let (kind, id, rest) = (seg.next()?, seg.next()?, seg.next().unwrap_or(""));
     if id.is_empty() {
         return None;
     }
-    let read = method == axum::http::Method::GET;
     let scope = match (kind, rest) {
         // Export carries decrypted env values, not just keys.
         ("projects", "env" | "export") => "env",
@@ -305,6 +406,11 @@ async fn authorize_key(
     if method == axum::http::Method::GET && path == "/api/auth/me" {
         return Ok(());
     }
+    // MCP authorizes each tool call against the key's scopes and project
+    // binding inside the handler; the transport itself needs only a valid key.
+    if path == "/api/mcp" || (method == axum::http::Method::GET && path == "/api/v1/openapi.json") {
+        return Ok(());
+    }
     let access = key_access(method, path)
         .ok_or_else(|| ApiError::forbidden("this API key is restricted and cannot do this"))?;
     if !scopes.is_empty() && !scopes.contains(&access.scope) {
@@ -315,20 +421,22 @@ async fn authorize_key(
     }
     if let Some(allowed) = &key.project_id {
         let (kind, id) = access.resource;
-        let same = if kind == "projects" {
-            allowed == id
-        } else {
-            sqlx::query_scalar::<_, String>("SELECT project_id FROM deployment WHERE id = $1")
-                .bind(id)
-                .fetch_optional(&state.db)
-                .await?
-                .as_ref()
-                == Some(allowed)
-        };
-        if !same {
-            return Err(ApiError::forbidden(
-                "this API key is restricted to another project",
-            ));
+        if kind != "collection" {
+            let same = if kind == "projects" {
+                allowed == id
+            } else {
+                sqlx::query_scalar::<_, String>("SELECT project_id FROM deployment WHERE id = $1")
+                    .bind(id)
+                    .fetch_optional(&state.db)
+                    .await?
+                    .as_ref()
+                    == Some(allowed)
+            };
+            if !same {
+                return Err(ApiError::forbidden(
+                    "this API key is restricted to another project",
+                ));
+            }
         }
     }
     Ok(())
@@ -419,15 +527,21 @@ mod tests {
         // here would turn a restricted key into a full one.
         for path in [
             "/api/v1/keys",
-            "/api/v1/projects",
-            "/api/v1/deployments",
             "/api/v1/teams/t1",
             "/api/v1/admin/jobs",
             "/api/auth/password",
-            "/api/mcp",
             "/api/v1/projects/",
         ] {
             assert_eq!(scope(Method::GET, path), None, "{path}");
+            assert_eq!(scope(Method::POST, path), None, "{path}");
+        }
+        // Read-only collection lists are allowed for read keys; writes stay closed.
+        for path in [
+            "/api/v1/projects",
+            "/api/v1/deployments",
+            "/api/v1/notifications",
+        ] {
+            assert_eq!(scope(Method::GET, path), Some("read"), "{path}");
             assert_eq!(scope(Method::POST, path), None, "{path}");
         }
     }

@@ -73,6 +73,7 @@ All off by default (unset = unlimited/no-op):
 | `BILLING_WEBHOOK_URL` | POST a signed `usage.rollup` snapshot on `GET /api/v1/teams/{id}/usage` |
 | `BILLING_WEBHOOK_SECRET` | HMAC-SHA256 key for `X-Runway-Signature` on billing hooks |
 | `AUDIT_RETENTION_DAYS` | Prune `audit_log` after N days (0 = keep forever) |
+| `RUNWAY_DISABLE_EDGE_RECONCILE` | Skip attaching an existing Traefik container to dynamic edge networks (isolated test fixtures; default off) |
 
 Rejected deployments return `429` with `Retry-After` and the structured
 `quota_exceeded` body; see `docs/limits.md`.

@@ -54,7 +54,7 @@ export function ProjectCard({ p, deps, lead }: { p: Project; deps: Deployment[];
       live={running}
       picture={
         <>
-          <SiteThumb deploymentId={release?.id} primary preset={p.preset} pageWidth={phone ? 720 : 1280} label={url ? hostOf(url) : p.name} pad={height * 0.3424 * 0.75} />
+          <SiteThumb deploymentId={release?.id} primary preset={p.preset} pageWidth={phone ? 720 : 1280} label={url ? hostOf(url) : p.name} slantHeight={height} />
           {url && (
             <a
               href={url.startsWith("http") ? url : `https://${url}`}

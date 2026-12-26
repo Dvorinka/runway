@@ -91,6 +91,33 @@ pub async fn start(ctx: &Ctx, deployment_id: &str) -> anyhow::Result<()> {
     }
 }
 
+async fn ensure_deploy_networks(
+    docker: &bollard::Docker,
+    deployment_id: &str,
+    team_id: &str,
+) -> anyhow::Result<()> {
+    let edge_network = edge_network_name(deployment_id);
+    dkr::ensure_network(
+        docker,
+        &edge_network,
+        HashMap::from([
+            ("runway.network_role".into(), "edge".into()),
+            ("runway.deployment_id".into(), deployment_id.to_string()),
+        ]),
+    )
+    .await?;
+    let workspace_network = workspace_network_name(team_id);
+    dkr::ensure_network(
+        docker,
+        &workspace_network,
+        HashMap::from([
+            ("runway.network_role".into(), "workspace".into()),
+            ("runway.workspace_id".into(), team_id.to_string()),
+        ]),
+    )
+    .await
+}
+
 async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> anyhow::Result<()> {
     let deployment_id = &deployment.id;
 
@@ -596,24 +623,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     // -- Networks ------------------------------------------------------
     let edge_network = edge_network_name(deployment_id);
     let workspace_network = workspace_network_name(&project.team_id);
-    dkr::ensure_network(
-        docker,
-        &edge_network,
-        HashMap::from([
-            ("runway.network_role".into(), "edge".into()),
-            ("runway.deployment_id".into(), deployment_id.clone()),
-        ]),
-    )
-    .await?;
-    dkr::ensure_network(
-        docker,
-        &workspace_network,
-        HashMap::from([
-            ("runway.network_role".into(), "workspace".into()),
-            ("runway.workspace_id".into(), project.team_id.clone()),
-        ]),
-    )
-    .await?;
+    ensure_deploy_networks(docker, deployment_id, &project.team_id).await?;
 
     // -- Labels --------------------------------------------------------
     let app_port = deployment.serve_port();
@@ -1490,7 +1500,20 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         }
     };
 
-    let container_id = match dkr::create_or_replace_container(docker, &container_name, body).await {
+    // Re-ensure immediately before create, then retry once if a shared-host
+    // network janitor (`docker network prune`) removed an idle network during
+    // the build window.
+    ensure_deploy_networks(docker, deployment_id, &project.team_id).await?;
+    let mut create_result =
+        dkr::create_or_replace_container(docker, &container_name, body.clone()).await;
+    if let Err(ref e) = create_result {
+        let message = e.to_string();
+        if message.contains("network") && message.contains("not found") {
+            ensure_deploy_networks(docker, deployment_id, &project.team_id).await?;
+            create_result = dkr::create_or_replace_container(docker, &container_name, body).await;
+        }
+    }
+    let container_id = match create_result {
         Ok(id) => id,
         Err(runway_core::Error::Docker(e)) => {
             let reason = dkr::create_error_reason(&e);
@@ -1531,13 +1554,15 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     .await?;
     ctx.logs.step(deployment_id, "deploy").await;
 
-    deploy::enqueue(
-        &ctx.db,
-        "reconcile_edge_network",
-        json!({ "deployment_id": deployment_id }),
-        0,
-    )
-    .await?;
+    if !ctx.settings.disable_edge_reconcile {
+        deploy::enqueue(
+            &ctx.db,
+            "reconcile_edge_network",
+            json!({ "deployment_id": deployment_id }),
+            0,
+        )
+        .await?;
+    }
 
     // "started" fires once the container is up, per devpush.
     if let Ok(Some(dep_now)) = deploy::get(&ctx.db, deployment_id).await {
@@ -2524,6 +2549,13 @@ pub async fn reconcile_edge_network(
     ctx: &Ctx,
     deployment_id: Option<String>,
 ) -> anyhow::Result<()> {
+    if ctx.settings.disable_edge_reconcile {
+        tracing::info!(
+            deployment_id = deployment_id.as_deref(),
+            "edge reconcile disabled; skipping job"
+        );
+        return Ok(());
+    }
     let mut edge_networks: std::collections::BTreeSet<String> = Default::default();
 
     if let Some(id) = deployment_id {

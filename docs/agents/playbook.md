@@ -11,10 +11,10 @@ Self-contained execution guide for finishing the remaining items in
   (binary package name `runway`).
 - Dashboard: `dashboard/` (React 19, Vite, Tailwind v4, Lamp design
   system in `dashboard/DESIGN.md`).
-- Migrations applied: `0001` through `0032_perf_indexes.sql`.
-  **Next migration number: `0033`.** Never edit an existing migration.
+- Migrations applied: `0001` through `0033_mcp_connections.sql`.
+  **Next migration number: `0034`.** Never edit an existing migration.
 - Framework presets: **25** (`crates/core/src/presets.rs`).
-- MCP tools: **41** (`crates/api/src/routes/mcp.rs`).
+- MCP tools: **31** task-shaped tools in `crates/api/src/routes/mcp_catalog.rs`; legacy names resolve as one-release aliases in `crates/api/src/routes/mcp.rs`.
 - Shipped beyond original Phase 8:
   - Phase 9: HTTP cron (`cron_job.kind='http'`), project-scoped `ak_`
     API keys (`api_key.project_id` + `api_key.scopes`).

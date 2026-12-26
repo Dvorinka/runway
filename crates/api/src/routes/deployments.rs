@@ -117,15 +117,18 @@ pub async fn index(
     // None = no time bound; the window only narrows what `limit` returns.
     let hours = q.hours.map(|h| h.clamp(1, 24 * 90) as i32);
     let cache_key = format!(
-        "deployments:{}:{limit}:{}",
+        "deployments:{}:{}:{limit}:{}",
         user.user.id,
+        user.cache_identity(),
         hours.unwrap_or(0)
     );
     if let Some(resp) = crate::routes::api::cached_etag_response(&state, &cache_key, &headers) {
         return Ok(resp);
     }
     let generation = runway_core::events::revision();
-    let projects = crate::routes::projects::user_projects(&state, user.user.id).await?;
+    let projects =
+        crate::routes::projects::user_projects_scoped(&state, user.user.id, user.project_scope())
+            .await?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let by_id: std::collections::HashMap<&str, &Project> =
         projects.iter().map(|p| (p.id.as_str(), p)).collect();
@@ -673,6 +676,13 @@ async fn preview_body(
         )
     };
 
+    let preset = dep
+        .config
+        .get("preset")
+        .or_else(|| project.config.get("preset"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+
     let mut candidates: Vec<(String, bool)> = Vec::new();
     let mut push = |url: String, is_fallback: bool| {
         if !candidates.iter().any(|(u, _)| u == &url) {
@@ -705,6 +715,7 @@ async fn preview_body(
             "embeddable": false,
             "probed": false,
             "display_url": display_url,
+            "preset": preset,
             "reason": "Deployment is not serving right now",
         }));
     }
@@ -761,6 +772,7 @@ async fn preview_body(
                 "probed": true,
                 "iframe_url": cand,
                 "display_url": display_url,
+                "preset": preset,
                 "status": code,
                 "via_fallback": is_fallback,
             }));
@@ -778,6 +790,7 @@ async fn preview_body(
             "probed": false,
             "iframe_url": display_url,
             "display_url": display_url,
+            "preset": preset,
             "via_fallback": false,
         }));
     }
@@ -786,6 +799,7 @@ async fn preview_body(
         "embeddable": false,
         "probed": true,
         "display_url": display_url,
+        "preset": preset,
         "status": last_status,
         "content_type": last_ct,
         "reason": last_reason,

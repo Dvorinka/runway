@@ -101,6 +101,12 @@ export function typicalMs(deployments: Deployment[], dep: Deployment): number | 
   return took.length < 3 ? null : took[Math.floor(took.length / 2)];
 }
 
+/** Hidden action prefix for a StageTrack button; the visible stage label
+ *  and duration follow it, so the content-derived accessible name keeps both. */
+export function stageLogPrefix(stageLabel: string): string {
+  return `Show ${stageLabel} logs: `;
+}
+
 /** "8s", "1m 5s", "2h 10m". */
 export function clock(seconds: number): string {
   if (seconds > 0 && seconds < 1) return "<1s";

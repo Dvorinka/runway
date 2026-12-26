@@ -253,3 +253,60 @@ pub async fn enqueue_deferred(
     }
     Ok(id)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[tokio::test]
+    async fn reconcile_edge_job_respects_disable_flag() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+        let data_dir = format!("{home}/.cache/runway-phase2-work/worker-reconcile-test");
+        let _ = std::fs::create_dir_all(&data_dir);
+        std::env::set_var("APP_HOSTNAME", "runway.test");
+        std::env::set_var("DEPLOY_DOMAIN", "deploy.test");
+        std::env::set_var("DATABASE_URL", "postgres://postgres@127.0.0.1:1/postgres");
+        std::env::set_var("SECRET_KEY", "worker-reconcile-test-secret");
+        std::env::set_var("ENCRYPTION_KEY", "worker-reconcile-test-encryption");
+        std::env::set_var("DATA_DIR", &data_dir);
+        std::env::set_var("RUNWAY_DISABLE_EDGE_RECONCILE", "true");
+
+        let settings = runway_core::Settings::from_env().expect("settings");
+        assert!(settings.disable_edge_reconcile);
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy(&settings.database_url)
+            .expect("lazy pool");
+        let docker = runway_core::docker::connect(&settings).expect("docker client");
+        let crypto = runway_core::crypto::Crypto::new(&settings.encryption_key).expect("crypto");
+        let bus = runway_core::events::EventBus::new();
+        let ctx = Ctx {
+            db,
+            settings: settings.clone(),
+            docker,
+            crypto,
+            bus: bus.clone(),
+            logs: runway_core::logs::LogStore::new(&settings.data_dir, bus),
+            github: runway_core::github::GithubService::from_settings(&settings),
+            http: reqwest::Client::new(),
+            http_probe: reqwest::Client::new(),
+            job_notify: runway_core::deploy::job_notify(),
+        };
+        drop(_guard);
+
+        // With the flag on, the queued job must return before any Docker or DB
+        // access; the lazy pool points at a closed port.
+        let result = dispatch(
+            &ctx,
+            "reconcile_edge_network",
+            &json!({"deployment_id": "missing"}),
+        )
+        .await;
+        assert!(result.is_ok(), "guarded job failed: {result:?}");
+        let _ = std::fs::remove_dir_all(&data_dir);
+    }
+}

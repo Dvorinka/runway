@@ -5,21 +5,12 @@ import { ArrowUpRight, Monitor } from "@/components/icons";
 import { RefreshCw, Smartphone } from "@/components/icons-extra";
 import { Button, Skeleton } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
+import { decideFrame, decideSiteFrame, parseHttpUrl, scriptsRequired } from "@/lib/preview";
 
 const viewports = {
   desktop: { icon: Monitor, label: "Desktop", width: 1280, height: 800 },
   mobile: { icon: Smartphone, label: "Phone", width: 390, height: 700 },
 } as const;
-
-function safeHttpUrl(raw?: string | null): string | null {
-  if (!raw) return null;
-  try {
-    const u = new URL(raw);
-    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
-  } catch {
-    return null;
-  }
-}
 
 export function LivePreview({
   url,
@@ -27,12 +18,18 @@ export function LivePreview({
   preferPrimary = false,
   projectId,
   launchToolbar = false,
+  scripts,
+  preset,
 }: {
   url: string;
   deploymentId?: string;
   preferPrimary?: boolean;
   projectId?: string;
   launchToolbar?: boolean;
+  /** Known script-dependent sites use the explicit Open site fallback. */
+  scripts?: boolean;
+  /** Optional preset hint; the preview probe also carries the deployment preset. */
+  preset?: string | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -45,20 +42,9 @@ export function LivePreview({
   const { width, height } = viewports[mode];
   const scale = Math.min(size.width / width, size.height / height, 1);
 
-  let site: URL | null = null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") site = parsed;
-  } catch {
-    // Keep an invalid address out of the preview and link.
-  }
-  const baseReason = !site
-    ? "The deployment URL is invalid."
-    : site.hostname === window.location.hostname
-      ? "The deployment and dashboard share an address. Open the site directly."
-      : window.location.protocol === "https:" && site.protocol === "http:"
-        ? "This site uses HTTP. Open it directly, or configure HTTPS for deployment links."
-        : null;
+  const site = parseHttpUrl(url);
+  const urlDecision = decideFrame(url, { scripts: false });
+  const baseReason = !urlDecision.ok ? urlDecision.reason : null;
 
   useEffect(() => {
     const el = box.current;
@@ -91,17 +77,20 @@ export function LivePreview({
     };
   }, [deploymentId, preferPrimary, url, reload, baseReason]);
 
-  const effectiveIframeUrl = probe?.embeddable
-    ? safeHttpUrl(probe.iframe_url) ?? site?.href ?? null
-    : probe === null
-      ? site?.href ?? null
-      : null;
+  const needsScripts = scriptsRequired({ scripts, preset, probePreset: probe?.preset });
+  const candidateDecision =
+    probe?.embeddable
+      ? decideSiteFrame(probe.iframe_url, site?.href, { scripts: needsScripts })
+      : probe === null
+        ? decideFrame(site?.href, { scripts: needsScripts })
+        : null;
+  const blockedDecision = candidateDecision && !candidateDecision.ok ? candidateDecision : null;
   const openHref =
     site && projectId && launchToolbar
       ? `/api/v1/projects/${projectId}/site-toolbar/launch?url=${encodeURIComponent(site.href)}`
-      : site?.href ?? null;
+      : blockedDecision?.openUrl ?? site?.href ?? null;
   const og = probe?.og ?? null;
-  const ogImage = safeHttpUrl(og?.og?.image);
+  const ogImage = parseHttpUrl(og?.og?.image)?.href ?? null;
   const ogTitle = og?.og?.title || og?.title || null;
   const ogDesc = og?.og?.description || og?.description || null;
   const statusCode = probe?.status ?? null;
@@ -177,7 +166,16 @@ export function LivePreview({
         )}
       >
         {baseReason ? (
-          <p className="max-w-[30ch] px-4 text-center text-[13px] text-muted-foreground">{baseReason}</p>
+          <div className="flex max-w-[320px] flex-col items-center gap-2.5 px-4 text-center">
+            <p className="text-[13px] text-muted-foreground">{baseReason}</p>
+            {openHref && (
+              <a href={openHref} target="_blank" rel="noreferrer">
+                <Button variant="outline" size="sm">
+                  Open site <ArrowUpRight />
+                </Button>
+              </a>
+            )}
+          </div>
         ) : probe === undefined ? (
           <Skeleton className="h-full w-full rounded-none bg-white/[0.04]" />
         ) : probe && !probe.embeddable ? (
@@ -188,6 +186,8 @@ export function LivePreview({
                   <img
                     src={ogImage}
                     alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
                     onError={() => setOgImgFailed(true)}
                     className="h-28 w-full object-cover"
                   />
@@ -223,15 +223,26 @@ export function LivePreview({
               </div>
             )}
           </div>
-        ) : scale > 0 && effectiveIframeUrl && (
+        ) : blockedDecision ? (
+          <div className="flex max-w-[320px] flex-col items-center gap-2.5 p-5 text-center">
+            <p className="text-[12.5px] text-muted-foreground">{blockedDecision.reason}</p>
+            {openHref && (
+              <a href={openHref} target="_blank" rel="noreferrer">
+                <Button variant="outline" size="sm">
+                  Open site <ArrowUpRight />
+                </Button>
+              </a>
+            )}
+          </div>
+        ) : scale > 0 && candidateDecision?.ok && (
           <div className="relative overflow-hidden" style={{ width: width * scale, height: height * scale }}>
             <iframe
-              key={`${effectiveIframeUrl}:${reload}`}
-              src={effectiveIframeUrl}
+              key={`${candidateDecision.src}:${reload}`}
+              src={candidateDecision.src}
               title="Live site preview"
               loading="lazy"
               tabIndex={-1}
-              sandbox="allow-scripts allow-same-origin"
+              sandbox={candidateDecision.sandbox}
               referrerPolicy="no-referrer"
               className="pointer-events-none absolute left-0 top-0 origin-top-left border-0 bg-white"
               style={{ width, height, transform: `scale(${scale})` }}

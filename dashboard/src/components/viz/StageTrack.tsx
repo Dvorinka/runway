@@ -2,7 +2,7 @@
 // takes the log back to any moment of the run.
 import type { Deployment } from "@/lib/api";
 import { logStream, logTime } from "@/lib/log";
-import { clock, layoutStages, stageSpans, timeToX, xToTime, type Marks, type StageKey } from "@/lib/run";
+import { clock, layoutStages, stageLogPrefix, stageSpans, timeToX, xToTime, type Marks, type StageKey } from "@/lib/run";
 import { cn } from "@/lib/utils";
 import { Lamp } from "@/components/brand";
 import { isRunning } from "@/components/ui";
@@ -171,9 +171,9 @@ export function StageTrack({
                   type="button"
                   disabled={st === "pending"}
                   onClick={() => onStageSelect(s.key)}
-                  aria-label="Show Ready logs"
                   className="inline-flex h-[22px] items-center gap-1.5 text-[13px] font-medium enabled:hover:underline disabled:cursor-default disabled:font-normal disabled:text-faint"
                 >
+                  <span className="sr-only">{stageLogPrefix("Ready")}</span>
                   {st === "done" && <Lamp tone="go" size={14} />}
                   Ready
                 </button>
@@ -186,17 +186,18 @@ export function StageTrack({
           // How much of it is before the moment being looked at.
           const shown = !seg || seg.start === null ? (st === "pending" ? 0 : 1) : at === null ? seg.done : Math.min(1, Math.max(0, (hx - seg.x) / seg.w));
           const took = seg?.start != null && spans ? clock((Math.min(seg.end!, t1) - seg.start) / 1000) : null;
+          const visibleLabel = small && st === "failed" ? "Failed" : NAME[st]?.[s.label] ?? s.label;
           return (
             <li key={s.key} className="absolute" style={{ left: x, top: 0, width: w }}>
               <button
                 type="button"
                 disabled={st === "pending"}
                 onClick={() => onStageSelect(s.key)}
-                aria-label={`Show ${s.label} logs`}
                 aria-current={st === "active" ? "step" : undefined}
                 className="group/stage flex w-full flex-col text-left disabled:cursor-default"
                 style={{ height, paddingTop: BAR_TOP }}
               >
+                <span className="sr-only">{stageLogPrefix(s.label)}</span>
                 <span className={cn("lean relative block h-3 shrink-0", st === "active" ? "bg-brand/25" : "bg-foreground/18")}>
                   {st === "active" && at === null && <span className="centerline absolute inset-0" />}
                   <span
@@ -217,7 +218,7 @@ export function StageTrack({
                     st === "failed" && "text-stop",
                   )}
                 >
-                  {small && st === "failed" ? "Failed" : NAME[st]?.[s.label] ?? s.label}
+                  {visibleLabel}
                   {took && <span className="font-normal text-muted-foreground tabular">{took}</span>}
                 </span>
               </button>

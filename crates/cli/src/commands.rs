@@ -6,30 +6,73 @@ use std::io::{IsTerminal, Write};
 use anyhow::{bail, Context};
 use serde_json::{json, Value};
 
-use crate::client::{self, CliConfig, Client, LinkFile};
+use crate::client::{self, Client, LinkFile};
 
 /// `runway login` — store instance URL + API key after validating them.
 pub async fn login(
+    profile: Option<String>,
     server: Option<String>,
-    key: Option<String>,
+    token_stdin: bool,
     email: Option<String>,
     password: Option<String>,
 ) -> anyhow::Result<()> {
+    let profile_name = profile.unwrap_or_else(|| "default".to_string());
     let server = match server {
-        Some(s) => s.trim_end_matches('/').to_string(),
-        None => prompt("Instance URL (e.g. https://runway.example.com): ")?,
+        Some(s) if !s.trim().is_empty() => s.trim_end_matches('/').to_string(),
+        _ => {
+            if let Ok(env_server) = std::env::var("RUNWAY_SERVER") {
+                if !env_server.trim().is_empty() {
+                    env_server.trim_end_matches('/').to_string()
+                } else if std::io::stdin().is_terminal() {
+                    prompt("Instance URL (e.g. https://runway.example.com): ")?
+                        .trim_end_matches('/')
+                        .to_string()
+                } else {
+                    bail!("pass --server <url> (or set RUNWAY_SERVER)");
+                }
+            } else if std::io::stdin().is_terminal() {
+                prompt("Instance URL (e.g. https://runway.example.com): ")?
+                    .trim_end_matches('/')
+                    .to_string()
+            } else {
+                bail!("pass --server <url> (or set RUNWAY_SERVER)");
+            }
+        }
     };
     if !(server.starts_with("http://") || server.starts_with("https://")) {
         bail!("server must start with http:// or https://");
     }
 
-    let key = match key {
-        Some(k) => k,
-        None => {
-            // No key — email/password sign-in mints one, so a fresh
-            // machine never needs the dashboard (or `bootstrap`).
-            login_mint_key(&server, email, password).await?
+    let key = if token_stdin {
+        use std::io::Read;
+        let mut raw = String::new();
+        std::io::stdin()
+            .read_to_string(&mut raw)
+            .context("reading token from stdin")?;
+        let raw = raw.trim().to_string();
+        if raw.is_empty() {
+            bail!("stdin contained no token");
         }
+        raw
+    } else if let Some(k) = std::env::var("RUNWAY_TOKEN")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("RUNWAY_API_KEY")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        })
+        .or_else(|| {
+            std::env::var("RUNWAY_KEY")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        })
+    {
+        k.trim().to_string()
+    } else {
+        // No token supplied — email/password sign-in mints one, so a fresh
+        // machine never needs the dashboard (or `bootstrap`).
+        login_mint_key(&server, email, password).await?
     };
     if !key.starts_with("ak_") {
         bail!("expected an ak_ API key (run `runway bootstrap` or the dashboard)");
@@ -40,14 +83,11 @@ pub async fn login(
     client
         .get("/api/v1/projects")
         .await
-        .context("login failed — check server URL and key")?;
+        .context("login failed - check server URL and token")?;
 
-    client::save_config(&CliConfig {
-        server: Some(server.clone()),
-        key: Some(key),
-    })?;
+    client::save_profile(&profile_name, &server, &key)?;
     println!(
-        "Logged in to {server} ({})",
+        "Logged in to {server} as profile '{profile_name}' ({})",
         client::config_path().display()
     );
     Ok(())
@@ -99,7 +139,10 @@ async fn login_mint_key(
     let resp = http
         .post(format!("{server}/api/v1/keys"))
         .header("cookie", cookie)
-        .json(&json!({ "name": format!("cli-{host}") }))
+        .json(&json!({
+            "name": format!("cli-{host}"),
+            "scopes": ["read", "deploy", "env", "manage"]
+        }))
         .send()
         .await
         .context("key mint failed")?;
@@ -182,12 +225,14 @@ pub async fn whoami(json_out: bool) -> anyhow::Result<()> {
         .ok()
         .and_then(|h| h["status"].as_str().map(String::from))
         .unwrap_or_else(|| "unreachable".to_string());
-    let server = client::load_config().server.unwrap_or_default();
+    let server = client.base_url().to_string();
+    let profile = client::active_profile_name(&client::load_config());
     if json_out {
         return print_json(&serde_json::json!({
             "email": email,
             "username": username,
             "server": server,
+            "profile": profile,
             "health": health,
         }));
     }
@@ -196,7 +241,7 @@ pub async fn whoami(json_out: bool) -> anyhow::Result<()> {
     } else {
         println!("{email} ({username})");
     }
-    println!("server: {server} [{health}]");
+    println!("server: {server} [{health}] (profile {profile})");
     Ok(())
 }
 
@@ -256,7 +301,8 @@ pub async fn projects(json_out: bool) -> anyhow::Result<()> {
 /// `runway status` — instance, link, project, and latest deployment state.
 pub async fn status(json_out: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
-    let server = client::load_config().server.unwrap_or_default();
+    let server = client.base_url().to_string();
+    let profile = client::active_profile_name(&client::load_config());
     let health = client
         .get("/health")
         .await
@@ -264,12 +310,12 @@ pub async fn status(json_out: bool) -> anyhow::Result<()> {
         .and_then(|h| h["status"].as_str().map(String::from))
         .unwrap_or_else(|| "unreachable".to_string());
     if !json_out {
-        println!("server: {server} [{health}]");
+        println!("server: {server} [{health}] (profile {profile})");
     }
     let Ok(link) = client::load_link() else {
         if json_out {
             return print_json(&serde_json::json!({
-                "server": server, "health": health, "linked": false,
+                "server": server, "profile": profile, "health": health, "linked": false,
             }));
         }
         println!("directory: not linked (run `runway link` or `runway create`)");
@@ -290,7 +336,7 @@ pub async fn status(json_out: bool) -> anyhow::Result<()> {
         .cloned();
     if json_out {
         return print_json(&serde_json::json!({
-            "server": server, "health": health, "linked": true,
+            "server": server, "profile": profile, "health": health, "linked": true,
             "project": p, "latest_deployment": latest,
         }));
     }
@@ -326,12 +372,18 @@ pub async fn redeploy(
     wait: bool,
     logs: bool,
     follow: bool,
+    yes: bool,
 ) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
         Some(id) => id,
         None => latest_deployment(&client).await?,
     };
+    crate::nouns::confirm_or_bail(
+        yes,
+        &format!("would redeploy deployment {id}"),
+        "redeploy deployment",
+    )?;
     let res = client
         .post(&format!("/api/v1/deployments/{id}/redeploy"), &json!({}))
         .await?;
@@ -412,10 +464,10 @@ pub async fn link(project: Option<String>, force: bool) -> anyhow::Result<()> {
              Project: {display} (`{project_id}`)\n\
              Instance: {base}\n\n\
              ## Commands\n\n\
-             - Deploy: `runway deploy --follow` (upload source; `--dry-run` previews the plan)\n\
+             - Deploy: `runway deploy --yes --follow` (upload source; `--dry-run` previews the plan)\n\
              - Inspect: `runway inspect --usage --json [deployment-id]`\n\
              - Logs: `runway logs --follow [deployment-id]` or `runway logs --project`\n\
-             - Rollback: `runway rollback [environment]`\n\
+             - Rollback: `runway rollback [environment] --yes`\n\
              - Promote: `runway promote <deployment-id> --diff`\n\
              - Services: `runway service` (managed KV/Blob; `runway service enable kv|blob`)\n\
              - Cron: `runway cron` (deploy or signed HTTP cron)\n\
@@ -447,6 +499,7 @@ pub async fn deploy(
     dry_run: bool,
     root: Option<std::path::PathBuf>,
     json_out: bool,
+    yes: bool,
 ) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let stream_logs = logs || follow;
@@ -490,6 +543,19 @@ pub async fn deploy(
         }
         Err(e) => bail!("{e} — run `runway create <name>` first"),
     };
+
+    if !dry_run && !yes {
+        if !std::io::stdin().is_terminal() {
+            bail!("refusing to deploy without --yes (preview with `runway deploy --dry-run`)");
+        }
+        if !confirm_yes(&format!(
+            "Deploy {} to project {}?",
+            cwd_name().unwrap_or_else(|_| "this directory".into()),
+            link.project_id
+        ))? {
+            bail!("aborted");
+        }
+    }
 
     let tarball = pack_dir(root.as_deref())?;
     if dry_run {
@@ -831,7 +897,7 @@ pub async fn stats(deployment: Option<String>, json_out: bool) -> anyhow::Result
     Ok(())
 }
 
-fn fmt_bytes(v: &serde_json::Value) -> String {
+pub(crate) fn fmt_bytes(v: &serde_json::Value) -> String {
     let n = v.as_u64().unwrap_or(0) as f64;
     if n >= (1u64 << 30) as f64 {
         format!("{:.1} GB", n / (1u64 << 30) as f64)
@@ -874,9 +940,21 @@ pub async fn usage(days: i64, json_out: bool) -> anyhow::Result<()> {
 }
 
 /// `runway rollback [environment]`.
-pub async fn rollback(environment: String) -> anyhow::Result<()> {
+pub async fn rollback(environment: String, yes: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let link = client::load_link()?;
+    if !yes {
+        println!(
+            "would roll back environment {environment} of project {}",
+            link.project_id
+        );
+        if !std::io::stdin().is_terminal() {
+            bail!("refusing to roll back without --yes");
+        }
+        if !confirm_yes("Roll back now?")? {
+            bail!("aborted");
+        }
+    }
     let res = client
         .post(
             &format!(
@@ -898,6 +976,7 @@ pub async fn promote(
     environment: String,
     diff: bool,
     json_out: bool,
+    yes: bool,
 ) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
@@ -917,6 +996,25 @@ pub async fn promote(
         print_promotion_diff(&res);
         return Ok(());
     }
+    if !yes {
+        let env = query_escape(&environment);
+        let preview = client
+            .get(&format!(
+                "/api/v1/deployments/{id}/diff?environment_id={env}"
+            ))
+            .await?;
+        if json_out {
+            print_json(&preview)?;
+        } else {
+            print_promotion_diff(&preview);
+        }
+        if !std::io::stdin().is_terminal() {
+            bail!("refusing to promote without --yes (preview above)");
+        }
+        if !confirm_yes("Promote now?")? {
+            bail!("aborted");
+        }
+    }
     let res = client
         .post(
             &format!("/api/v1/deployments/{id}/promote"),
@@ -932,7 +1030,7 @@ pub async fn promote(
     Ok(())
 }
 
-fn query_escape(value: &str) -> String {
+pub(crate) fn query_escape(value: &str) -> String {
     let mut out = String::new();
     for byte in value.bytes() {
         match byte {
@@ -943,7 +1041,7 @@ fn query_escape(value: &str) -> String {
     out
 }
 
-fn short_id(value: Option<&str>) -> String {
+pub(crate) fn short_id(value: Option<&str>) -> String {
     match value {
         Some(id) if !id.is_empty() => id.chars().take(7).collect(),
         _ => "none".into(),
@@ -974,7 +1072,7 @@ fn print_key_diff(label: &str, diff: &Value) {
     }
 }
 
-fn print_promotion_diff(diff: &Value) {
+pub(crate) fn print_promotion_diff(diff: &Value) {
     let env = diff["environment_id"].as_str().unwrap_or("prod");
     let alias = diff["alias"].as_str().unwrap_or("");
     let to = short_id(diff["to_deployment_id"].as_str());
@@ -1007,12 +1105,17 @@ fn print_promotion_diff(diff: &Value) {
 }
 
 /// `runway cancel [deployment]` — cancel a running deployment.
-pub async fn cancel(deployment: Option<String>) -> anyhow::Result<()> {
+pub async fn cancel(deployment: Option<String>, yes: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
         Some(id) => id,
         None => latest_deployment(&client).await?,
     };
+    crate::nouns::confirm_or_bail(
+        yes,
+        &format!("would cancel deployment {id}"),
+        "cancel deployment",
+    )?;
     let res = client
         .post(&format!("/api/v1/deployments/{id}/cancel"), &json!({}))
         .await?;
@@ -1022,12 +1125,17 @@ pub async fn cancel(deployment: Option<String>) -> anyhow::Result<()> {
 }
 
 /// `runway skip [deployment]` — drop a queued deployment before it runs.
-pub async fn skip(deployment: Option<String>) -> anyhow::Result<()> {
+pub async fn skip(deployment: Option<String>, yes: bool) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let id = match deployment {
         Some(id) => id,
         None => latest_deployment(&client).await?,
     };
+    crate::nouns::confirm_or_bail(
+        yes,
+        &format!("would skip deployment {id}"),
+        "skip deployment",
+    )?;
     client
         .post(&format!("/api/v1/deployments/{id}/skip"), &json!({}))
         .await?;
@@ -1041,6 +1149,7 @@ pub async fn env(mut args: Vec<String>, environment: Option<String>) -> anyhow::
     let link = client::load_link()?;
     let base = format!("/api/v1/projects/{}/env", link.project_id);
     let json_out = strip_json_flag(&mut args);
+    let yes = strip_flag(&mut args, "--yes");
     // `env set K=V --environment prod` is the natural spelling, but
     // trailing_var_arg would swallow the flag — rescue it here.
     let environment = environment.or_else(|| {
@@ -1087,6 +1196,15 @@ pub async fn env(mut args: Vec<String>, environment: Option<String>) -> anyhow::
             let (key, value) = spec
                 .split_once('=')
                 .context("usage: runway env set KEY=VALUE")?;
+            if !yes {
+                println!("would set env key {key}");
+                if !std::io::stdin().is_terminal() {
+                    bail!("refusing to modify env without --yes");
+                }
+                if !confirm_yes("Set this variable?")? {
+                    bail!("aborted");
+                }
+            }
             client
                 .patch(
                     &base,
@@ -1099,6 +1217,21 @@ pub async fn env(mut args: Vec<String>, environment: Option<String>) -> anyhow::
             let keys: Vec<&String> = args.iter().skip(1).collect();
             if keys.is_empty() {
                 bail!("usage: runway env unset KEY [KEY...]");
+            }
+            if !yes {
+                println!(
+                    "would unset env keys {}",
+                    keys.iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                if !std::io::stdin().is_terminal() {
+                    bail!("refusing to modify env without --yes");
+                }
+                if !confirm_yes("Unset these variables?")? {
+                    bail!("aborted");
+                }
             }
             for key in keys {
                 client
@@ -1196,6 +1329,15 @@ pub async fn env(mut args: Vec<String>, environment: Option<String>) -> anyhow::
             if vars.is_empty() {
                 println!("Nothing to push from {path}.");
                 return Ok(());
+            }
+            if !yes {
+                println!("would push {} key(s) from {path}", vars.len());
+                if !std::io::stdin().is_terminal() {
+                    bail!("refusing to modify env without --yes");
+                }
+                if !confirm_yes("Push these variables?")? {
+                    bail!("aborted");
+                }
             }
             client.patch(&base, &Value::Array(vars.clone())).await?;
             println!(
@@ -1333,6 +1475,20 @@ pub async fn domains(mut args: Vec<String>) -> anyhow::Result<()> {
             delete_confirmed(&client, &format!("{base}/{id}"), "remove domain", yes).await?;
             println!("Removed {host}");
         }
+        Some("verify") => {
+            let host = args
+                .get(1)
+                .context("usage: runway domains verify <hostname>")?;
+            let res = client.get(&base).await?;
+            let id = find_id(
+                host,
+                res["domains"].as_array().map(Vec::as_slice).unwrap_or(&[]),
+            )?;
+            client
+                .post(&format!("{base}/{id}/verify"), &json!({}))
+                .await?;
+            println!("Verified {host}");
+        }
         Some("assign-cf") | Some("cloudflare") => {
             let host = args
                 .get(1)
@@ -1399,11 +1555,16 @@ pub async fn cron(mut args: Vec<String>) -> anyhow::Result<()> {
             let branch = take_value(&mut args, "--branch");
             let environment_id =
                 take_value(&mut args, "--env").or_else(|| take_value(&mut args, "--environment"));
+            let kind = take_value(&mut args, "--kind");
+            let http_path =
+                take_value(&mut args, "--path").or_else(|| take_value(&mut args, "--http-path"));
+            let http_method = take_value(&mut args, "--method");
+            let secret = take_value(&mut args, "--secret");
             let name = args.iter().skip(1).find(|a| !a.starts_with('-')).cloned();
             let (Some(name), Some(schedule)) = (name, schedule) else {
-                bail!("usage: runway cron add <name> --schedule <s> [--branch B] [--env ID]");
+                bail!("usage: runway cron add <name> --schedule <s> [--branch B] [--env ID] [--kind deploy|http]");
             };
-            client
+            let res = client
                 .post(
                     &base,
                     &json!({
@@ -1411,10 +1572,17 @@ pub async fn cron(mut args: Vec<String>) -> anyhow::Result<()> {
                         "schedule": schedule,
                         "branch": branch,
                         "environment_id": environment_id,
+                        "kind": kind,
+                        "http_path": http_path,
+                        "http_method": http_method,
+                        "secret": secret,
                     }),
                 )
                 .await?;
             println!("Scheduled '{name}' ({schedule})");
+            if let Some(secret) = res["secret"].as_str() {
+                println!("SECRET: {secret}  (shown once - store it safely)");
+            }
         }
         Some("enable") | Some("disable") => {
             let want = args
@@ -1665,6 +1833,7 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
     let client = Client::from_config()?;
     let base = "/api/v1/admin/nodes";
     let json_out = strip_json_flag(&mut args);
+    let yes = strip_flag(&mut args, "--yes");
 
     match args.first().map(String::as_str) {
         None | Some("ls") | Some("list") => {
@@ -1742,7 +1911,6 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
             );
         }
         Some("rm") | Some("remove") | Some("delete") => {
-            let yes = strip_flag(&mut args, "--yes");
             let want = args
                 .get(1)
                 .context("usage: runway nodes rm <id|name> [--yes]")?;
@@ -1775,11 +1943,14 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
                 }
             }
             Some("rm") | Some("revoke") => {
-                let id = args.get(2).context("usage: runway nodes token rm <id>")?;
+                let id = args
+                    .get(2)
+                    .context("usage: runway nodes token rm <id> [--yes]")?;
+                confirm_danger(id, "revoke node token", yes)?;
                 client.delete(&format!("{base}/tokens/{id}")).await?;
                 println!("Revoked {id}");
             }
-            _ => bail!("usage: runway nodes token ls | token rm <id>"),
+            _ => bail!("usage: runway nodes token ls | token rm <id> [--yes]"),
         },
         Some(other) => bail!(
             "unknown nodes action '{other}' — ls | add --command | approve | rm | token ls|rm"
@@ -1792,19 +1963,19 @@ pub async fn nodes(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// Pull a flag out of trailing-var-arg command args; returns whether
 /// it was present.
-fn strip_flag(args: &mut Vec<String>, flag: &str) -> bool {
+pub(crate) fn strip_flag(args: &mut Vec<String>, flag: &str) -> bool {
     let had = args.iter().any(|a| a == flag);
     args.retain(|a| a != flag);
     had
 }
 
-fn strip_json_flag(args: &mut Vec<String>) -> bool {
+pub(crate) fn strip_json_flag(args: &mut Vec<String>) -> bool {
     strip_flag(args, "--json")
 }
 
 /// Pull `--flag value` or `--flag=value` out of trailing-var-arg command
 /// args; returns the value.
-fn take_value(args: &mut Vec<String>, flag: &str) -> Option<String> {
+pub(crate) fn take_value(args: &mut Vec<String>, flag: &str) -> Option<String> {
     let pos = args
         .iter()
         .position(|a| a == flag || a.starts_with(&format!("{flag}=")))?;
@@ -1826,7 +1997,7 @@ fn take_value(args: &mut Vec<String>, flag: &str) -> Option<String> {
 }
 
 /// RFC3339 → "5m ago" / "2h ago" / "3d ago"; falls back to the date prefix.
-fn ago(iso: &str) -> String {
+pub(crate) fn ago(iso: &str) -> String {
     let Ok(t) = chrono::DateTime::parse_from_rfc3339(iso) else {
         return iso.get(..10).unwrap_or(iso).to_string();
     };
@@ -1842,7 +2013,7 @@ fn ago(iso: &str) -> String {
     }
 }
 
-fn print_json(v: &Value) -> anyhow::Result<()> {
+pub(crate) fn print_json(v: &Value) -> anyhow::Result<()> {
     println!("{}", serde_json::to_string_pretty(v)?);
     Ok(())
 }
@@ -1880,7 +2051,7 @@ fn prompt_default(msg: &str, default: &str) -> String {
 /// DELETE that handles the `409 requires_confirmation` gate: print the
 /// affected dependents, prompt (or require `--yes` non-interactively), then
 /// retry with `?confirm=true`.
-async fn delete_confirmed(
+pub(crate) async fn delete_confirmed(
     client: &Client,
     path: &str,
     action: &str,
@@ -1931,7 +2102,7 @@ async fn delete_confirmed(
     Ok(())
 }
 
-fn confirm_danger(name: &str, action: &str, yes: bool) -> anyhow::Result<()> {
+pub(crate) fn confirm_danger(name: &str, action: &str, yes: bool) -> anyhow::Result<()> {
     if yes {
         return Ok(());
     }
@@ -1949,7 +2120,7 @@ fn confirm_danger(name: &str, action: &str, yes: bool) -> anyhow::Result<()> {
 }
 
 /// Yes/no prompt, defaulting to yes.
-fn confirm_yes(msg: &str) -> anyhow::Result<bool> {
+pub(crate) fn confirm_yes(msg: &str) -> anyhow::Result<bool> {
     let s = prompt_default(&format!("{msg} [Y/n]:"), "y");
     Ok(!matches!(s.to_lowercase().as_str(), "n" | "no"))
 }
@@ -1992,7 +2163,7 @@ fn pack_dir(dir: Option<&std::path::Path>) -> anyhow::Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-async fn latest_deployment(client: &Client) -> anyhow::Result<String> {
+pub(crate) async fn latest_deployment(client: &Client) -> anyhow::Result<String> {
     let link = client::load_link()?;
     let res = client
         .get(&format!(
@@ -2294,8 +2465,8 @@ fn print_dependencies(report: &Value) {
         },
     );
     println!(
-        "runners: {} devpush remaining / {} total, {} overrides active",
-        s["devpush_runners_remaining"].as_u64().unwrap_or(0),
+        "runner images: {} remaining / {} total, {} overrides active",
+        s["runner_images_remaining"].as_u64().unwrap_or(0),
         s["total_runners"].as_u64().unwrap_or(0),
         s["overrides_active"].as_u64().unwrap_or(0),
     );

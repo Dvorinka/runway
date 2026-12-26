@@ -1,0 +1,3594 @@
+{
+  "components": {
+    "securitySchemes": {
+      "bearerApiKey": {
+        "bearerFormat": "ak_ API key; optionally scoped to read, deploy, env, manage and one project",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "sessionCookie": {
+        "in": "cookie",
+        "name": "runway_session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Self-hosted deployment platform. Auth: Bearer ak_ API keys or a browser session cookie for /api/v1, rw_/dp_ deploy tokens for /api/deploy, GitHub App signatures for inbound webhooks.",
+    "title": "Runway API",
+    "version": "1.3.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/_runway-rum": {
+      "post": {
+        "operationId": "post_runway_rum",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Beacon",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "browser analytics/rum ingest beacon",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/blob": {
+      "put": {
+        "operationId": "put_runway_blob",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Blob upload",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/blob/{key}": {
+      "delete": {
+        "operationId": "delete_runway_blob_key",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Blob delete",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      },
+      "get": {
+        "operationId": "get_runway_blob_key",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Blob get",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      },
+      "put": {
+        "operationId": "put_runway_blob_key",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Blob upload path",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/config": {
+      "get": {
+        "operationId": "get_runway_config",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Config",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/kv": {
+      "get": {
+        "operationId": "get_runway_kv",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Kv list",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/kv/{key}": {
+      "delete": {
+        "operationId": "delete_runway_kv_key",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Kv delete",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      },
+      "get": {
+        "operationId": "get_runway_kv_key",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Kv get",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      },
+      "put": {
+        "operationId": "put_runway_kv_key",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Kv put",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/callback": {
+      "get": {
+        "operationId": "get_runway_toolbar_callback",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Callback",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/exchange": {
+      "post": {
+        "operationId": "post_runway_toolbar_exchange",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Exchange",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/loader.js": {
+      "get": {
+        "operationId": "get_runway_toolbar_loader_js",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Loader js",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/login": {
+      "get": {
+        "operationId": "get_runway_toolbar_login",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Login",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/logout": {
+      "post": {
+        "operationId": "post_runway_toolbar_logout",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Logout",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/logs": {
+      "get": {
+        "operationId": "get_runway_toolbar_logs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Logs",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/reconcile": {
+      "post": {
+        "operationId": "post_runway_toolbar_reconcile",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Reconcile",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/redeploy": {
+      "post": {
+        "operationId": "post_runway_toolbar_redeploy",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Redeploy",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/rollback": {
+      "post": {
+        "operationId": "post_runway_toolbar_rollback",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Rollback",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/state": {
+      "get": {
+        "operationId": "get_runway_toolbar_state",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "State",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/_runway/toolbar/toolbar.css": {
+      "get": {
+        "operationId": "get_runway_toolbar_toolbar_css",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Toolbar css",
+        "tags": [
+          "service-plane"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "service-plane runtime route (deployment origin)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/avatar": {
+      "delete": {
+        "operationId": "delete_api_auth_avatar",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Delete user",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      },
+      "put": {
+        "operationId": "put_api_auth_avatar",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Put user",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/email/login": {
+      "post": {
+        "operationId": "post_api_auth_email_login",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Email login",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/email/resend": {
+      "post": {
+        "operationId": "post_api_auth_email_resend",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Email resend",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/email/verify": {
+      "get": {
+        "operationId": "get_api_auth_email_verify",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Email verify",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "operationId": "post_api_auth_login",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Email + password sign-in {email, password}",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "post_api_auth_logout",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Destroy session",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/me": {
+      "delete": {
+        "operationId": "delete_api_auth_me",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Delete me",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      },
+      "get": {
+        "operationId": "get_api_auth_me",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Current user",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": "runway whoami",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      },
+      "patch": {
+        "operationId": "patch_api_auth_me",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Update me",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/oauth/{provider}": {
+      "get": {
+        "operationId": "get_api_auth_oauth_provider",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Authorize",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/oauth/{provider}/callback": {
+      "get": {
+        "operationId": "get_api_auth_oauth_provider_callback",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Callback",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/oidc": {
+      "get": {
+        "operationId": "get_api_auth_oidc",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Authorize",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "operationId": "get_api_auth_oidc_callback",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Callback",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/oidc/info": {
+      "get": {
+        "operationId": "get_api_auth_oidc_info",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Info",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "operationId": "post_api_auth_password",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Change password",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/providers": {
+      "get": {
+        "operationId": "get_api_auth_providers",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Providers",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "operationId": "post_api_auth_register",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Create account {email, password, username?} - allowlist-gated",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/totp/challenge": {
+      "post": {
+        "operationId": "post_api_auth_totp_challenge",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Totp challenge",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/totp/disable": {
+      "post": {
+        "operationId": "post_api_auth_totp_disable",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Totp disable",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/totp/enroll": {
+      "post": {
+        "operationId": "post_api_auth_totp_enroll",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Totp enroll",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/auth/totp/verify": {
+      "post": {
+        "operationId": "post_api_auth_totp_verify",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Totp verify",
+        "tags": [
+          "auth"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/avatars/{kind}/{id}": {
+      "get": {
+        "operationId": "get_api_avatars_kind_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Get",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "auth/session plumbing",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/bitbucket/webhook": {
+      "post": {
+        "operationId": "post_api_bitbucket_webhook",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Bitbucket webhook",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "webhook receiver (inbound provider event)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/deploy": {
+      "get": {
+        "operationId": "get_api_deploy",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Deploy button",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "public deploy button prefill (browser surface)",
+        "x-runway-mcp": null
+      },
+      "post": {
+        "operationId": "post_api_deploy",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Trigger deploy with rw_ deploy token {project_id, branch?}",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment trigger",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/deploy-hook/{token}": {
+      "post": {
+        "operationId": "post_api_deploy_hook_token",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Unauthenticated deploy trigger - the hook token is the credential",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "webhook receiver (public deploy hook trigger)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/forgejo/webhook": {
+      "post": {
+        "operationId": "post_api_forgejo_webhook",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Forgejo webhook",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "webhook receiver (inbound provider event)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/gitea/webhook": {
+      "post": {
+        "operationId": "post_api_gitea_webhook",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Gitea webhook",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "webhook receiver (inbound provider event)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/github/webhook": {
+      "post": {
+        "operationId": "post_api_github_webhook",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "GitHub App webhook (push + pull_request)",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "webhook receiver (inbound provider event)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/gitlab/webhook": {
+      "post": {
+        "operationId": "post_api_gitlab_webhook",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Gitlab webhook",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "webhook receiver (inbound provider event)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/mcp": {
+      "delete": {
+        "operationId": "delete_api_mcp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Close session",
+        "tags": [
+          "mcp"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "MCP session teardown (transport plumbing)",
+        "x-runway-mcp": null
+      },
+      "post": {
+        "operationId": "post_api_mcp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "MCP JSON-RPC 2.0 (initialize, tools/list, tools/call) - Bearer ak_ auth",
+        "tags": [
+          "mcp"
+        ],
+        "x-runway-cli": "runway mcp serve",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "all tools (Streamable HTTP transport)"
+      }
+    },
+    "/api/v1/admin/allowlist": {
+      "get": {
+        "operationId": "get_api_v1_admin_allowlist",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List allowlist",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin allowlist list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      },
+      "post": {
+        "operationId": "post_api_v1_admin_allowlist",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Add allowlist rule",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin allowlist add",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/allowlist/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_admin_allowlist_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete allowlist rule",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin allowlist remove --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/dependencies": {
+      "get": {
+        "operationId": "get_api_v1_admin_dependencies",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Live dependency/self-sufficiency report (superadmin)",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway deps",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_platform_status"
+      }
+    },
+    "/api/v1/admin/jobs": {
+      "delete": {
+        "operationId": "delete_api_v1_admin_jobs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Prune jobs",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin jobs prune --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      },
+      "get": {
+        "operationId": "get_api_v1_admin_jobs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List jobs",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin jobs list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/jobs/{id}/retry": {
+      "post": {
+        "operationId": "post_api_v1_admin_jobs_id_retry",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Retry job",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin jobs retry",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/nodes": {
+      "get": {
+        "operationId": "get_api_v1_admin_nodes",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List nodes",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin nodes list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      },
+      "post": {
+        "operationId": "post_api_v1_admin_nodes",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create node",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin nodes add",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/nodes/tokens": {
+      "get": {
+        "operationId": "get_api_v1_admin_nodes_tokens",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List node tokens",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway nodes token ls",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      },
+      "post": {
+        "operationId": "post_api_v1_admin_nodes_tokens",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create node token",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin nodes tokens create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/nodes/tokens/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_admin_nodes_tokens_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Revoke node token",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway nodes token rm --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/nodes/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_admin_nodes_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete node",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin nodes remove --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/nodes/{id}/approve": {
+      "post": {
+        "operationId": "post_api_v1_admin_nodes_id_approve",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Approve node",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway nodes approve",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/nodes/{id}/health": {
+      "post": {
+        "operationId": "post_api_v1_admin_nodes_id_health",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Check node",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin nodes health",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/nodes/{id}/tls": {
+      "delete": {
+        "operationId": "delete_api_v1_admin_nodes_id_tls",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Clear node tls",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin nodes tls clear --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      },
+      "post": {
+        "operationId": "post_api_v1_admin_nodes_id_tls",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Provision node tls",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin nodes tls set",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/admin/system": {
+      "get": {
+        "operationId": "get_api_v1_admin_system",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Docker disk-usage inventory (superadmin)",
+        "tags": [
+          "admin"
+        ],
+        "x-runway-cli": "runway admin system",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "operationId": "get_api_v1_audit",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Audit log the caller may see (?team_id&action&limit&before_id&before_at). before_id and before_at page together. Returns entries and has_more. Instance admin sees every team; team admins see their teams; members see their own actions.",
+        "tags": [
+          "audit"
+        ],
+        "x-runway-cli": "runway audit",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "search_audit"
+      }
+    },
+    "/api/v1/audit/export": {
+      "get": {
+        "operationId": "get_api_v1_audit_export",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Audit export the caller may see (?team_id&action&limit&format). CSV by default, ?format=json for the entries payload. Same visibility rules as /api/v1/audit; limit caps at 10000.",
+        "tags": [
+          "audit"
+        ],
+        "x-runway-cli": "runway audit --export",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "search_audit"
+      }
+    },
+    "/api/v1/deployments": {
+      "get": {
+        "operationId": "get_api_v1_deployments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Recent deployments across accessible projects, newest first (?limit=1..500, default 50; ?hours=N window)",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "search_deployments"
+      }
+    },
+    "/api/v1/deployments/{id}": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Deployment details incl. status/conclusion/urls",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment show",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_deployments_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Toggle opt-in public_inspect {public_inspect} (writer RBAC)",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment update",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/deployments/{id}/cancel": {
+      "post": {
+        "operationId": "post_api_v1_deployments_id_cancel",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Cancel a running deployment",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment cancel --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "cancel_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/diff": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_diff",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Preview a promotion: env and config key changes, values omitted (?environment_id=prod)",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment diff",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "promote_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/files": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_files",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Deployed static-output file inventory",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment files",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/logs": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_logs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Plain-text log tail (?tail=N)",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment logs",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment_logs"
+      }
+    },
+    "/api/v1/deployments/{id}/logs/stream": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_logs_stream",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "SSE live log stream",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "browser live stream (SSE deployment logs)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/deployments/{id}/manifest": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_manifest",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Metadata-only manifest + usage (env key names, never values); public when public_inspect=true",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment manifest",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/metrics": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_metrics",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Deployment resource sample series",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment metrics",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/og": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_og",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Fetch deployed page Open Graph metadata (?path)",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment og",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/preview": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_preview",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Probe deployment URLs for embeddability and preview metadata",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment preview",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/promote": {
+      "post": {
+        "operationId": "post_api_v1_deployments_id_promote",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Point an environment alias at this deployment {environment_id?} - default prod",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment promote --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "promote_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/reconcile": {
+      "post": {
+        "operationId": "post_api_v1_deployments_id_reconcile",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Reconcile edge routing for a deployment",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment reconcile --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/deployments/{id}/redeploy": {
+      "post": {
+        "operationId": "post_api_v1_deployments_id_redeploy",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "New deployment, same commit",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment redeploy --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "redeploy_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/skip": {
+      "post": {
+        "operationId": "post_api_v1_deployments_id_skip",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Skip a queued deployment",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment skip --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "skip_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/source": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_source",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Download the retained upload source tarball (read RBAC, audit-logged)",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment source",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      }
+    },
+    "/api/v1/deployments/{id}/stats": {
+      "get": {
+        "operationId": "get_api_v1_deployments_id_stats",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Live container resource snapshot",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": "runway deployment stats",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_deployment"
+      }
+    },
+    "/api/v1/events/tower": {
+      "get": {
+        "operationId": "get_api_v1_events_tower",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Authenticated Tower SSE wake channel (deployments, projects, notifications)",
+        "tags": [
+          "deployments"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "browser live stream (SSE tower wake channel)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/git/{provider}/connect": {
+      "post": {
+        "operationId": "post_api_v1_git_provider_connect",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Connect",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git connect",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/git/{provider}/connections": {
+      "get": {
+        "operationId": "get_api_v1_git_provider_connections",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List connections",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git connections",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/git/{provider}/connections/{conn_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_git_provider_connections_conn_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete connection",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git disconnect --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/git/{provider}/connections/{conn_id}/branches/{full}": {
+      "get": {
+        "operationId": "get_api_v1_git_provider_connections_conn_id_branches_full",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List branches",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git branches",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/git/{provider}/connections/{conn_id}/repos": {
+      "get": {
+        "operationId": "get_api_v1_git_provider_connections_conn_id_repos",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List repos",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git repos",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/github/app/callback": {
+      "get": {
+        "operationId": "get_api_v1_github_app_callback",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GitHub App manifest callback (admin)",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "browser OAuth manifest callback",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/github/app/register": {
+      "get": {
+        "operationId": "get_api_v1_github_app_register",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Start GitHub App manifest registration (admin)",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git github-app register",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/github/app/status": {
+      "get": {
+        "operationId": "get_api_v1_github_app_status",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GitHub App registration status",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git github-app status",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/github/installations": {
+      "get": {
+        "operationId": "get_api_v1_github_installations",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List GitHub App installations",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git installations",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/github/installations/{id}/repos": {
+      "get": {
+        "operationId": "get_api_v1_github_installations_id_repos",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List repos for an installation",
+        "tags": [
+          "git"
+        ],
+        "x-runway-cli": "runway git installation-repos",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/invites/{id}": {
+      "get": {
+        "operationId": "get_api_v1_invites_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Invite preview",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team invite show",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/invites/{id}/accept": {
+      "post": {
+        "operationId": "post_api_v1_invites_id_accept",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Accept invite",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team invite accept",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/keys": {
+      "get": {
+        "operationId": "get_api_v1_keys",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List API keys",
+        "tags": [
+          "keys"
+        ],
+        "x-runway-cli": "runway key list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      },
+      "post": {
+        "operationId": "post_api_v1_keys",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create API key {name, project_id?, scopes?: read|deploy|env|manage} - raw ak_ returned once",
+        "tags": [
+          "keys"
+        ],
+        "x-runway-cli": "runway key create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/keys/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_keys_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Revoke an API key",
+        "tags": [
+          "keys"
+        ],
+        "x-runway-cli": "runway key revoke --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/nodes/checkin": {
+      "post": {
+        "operationId": "post_api_v1_nodes_checkin",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Node checkin",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "runner/agent node enrollment protocol",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "get_api_v1_notifications",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List",
+        "tags": [
+          "notifications"
+        ],
+        "x-runway-cli": "runway notification list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_notifications"
+      }
+    },
+    "/api/v1/notifications/mark-read": {
+      "post": {
+        "operationId": "post_api_v1_notifications_mark_read",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Mark read",
+        "tags": [
+          "notifications"
+        ],
+        "x-runway-cli": "runway notification read",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_notifications"
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "get_api_v1_openapi_json",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Openapi",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "contract endpoint (snapshot checked in docs/openapi.json)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "operationId": "get_api_v1_projects",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List accessible projects",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "search_projects"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create project {name, repo_id, repo_full_name, installation_id, branch?, preset?, config?} - preset auto-detected when omitted",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "create_project"
+      }
+    },
+    "/api/v1/projects/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete project",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "delete_project"
+      },
+      "get": {
+        "operationId": "get_api_v1_projects_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Project details",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project show",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_project"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_projects_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Update name/branch/config/environments",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project update",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "update_project"
+      }
+    },
+    "/api/v1/projects/{id}/analytics": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_analytics",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "First-party analytics aggregates (?days=1..90)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project analytics",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_project_insights"
+      }
+    },
+    "/api/v1/projects/{id}/avatar": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_avatar",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete project",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "dashboard avatar upload",
+        "x-runway-mcp": null
+      },
+      "put": {
+        "operationId": "put_api_v1_projects_id_avatar",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Put project",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "dashboard avatar upload",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/cron": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_cron",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List cron jobs with last_status and last_error",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway cron list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_cron"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_id_cron",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create cron job {name, schedule, kind?: deploy|http, branch?, http_path?, http_method?, secret?}. kind=http returns the signing secret once",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway cron add",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_cron"
+      }
+    },
+    "/api/v1/projects/{id}/cron/{job_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_cron_job_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete a cron job",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway cron rm --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_cron"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_projects_id_cron_job_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Enable or pause a cron job {enabled}",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway cron enable",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_cron"
+      }
+    },
+    "/api/v1/projects/{id}/deploy-tokens": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_deploy_tokens",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Mint rw_ deploy token {name, environment_id?}",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project deploy-token create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/deploy-tokens/{token_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_deploy_tokens_token_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete deploy token",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project deploy-token delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/deployments": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_deployments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List deployments for a project (?limit)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway deployment list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "search_deployments"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_id_deployments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create a deployment from latest branch commit",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway deployment create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "deploy_project"
+      }
+    },
+    "/api/v1/projects/{id}/deployments/upload": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_deployments_upload",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Deploy a local tarball (application/gzip body, <=512MB, no git). ?dry_run=1 returns the resolved plan without deploying. vercel.json at archive root is auto-imported",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway deploy",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "deploy_project"
+      }
+    },
+    "/api/v1/projects/{id}/domains": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_domains",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List custom domains",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway domains list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_domain"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_id_domains",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Add domain {hostname, type?, environment_id?}",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway domains add",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_domain"
+      }
+    },
+    "/api/v1/projects/{id}/domains/{domain_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_domains_domain_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Remove domain (cleans CF DNS + tunnel ingress)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway domains remove --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_domain"
+      }
+    },
+    "/api/v1/projects/{id}/domains/{domain_id}/assign-cloudflare": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_domains_domain_id_assign_cloudflare",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "One-click Cloudflare DNS + tunnel ingress",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway domains assign-cf",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_domain"
+      }
+    },
+    "/api/v1/projects/{id}/domains/{domain_id}/verify": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_domains_domain_id_verify",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Verify domain",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway domains verify",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_domain"
+      }
+    },
+    "/api/v1/projects/{id}/env": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_env",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List env vars (values masked)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway env list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_env"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_projects_id_env",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Upsert/delete individual vars [{key, value?, environment?, delete?}]",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway env set --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_env"
+      },
+      "put": {
+        "operationId": "put_api_v1_projects_id_env",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Replace all env vars [{key, value, environment?}]",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway env push --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_env"
+      }
+    },
+    "/api/v1/projects/{id}/environments/{env_id}/rollback": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_environments_env_id_rollback",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Roll back an environment to its previous deployment",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway rollback --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "rollback_environment"
+      }
+    },
+    "/api/v1/projects/{id}/events": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_events",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "SSE stream of project deployment events",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "browser live stream (SSE project events)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/export": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_export",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Export project",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway env pull",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/hooks": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_hooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List deploy hooks (token hashes only)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway hook list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_hook"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_id_hooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create deploy hook {name?, branch?} - tokenized trigger URL returned once",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway hook create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/hooks/{hook_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_hooks_hook_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Revoke a deploy hook",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway hook delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_hook"
+      }
+    },
+    "/api/v1/projects/{id}/import": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_import",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Import project",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project import",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/logs": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_logs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Project logs",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway logs --project",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_project_insights"
+      }
+    },
+    "/api/v1/projects/{id}/protection/bypass-secret": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_protection_bypass_secret",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Get bypass secret",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project bypass-secret",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/protection/bypass-secret/rotate": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_protection_bypass_secret_rotate",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Rotate bypass secret",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project rotate-bypass-secret --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/redirects": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_redirects",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List redirects",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway redirect list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_redirect"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_id_redirects",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create redirect",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway redirect create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_redirect"
+      }
+    },
+    "/api/v1/projects/{id}/redirects/{rid}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_redirects_rid",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete redirect",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway redirect delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_redirect"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_projects_id_redirects_rid",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Patch redirect",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway redirect update",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_redirect"
+      }
+    },
+    "/api/v1/projects/{id}/services": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_services",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Managed primitives (blob, kv): status, usage, token kinds",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway service ls",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_services"
+      }
+    },
+    "/api/v1/projects/{id}/services/blob/objects": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_services_blob_objects",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List blob objects (?prefix&limit=1..500)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway service objects list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_services"
+      }
+    },
+    "/api/v1/projects/{id}/services/blob/objects/{object_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_services_blob_objects_object_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete a blob object",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway service objects rm --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_services"
+      }
+    },
+    "/api/v1/projects/{id}/services/kv/entries": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_services_kv_entries",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List KV entries, metadata only (?prefix&limit=1..500)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway service kv list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_services"
+      }
+    },
+    "/api/v1/projects/{id}/services/{kind}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_services_kind",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Disable blob or kv, keeping data; ?purge=true deletes the data",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway service disable --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_services"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_id_services_kind",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Enable blob or kv",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway service enable",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_services"
+      }
+    },
+    "/api/v1/projects/{id}/services/{kind}/rotate": {
+      "post": {
+        "operationId": "post_api_v1_projects_id_services_kind_rotate",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Rotate the service token pair; secret returned once",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway service rotate",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/site-toolbar": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_site_toolbar",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Site toolbar",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "edge toolbar runtime",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/site-toolbar/authorize": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_site_toolbar_authorize",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Authorize",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "edge toolbar runtime",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/site-toolbar/launch": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_site_toolbar_launch",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Launch",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "edge toolbar runtime",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/projects/{id}/speed": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_speed",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Speed insights p75 aggregates (?days=1..90)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway project speed",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_project_insights"
+      }
+    },
+    "/api/v1/projects/{id}/usage": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_usage",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Project usage metering (?days=1..365)",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway usage",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_project_insights"
+      }
+    },
+    "/api/v1/projects/{id}/webhooks": {
+      "get": {
+        "operationId": "get_api_v1_projects_id_webhooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List project webhooks",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway webhook list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_webhook"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_id_webhooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create webhook {name, url, secret?, events?}",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway webhook create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_webhook"
+      }
+    },
+    "/api/v1/projects/{id}/webhooks/{webhook_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_id_webhooks_webhook_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete webhook",
+        "tags": [
+          "projects"
+        ],
+        "x-runway-cli": "runway webhook delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_webhook"
+      }
+    },
+    "/api/v1/rum": {
+      "post": {
+        "operationId": "post_api_v1_rum",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Beacon",
+        "tags": [
+          "rum"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "browser analytics/rum ingest beacon",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/site-toolbar/handshake": {
+      "get": {
+        "operationId": "get_api_v1_site_toolbar_handshake",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Handshake",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "edge toolbar runtime",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/status/{slug}": {
+      "get": {
+        "operationId": "get_api_v1_status_slug",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Status page",
+        "tags": [
+          "status"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "public status page (browser surface)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/status/{slug}/badge": {
+      "get": {
+        "operationId": "get_api_v1_status_slug_badge",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Status badge",
+        "tags": [
+          "status"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "public status badge (browser surface)",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/teams": {
+      "get": {
+        "operationId": "get_api_v1_teams",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List teams for the current user",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "search_teams"
+      },
+      "post": {
+        "operationId": "post_api_v1_teams",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create team {name}",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      },
+      "get": {
+        "operationId": "get_api_v1_teams_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Team details + members",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team show",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_team"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_teams_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Update",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team update",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/audit": {
+      "get": {
+        "operationId": "get_api_v1_teams_id_audit",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Team audit",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway audit --team",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "search_audit"
+      }
+    },
+    "/api/v1/teams/{id}/avatar": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_avatar",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete team",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "dashboard avatar upload",
+        "x-runway-mcp": null
+      },
+      "put": {
+        "operationId": "put_api_v1_teams_id_avatar",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Put team",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "dashboard avatar upload",
+        "x-runway-mcp": null
+      }
+    },
+    "/api/v1/teams/{id}/cloudflare": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_cloudflare",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Disconnect",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team cloudflare disconnect --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      },
+      "get": {
+        "operationId": "get_api_v1_teams_id_cloudflare",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team cloudflare status",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/cloudflare/connect": {
+      "post": {
+        "operationId": "post_api_v1_teams_id_cloudflare_connect",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Connect",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team cloudflare connect",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/cloudflare/zones": {
+      "get": {
+        "operationId": "get_api_v1_teams_id_cloudflare_zones",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Zones",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team cloudflare zones",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/invites": {
+      "get": {
+        "operationId": "get_api_v1_teams_id_invites",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List invites",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team invite list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      },
+      "post": {
+        "operationId": "post_api_v1_teams_id_invites",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create invite",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team invite create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/invites/{invite_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_invites_invite_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Revoke invite",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team invite revoke --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/kern": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_kern",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Remove team KERN credentials (falls back to instance env)",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team kern delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      },
+      "get": {
+        "operationId": "get_api_v1_teams_id_kern",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Team KERN executor credential metadata (token never returned)",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team kern get",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      },
+      "put": {
+        "operationId": "put_api_v1_teams_id_kern",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Set encrypted team KERN credentials {url, token, project} (admin+)",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team kern set",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/members/{user_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_members_user_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Remove member",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team member remove --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_teams_id_members_user_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Update member",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team member role",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_team"
+      }
+    },
+    "/api/v1/teams/{id}/storage": {
+      "get": {
+        "operationId": "get_api_v1_teams_id_storage",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway storage list",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_storage"
+      },
+      "post": {
+        "operationId": "post_api_v1_teams_id_storage",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway storage create",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_storage"
+      }
+    },
+    "/api/v1/teams/{id}/storage/{storage_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_storage_storage_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway storage delete --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_storage"
+      },
+      "get": {
+        "operationId": "get_api_v1_teams_id_storage_storage_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Get",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway storage show",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_storage"
+      }
+    },
+    "/api/v1/teams/{id}/storage/{storage_id}/link": {
+      "post": {
+        "operationId": "post_api_v1_teams_id_storage_storage_id_link",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Link",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway storage link",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_storage"
+      }
+    },
+    "/api/v1/teams/{id}/storage/{storage_id}/link/{project_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_storage_storage_id_link_project_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Unlink",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway storage unlink --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_storage"
+      }
+    },
+    "/api/v1/teams/{id}/storage/{storage_id}/reset": {
+      "post": {
+        "operationId": "post_api_v1_teams_id_storage_storage_id_reset",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Reset",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway storage reset --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_storage"
+      }
+    },
+    "/api/v1/teams/{id}/usage": {
+      "get": {
+        "operationId": "get_api_v1_teams_id_usage",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Team usage rollup (deploy counts, build/image/artifact/bandwidth bytes)",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway team usage",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "get_team"
+      }
+    },
+    "/api/v1/teams/{id}/webhooks": {
+      "get": {
+        "operationId": "get_api_v1_teams_id_webhooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "List team webhooks",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway webhook list --team",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_webhook"
+      },
+      "post": {
+        "operationId": "post_api_v1_teams_id_webhooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Create team webhook {name, url, secret?, events?, project_ids?}",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway webhook create --team",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_webhook"
+      }
+    },
+    "/api/v1/teams/{id}/webhooks/{webhook_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_teams_id_webhooks_webhook_id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete team webhook",
+        "tags": [
+          "teams"
+        ],
+        "x-runway-cli": "runway webhook delete --team --yes",
+        "x-runway-excluded": null,
+        "x-runway-mcp": "manage_webhook"
+      }
+    },
+    "/api/{rest}": {
+      "any": {
+        "operationId": "any_api_rest",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Catch-all fallback",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "API 404 fallback (SPA catch-all)",
+        "x-runway-mcp": null
+      }
+    },
+    "/docs.json": {
+      "get": {
+        "operationId": "get_docs_json",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Docs json",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "agent documentation endpoint (doc index)",
+        "x-runway-mcp": null
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Liveness probe",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": "runway doctor",
+        "x-runway-excluded": null,
+        "x-runway-mcp": null
+      }
+    },
+    "/install-node.sh": {
+      "get": {
+        "operationId": "get_install_node_sh",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Node install script",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "runner/agent node enrollment protocol",
+        "x-runway-mcp": null
+      }
+    },
+    "/llms-full.txt": {
+      "get": {
+        "operationId": "get_llms_full_txt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Llms full",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "agent documentation endpoint (concatenated docs)",
+        "x-runway-mcp": null
+      }
+    },
+    "/llms.txt": {
+      "get": {
+        "operationId": "get_llms_txt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Llms txt",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "agent documentation endpoint (generated llms.txt)",
+        "x-runway-mcp": null
+      }
+    },
+    "/runway-toolbar-handshake.js": {
+      "get": {
+        "operationId": "get_runway_toolbar_handshake_js",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Handshake js",
+        "tags": [
+          "platform"
+        ],
+        "x-runway-cli": null,
+        "x-runway-excluded": "edge toolbar runtime",
+        "x-runway-mcp": null
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerApiKey": []
+    },
+    {
+      "sessionCookie": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "admin"
+    },
+    {
+      "name": "audit"
+    },
+    {
+      "name": "auth"
+    },
+    {
+      "name": "deployments"
+    },
+    {
+      "name": "git"
+    },
+    {
+      "name": "keys"
+    },
+    {
+      "name": "mcp"
+    },
+    {
+      "name": "notifications"
+    },
+    {
+      "name": "platform"
+    },
+    {
+      "name": "projects"
+    },
+    {
+      "name": "rum"
+    },
+    {
+      "name": "service-plane"
+    },
+    {
+      "name": "status"
+    },
+    {
+      "name": "teams"
+    }
+  ]
+}

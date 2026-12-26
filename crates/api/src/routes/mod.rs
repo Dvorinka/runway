@@ -9,6 +9,7 @@ pub mod github;
 pub mod hooks;
 pub mod host;
 pub mod mcp;
+pub mod mcp_catalog;
 pub mod notifications;
 pub mod oauth;
 pub mod oidc;

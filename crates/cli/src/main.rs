@@ -7,10 +7,14 @@ use clap::{Parser, Subcommand};
 
 mod client;
 mod commands;
+mod nouns;
 
 #[derive(Parser)]
 #[command(name = "runway", version, about = "Self-hosted deployment platform")]
 struct Cli {
+    /// Named server profile (see `runway profile list`).
+    #[arg(long, global = true, env = "RUNWAY_PROFILE", value_name = "NAME")]
+    profile: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
@@ -63,6 +67,9 @@ enum Command {
         /// Print machine-readable JSON.
         #[arg(long)]
         json: bool,
+        /// Confirm a real deploy (or use --dry-run to preview).
+        #[arg(long)]
+        yes: bool,
     },
     /// Instance + auth + link preflight — exits non-zero on failures.
     Doctor {
@@ -92,6 +99,9 @@ enum Command {
         /// Stream build logs until the deployment settles (default: on; pass --follow=false to return immediately).
         #[arg(long, default_value_t = true, num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set)]
         follow: bool,
+        /// Confirm a real redeploy (non-interactive runs require it).
+        #[arg(long)]
+        yes: bool,
     },
     /// Show the logged-in user and instance health.
     Whoami {
@@ -136,11 +146,10 @@ enum Command {
         /// Instance URL (e.g. http://localhost:8000).
         #[arg(long)]
         server: Option<String>,
-        /// API key (ak_...). Omit to sign in with email + password —
-        /// a key is minted for you.
+        /// Read the ak_ API key from stdin (never pass tokens as arguments).
         #[arg(long)]
-        key: Option<String>,
-        /// Account email (key-minting sign-in).
+        token_stdin: bool,
+        /// Account email (key-minting sign-in). RUNWAY_TOKEN also works.
         #[arg(long)]
         email: Option<String>,
         /// Account password (key-minting sign-in; prefer the prompt).
@@ -253,6 +262,9 @@ enum Command {
         /// Environment slug (default: prod).
         #[arg(default_value = "prod")]
         environment: String,
+        /// Confirm the rollback (non-interactive runs require it).
+        #[arg(long)]
+        yes: bool,
     },
     /// Promote a deployment so an environment's alias serves it.
     /// Point an environment alias at a deployment. `--diff` previews the
@@ -269,16 +281,25 @@ enum Command {
         /// Print the API payload as JSON.
         #[arg(long)]
         json: bool,
+        /// Confirm a real promotion (otherwise prints the diff preview).
+        #[arg(long)]
+        yes: bool,
     },
     /// Cancel a running deployment and stop its container.
     Cancel {
         /// Deployment ID (defaults to the latest of the linked project).
         deployment: Option<String>,
+        /// Confirm the cancel (non-interactive runs require it).
+        #[arg(long)]
+        yes: bool,
     },
     /// Skip a queued deployment so the worker never picks it up.
     Skip {
         /// Deployment ID (defaults to the latest of the linked project).
         deployment: Option<String>,
+        /// Confirm the skip (non-interactive runs require it).
+        #[arg(long)]
+        yes: bool,
     },
     /// Open a deployment preview, or the linked project's production site.
     Open {
@@ -311,6 +332,71 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Project operations: project <list|show|create|update|delete|...> [--json|--yes].
+    Project {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Deployment operations: deployment <list|show|create|watch|rollback|promote|...> [--json|--yes].
+    Deployment {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Team operations: team <list|show|create|member|invite|kern|cloudflare|...>.
+    Team {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// API key operations: key <list|create|revoke> [--json|--yes].
+    Key {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Deploy hook operations: hook <list|create|delete> [--json|--yes].
+    Hook {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Outbound webhook operations: webhook <list|create|delete> [--team] [--json|--yes].
+    Webhook {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Redirect rule operations: redirect <list|create|update|delete> [--json|--yes].
+    Redirect {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Team storage operations: storage <list|show|create|delete|reset|link|unlink>.
+    Storage {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Notification operations: notification <list|read> [--json|--yes].
+    Notification {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Git provider operations: git <connections|connect|disconnect|repos|branches|github-app|installations>.
+    Git {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Instance administration: admin <allowlist|jobs|system|nodes> <verb> [--json|--yes].
+    Admin {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// MCP client setup and stdio bridge: mcp <install <client>|serve>.
+    Mcp {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Server profiles: profile <list|show|use|delete>.
+    Profile {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 /// Install error reporting when SENTRY_DSN is set; inert otherwise.
@@ -324,8 +410,59 @@ fn init_sentry() -> Option<sentry::ClientInitGuard> {
     Some(sentry::init((dsn, options)))
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() {
+    // The unified API/MCP router has a large async dispatch tree in debug
+    // builds; give worker threads room so a tool call can never overflow
+    // the default 2 MiB stack.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(32 * 1024 * 1024)
+        .build()
+        .expect("tokio runtime");
+    if let Err(err) = runtime.block_on(real_main()) {
+        eprintln!("error: {err:#}");
+        std::process::exit(exit_code(&err));
+    }
+}
+
+/// Stable exit codes for scripts: 0 ok, 1 usage/other, 2 auth/config,
+/// 3 not found, 4 confirmation/conflict, 5 rate limited, 6 server/network.
+fn exit_code(err: &anyhow::Error) -> i32 {
+    let msg = err.to_string().to_lowercase();
+    for (prefix, code) in [
+        ("401 ", 2),
+        ("403 ", 2),
+        ("404 ", 3),
+        ("409 ", 4),
+        ("429 ", 5),
+        ("500 ", 6),
+        ("502 ", 6),
+        ("503 ", 6),
+        ("504 ", 6),
+    ] {
+        if msg.starts_with(prefix) {
+            return code;
+        }
+    }
+    if msg.contains("not logged in")
+        || msg.contains("no server")
+        || msg.contains("no token")
+        || msg.contains("unauthorized")
+        || msg.contains("forbidden")
+        || msg.contains("without --yes")
+    {
+        return 2;
+    }
+    if msg.contains("not found") {
+        return 3;
+    }
+    if msg.contains("connection refused") || msg.contains("error sending request") {
+        return 6;
+    }
+    1
+}
+
+async fn real_main() -> anyhow::Result<()> {
     // tracing-log is enabled by default in tracing-subscriber: sqlx's
     // `log` records (incl. slow-statement warnings) reach tracing.
     tracing_subscriber::fmt()
@@ -335,6 +472,10 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let cli = Cli::parse();
+    if let Some(profile) = &cli.profile {
+        client::set_profile_override(profile);
+    }
+    let profile = cli.profile.clone();
 
     match cli.command {
         Command::Serve | Command::Migrate => {
@@ -426,10 +567,10 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Login {
             server,
-            key,
+            token_stdin,
             email,
             password,
-        } => commands::login(server, key, email, password).await?,
+        } => commands::login(profile, server, token_stdin, email, password).await?,
         Command::Link { project, force } => commands::link(project, force).await?,
         Command::Whoami { json } => commands::whoami(json).await?,
         Command::Logout => commands::logout().await?,
@@ -456,7 +597,8 @@ async fn main() -> anyhow::Result<()> {
             wait,
             logs,
             follow,
-        } => commands::redeploy(deployment, wait, logs, follow).await?,
+            yes,
+        } => commands::redeploy(deployment, wait, logs, follow, yes).await?,
         Command::Create { name, preset } => {
             commands::create(name, preset).await?;
         }
@@ -468,7 +610,8 @@ async fn main() -> anyhow::Result<()> {
             dry_run,
             root,
             json,
-        } => commands::deploy(wait, logs, follow, deployment, dry_run, root, json).await?,
+            yes,
+        } => commands::deploy(wait, logs, follow, deployment, dry_run, root, json, yes).await?,
         Command::Doctor { json, deps } => commands::doctor(json, deps).await?,
         Command::Deps { json } => commands::deps(json).await?,
         Command::Logs {
@@ -497,18 +640,32 @@ async fn main() -> anyhow::Result<()> {
             json,
         } => commands::inspect(deployment, usage, json).await?,
         Command::Source { args } => commands::source(args).await?,
-        Command::Rollback { environment } => commands::rollback(environment).await?,
+        Command::Rollback { environment, yes } => commands::rollback(environment, yes).await?,
         Command::Promote {
             deployment,
             environment,
             diff,
             json,
-        } => commands::promote(deployment, environment, diff, json).await?,
-        Command::Cancel { deployment } => commands::cancel(deployment).await?,
-        Command::Skip { deployment } => commands::skip(deployment).await?,
+            yes,
+        } => commands::promote(deployment, environment, diff, json, yes).await?,
+        Command::Cancel { deployment, yes } => commands::cancel(deployment, yes).await?,
+        Command::Skip { deployment, yes } => commands::skip(deployment, yes).await?,
         Command::Open { deployment, print } => commands::open(deployment, print).await?,
         Command::Nodes { args } => commands::nodes(args).await?,
         Command::Service { args } => commands::service(args).await?,
+        Command::Project { args } => nouns::project(args).await?,
+        Command::Deployment { args } => nouns::deployment(args).await?,
+        Command::Team { args } => nouns::team(args).await?,
+        Command::Key { args } => nouns::key(args).await?,
+        Command::Hook { args } => nouns::hook(args).await?,
+        Command::Webhook { args } => nouns::webhook(args).await?,
+        Command::Redirect { args } => nouns::redirect(args).await?,
+        Command::Storage { args } => nouns::storage(args).await?,
+        Command::Notification { args } => nouns::notification(args).await?,
+        Command::Git { args } => nouns::git(args).await?,
+        Command::Admin { args } => nouns::admin(args).await?,
+        Command::Mcp { args } => nouns::mcp(args).await?,
+        Command::Profile { args } => nouns::profile(args).await?,
     }
 
     Ok(())
@@ -661,6 +818,7 @@ mod tests {
                 dry_run,
                 root,
                 json,
+                yes,
             } => {
                 assert!(!wait);
                 assert!(!logs);
@@ -669,6 +827,7 @@ mod tests {
                 assert!(!dry_run);
                 assert!(root.is_none());
                 assert!(!json);
+                assert!(!yes);
             }
             _ => panic!("expected Deploy"),
         }
@@ -707,6 +866,34 @@ mod tests {
 
         let cli = Cli::try_parse_from(["runway", "deploy", "--follow=false"]).unwrap();
         assert!(matches!(cli.command, Command::Deploy { follow: false, .. }));
+    }
+
+    #[test]
+    fn destructive_shortcuts_accept_yes() {
+        for argv in [
+            vec!["runway", "cancel", "abc123", "--yes"],
+            vec!["runway", "skip", "abc123", "--yes"],
+            vec!["runway", "redeploy", "abc123", "--yes"],
+        ] {
+            let cli = Cli::try_parse_from(argv.clone()).unwrap();
+            match cli.command {
+                Command::Cancel { deployment, yes } => {
+                    assert_eq!(deployment.as_deref(), Some("abc123"));
+                    assert!(yes);
+                }
+                Command::Skip { deployment, yes } => {
+                    assert_eq!(deployment.as_deref(), Some("abc123"));
+                    assert!(yes);
+                }
+                Command::Redeploy {
+                    deployment, yes, ..
+                } => {
+                    assert_eq!(deployment.as_deref(), Some("abc123"));
+                    assert!(yes);
+                }
+                _ => panic!("unexpected command for {argv:?}"),
+            }
+        }
     }
 
     #[test]

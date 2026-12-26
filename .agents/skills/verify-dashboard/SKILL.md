@@ -15,7 +15,7 @@ description: Run a seeded, sign-in-able Runway dashboard for this checkout and p
    and capture a screenshot. State what the evidence shows — never
    "looks right" without a screenshot or observed behavior.
 4. For deploy-flow changes: `runway link` inside a sample repo, then
-   `runway deploy --follow`, and verify the row/status the change affects
+   `runway deploy --yes --follow`, and verify the row/status the change affects
    on the dashboard and via `runway deployments` — UI and CLI should tell
    one story (DESIGN.md bet 5).
 

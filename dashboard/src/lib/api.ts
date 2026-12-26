@@ -46,6 +46,7 @@ export interface DeploymentPreview {
   probed: boolean;
   iframe_url?: string;
   display_url: string;
+  preset?: string | null;
   status?: number | null;
   content_type?: string | null;
   reason?: string | null;
@@ -176,6 +177,7 @@ export interface ApiKey {
   name: string;
   status: string;
   last_used_at: string | null;
+  last_connected_at?: string | null;
   created_at: string;
   /** Set when the key only works on one project. */
   project_id: string | null;
@@ -358,6 +360,15 @@ export interface DependencyItem {
   replacement: string;
 }
 
+export interface AdminSystem {
+  available: boolean;
+  reason?: string | null;
+  images: { count: number; size: number };
+  containers: { count: number; size: number };
+  volumes: { count: number; size: number };
+  build_cache: { count: number; size: number };
+}
+
 export interface PlatformDependencies {
   summary: {
     self_sufficiency_pct: number;
@@ -370,7 +381,7 @@ export interface PlatformDependencies {
     docker_ms: number | null;
     docker_version: string | null;
     traefik_up: boolean;
-    devpush_runners_remaining: number;
+    runner_images_remaining: number;
     total_runners: number;
     overrides_active: number;
   };
@@ -671,7 +682,7 @@ export const api = {
     req<void>("/api/auth/me", { method: "DELETE", body: JSON.stringify({ password }) }),
   apiKeys: () => req<{ keys: ApiKey[] }>("/api/v1/keys"),
   createApiKey: (name: string, project_id?: string, scopes: string[] = []) =>
-    req<{ id: string; token: string }>("/api/v1/keys", {
+    req<{ id: string; token: string; scopes?: string[] }>("/api/v1/keys", {
       method: "POST",
       body: JSON.stringify({ name, project_id, scopes }),
     }),
@@ -917,10 +928,7 @@ export const api = {
       method: "DELETE",
     }),
 
-  adminSystem: () =>
-    req<Record<"images" | "containers" | "volumes" | "build_cache", { count: number; size: number }>>(
-      "/api/v1/admin/system",
-    ),
+  adminSystem: () => req<AdminSystem>("/api/v1/admin/system"),
   adminDependencies: () => req<PlatformDependencies>("/api/v1/admin/dependencies"),
 
   nodes: () => req<{ nodes: RemoteNode[] }>("/api/v1/admin/nodes"),

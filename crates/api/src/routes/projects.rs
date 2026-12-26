@@ -73,14 +73,22 @@ fn validate_analytics_config(config: &Value) -> ApiResult<()> {
     Ok(())
 }
 
-pub(crate) async fn user_projects(state: &AppState, user_id: i64) -> ApiResult<Vec<Project>> {
+/// Projects the user can see, narrowed to one project when a
+/// project-scoped API key is calling.
+pub(crate) async fn user_projects_scoped(
+    state: &AppState,
+    user_id: i64,
+    project_id: Option<&str>,
+) -> ApiResult<Vec<Project>> {
     Ok(sqlx::query_as::<_, Project>(
         "SELECT p.* FROM project p
          JOIN team_member tm ON tm.team_id = p.team_id
          WHERE tm.user_id = $1 AND p.status = 'active'
+           AND ($2::text IS NULL OR p.id = $2)
          ORDER BY p.created_at DESC",
     )
     .bind(user_id)
+    .bind(project_id)
     .fetch_all(&state.db)
     .await?)
 }
@@ -262,12 +270,12 @@ pub async fn list(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
 ) -> ApiResult<Response> {
-    let cache_key = format!("projects:{}", user.user.id);
+    let cache_key = format!("projects:{}:{}", user.user.id, user.cache_identity());
     if let Some(resp) = crate::routes::api::cached_etag_response(&state, &cache_key, &headers) {
         return Ok(resp);
     }
     let generation = runway_core::events::revision();
-    let projects = user_projects(&state, user.user.id).await?;
+    let projects = user_projects_scoped(&state, user.user.id, user.project_scope()).await?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let (latest, primary) = if ids.is_empty() {
         (Vec::new(), HashMap::new())

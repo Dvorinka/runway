@@ -1140,7 +1140,7 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
         "Build & Ops",
         "external_saas",
         "dormant",
-        "GitHub Actions, KERN, Trivy, OSV, Gitleaks, HEXU, Mira",
+        CI_CHECKS_TARGET,
         "Repository CI only, never part of the runtime",
         "Run checks locally or on KERN",
     );
@@ -1189,7 +1189,7 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
             "docker_ms": docker_ms,
             "docker_version": docker_version,
             "traefik_up": traefik_up,
-            "devpush_runners_remaining": devpush_remaining,
+            "runner_images_remaining": devpush_remaining,
             "total_runners": total_runners,
             "overrides_active": overridden
                 + usize::from(static_web_overridden)
@@ -1199,6 +1199,8 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
         "items": items,
     })
 }
+
+const CI_CHECKS_TARGET: &str = "GitHub Actions, KERN, Trivy, OSV, Gitleaks, HEXU";
 
 fn parse_runner_overrides(raw: Option<String>) -> std::collections::HashMap<String, Value> {
     let parsed: Option<Value> = raw.and_then(|s| serde_json::from_str(&s).ok());
@@ -1218,24 +1220,13 @@ async fn read_runner_overrides(data_dir: &str) -> std::collections::HashMap<Stri
     parse_runner_overrides(raw)
 }
 
-/// `GET /api/v1/admin/system` — docker disk-usage inventory for the
-/// host node. Self-hosted ops surface: runner images and build cache
-/// accumulate; this is the only place that footprint is visible.
-pub async fn system(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
-    require_superadmin(&user)?;
-    let docker = state
-        .docker
-        .as_ref()
-        .ok_or_else(|| ApiError::bad_request("docker unavailable"))?;
-    let df = docker
-        .df(None)
-        .await
-        .map_err(|e| ApiError::internal(format!("docker df failed: {e}")))?;
+fn docker_usage_payload(df: bollard::models::SystemDataUsageResponse) -> Value {
     let images = df.image_usage.unwrap_or_default();
     let containers = df.container_usage.unwrap_or_default();
     let volumes = df.volume_usage.unwrap_or_default();
     let caches = df.build_cache_usage.unwrap_or_default();
-    Ok(Json(json!({
+    json!({
+        "available": true,
         "images": {
             "count": images.total_count.unwrap_or(0),
             "size": images.total_size.unwrap_or(0),
@@ -1252,13 +1243,68 @@ pub async fn system(user: AuthUser, State(state): State<AppState>) -> ApiResult<
             "count": caches.total_count.unwrap_or(0),
             "size": caches.total_size.unwrap_or(0),
         },
-    }))
-    .into_response())
+    })
+}
+
+fn docker_unavailable_payload(reason: &str) -> Value {
+    json!({
+        "available": false,
+        "reason": reason,
+        "images": { "count": 0, "size": 0 },
+        "containers": { "count": 0, "size": 0 },
+        "volumes": { "count": 0, "size": 0 },
+        "build_cache": { "count": 0, "size": 0 },
+    })
+}
+
+/// `GET /api/v1/admin/system` — docker disk-usage inventory for the
+/// host node. Self-hosted ops surface: runner images and build cache
+/// accumulate; this is the only place that footprint is visible.
+/// Docker being unreachable is an expected state, returned as a
+/// structured 200 payload so status rail checks do not log 500s.
+pub async fn system(user: AuthUser, State(state): State<AppState>) -> ApiResult<Response> {
+    require_superadmin(&user)?;
+    let Some(docker) = state.docker.as_ref() else {
+        return Ok(Json(docker_unavailable_payload(
+            "Docker is not reachable on this host",
+        ))
+        .into_response());
+    };
+    match docker.df(None).await {
+        Ok(df) => Ok(Json(docker_usage_payload(df)).into_response()),
+        Err(e) => {
+            tracing::warn!(error = %e, "docker system df unavailable");
+            Ok(Json(docker_unavailable_payload(
+                "Docker is not reachable on this host",
+            ))
+            .into_response())
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ci_dependency_copy_lists_current_checks_only() {
+        assert_eq!(
+            CI_CHECKS_TARGET,
+            "GitHub Actions, KERN, Trivy, OSV, Gitleaks, HEXU"
+        );
+    }
+
+    #[test]
+    fn docker_unavailable_payload_is_friendly_and_structured() {
+        let payload = docker_unavailable_payload("Docker is not reachable on this host");
+        assert_eq!(payload["available"], json!(false));
+        assert_eq!(
+            payload["reason"],
+            json!("Docker is not reachable on this host")
+        );
+        assert_eq!(payload["images"]["count"], json!(0));
+        assert!(!payload.to_string().contains("internal server error"));
+    }
 
     #[test]
     fn runner_overrides_parse_entries() {
