@@ -10,6 +10,26 @@ dependency order, don't redesign them).
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
+## Next: daily flight (DF-01 to DF-15)
+
+*Added 2026-12-27 from an examination of v1.3.0. This is the active queue. Evidence, screens and exit checks are in the [daily flight plan](docs/daily-flight-plan.md). Take DF-01, DF-04, DF-06, DF-10 and DF-15 first.*
+
+- [ ] **[DF-01](docs/daily-flight-plan.md#df-01-pictures-of-sites) Pictures of sites** - Projects opens with at most 12 requests and 600 KB, no request to a hosted site.
+- [ ] **[DF-02](docs/daily-flight-plan.md#df-02-know-how-fast-sites-really-are) Know how fast sites really are** - real load times by country and device.
+- [ ] **[DF-03](docs/daily-flight-plan.md#df-03-faster-first-visits) Faster first visits** - static pages from the edge, no errors during a switch.
+- [ ] **[DF-04](docs/daily-flight-plan.md#df-04-the-circle-on-every-site) The circle on every site** - works on every framework and old deployment, anonymous visitors get unchanged bytes.
+- [ ] **[DF-05](docs/daily-flight-plan.md#df-05-the-panel) The panel** - overview, stats and management from the hosted page.
+- [ ] **[DF-06](docs/daily-flight-plan.md#df-06-light-lists) Light lists** - one call for Projects, lists in pages of 30.
+- [ ] **[DF-07](docs/daily-flight-plan.md#df-07-main-menu-and-project-pages) Main menu and project pages** - four main entries, six in a project.
+- [ ] **[DF-08](docs/daily-flight-plan.md#df-08-one-project-one-entry) One project, one entry** - same site is never added twice by accident.
+- [ ] **[DF-09](docs/daily-flight-plan.md#df-09-notifications-that-mean-something) Notifications that mean something** - grouped, closed by success.
+- [ ] **[DF-10](docs/daily-flight-plan.md#df-10-keys-and-rights) Keys and rights** - no lasting full-access setup keys.
+- [ ] **[DF-11](docs/daily-flight-plan.md#df-11-connect-in-one-press) Connect in one press** - GitHub to live site in at most 5 presses.
+- [ ] **[DF-12](docs/daily-flight-plan.md#df-12-own-controls-and-words) Own controls and words** - no native controls, plain words.
+- [ ] **[DF-13](docs/daily-flight-plan.md#df-13-make-it-yours) Make it yours** - pins, order, panel content per person.
+- [ ] **[DF-14](docs/daily-flight-plan.md#df-14-compare-with-vercel-coolify-and-dokploy) Compare with Vercel, Coolify and Dokploy** - dated table with losses included.
+- [ ] **[DF-15](docs/daily-flight-plan.md#df-15-preview-links-that-end) Preview links that end** - personal, short-lived addresses for protected previews.
+
 ## Phase 0 — Skeleton
 
 - [x] Cargo workspace: `core`, `api`, `worker`, `cli` (single binary)
