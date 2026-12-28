@@ -18,7 +18,9 @@ is planned; update in the same PR as the behavior change.
 - **Domains** — custom domains verify then route; `assign-cf` binds one
   to a team Cloudflare tunnel for hosts without a public IP.
 - **Logs & stats** — per-deployment build/runtime logs, `--project`
-  merged tail, live CPU/mem/net snapshot.
+  merged tail, live CPU/mem/net snapshot. Deployment containers are
+  named `runway-dep-*` and labelled `com.runway.role=deployment`; the API
+  and Deployment details expose the container name.
 - **Teams** — membership boundary for projects, tunnels, API keys.
 - **Activity** — audit log at `/activity` and `runway audit`. The instance
   admin sees every team. A team admin sees that team. A member sees only
@@ -74,7 +76,7 @@ is planned; update in the same PR as the behavior change.
   and bound at `/app`. Dockerfile image builds stay local.
 - **Dependency and self-sufficiency view** — superadmins can see live
   Postgres/Docker/Traefik probes, session-declared external services, and
-  runner override counts in **Settings -> Airspace & deps**, via
+  runtime base image override counts in **Settings -> Airspace & deps**, via
   `GET /api/v1/admin/dependencies`, `runway deps`, or MCP
   `get_platform_dependencies`; the full audit is served in-app at `/docs`.
 - **Billing hooks** — optional `BILLING_WEBHOOK_URL` emits HMAC-signed

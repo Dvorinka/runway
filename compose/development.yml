@@ -7,10 +7,17 @@
 # host paths, not container paths. The same directory is bind-mounted below.
 # DISABLE_TLS is on for local dev (plain http on :8000, traefik on :80).
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   pgsql:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: runway
       POSTGRES_PASSWORD: runway
@@ -29,6 +36,7 @@ services:
   docker-proxy:
     image: tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774
     restart: unless-stopped
+    logging: *default-logging
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
@@ -46,6 +54,7 @@ services:
   traefik:
     image: traefik:v3.6
     restart: unless-stopped
+    logging: *default-logging
     command:
       - --api.dashboard=false
       - --providers.docker=true
@@ -70,6 +79,9 @@ services:
   runway:
     build: ..
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       pgsql:
         condition: service_healthy
@@ -85,7 +97,7 @@ services:
       RUNWAY_ENV: development
       DATA_DIR: /home/runway/data
       RUNWAY_LISTEN: 0.0.0.0:8000
-      # Runner containers need to reach us back via the workspace network.
+      # Deployment containers need to reach us back via the workspace network.
       # Absolute host path of the data dir (== the volume below).
       DOCKER_HOST: tcp://docker-proxy:2375
       HOST_DATA_DIR: ${HOST_DATA_DIR:?set HOST_DATA_DIR to an absolute host path}

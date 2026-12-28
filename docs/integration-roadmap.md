@@ -65,9 +65,9 @@ remote nodes). To let users build on their own hardware/arch
 - **Executor nodes** — extend `remote_node` with a `capabilities`
   field (`build`, `run`, or both) + labels (`arch=arm64`,
   `os=macos`, `gpu`). Build jobs carry a `node_selector`; the node
-  claims via the same SKIP LOCKED queue, runs the `runner-*` container
-  locally, and ships the artifact back (static dir tarball / image
-  push to a registry Runway can pull from).
+  claims via the same SKIP LOCKED queue, runs the `runway-build-*`
+  container locally, and ships the artifact back (static dir tarball /
+  image push to a registry Runway can pull from).
 - **Registry story** — originally assumed for image-based remote
   builds. Turned out unnecessary: the dockerfile fetch stages the repo
   in-container, the context is pulled back over the archive API, and

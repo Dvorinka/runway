@@ -467,6 +467,17 @@ impl Deployment {
         format!("{project_slug}-id-{}", &self.id[..7])
     }
 
+    /// Docker container name for this deployment. Rows created before the
+    /// `runway-dep-*` rename fall back to the old `runner-*` name.
+    pub fn container_name(&self) -> Option<String> {
+        if let Some(name) = self.config.get("container_name").and_then(Value::as_str) {
+            return Some(name.to_string());
+        }
+        self.container_id
+            .as_ref()
+            .map(|_| crate::docker::legacy_deployment_container_name(&self.id))
+    }
+
     pub fn hostname(&self, project_slug: &str, settings: &Settings) -> String {
         format!("{}.{}", self.slug(project_slug), settings.deploy_domain)
     }
@@ -1079,5 +1090,18 @@ mod tests {
     fn deployment_slug_truncates_id() {
         let d = deployment(None, None, None);
         assert_eq!(d.slug("proj"), "proj-id-d012345");
+    }
+
+    #[test]
+    fn container_name_prefers_recorded_name_then_legacy_fallback() {
+        let mut d = deployment(Some("running"), None, None);
+        assert_eq!(d.container_name(), None);
+        d.container_id = Some("cid".into());
+        assert_eq!(d.container_name().as_deref(), Some("runner-d012345"));
+        d.config = serde_json::json!({ "container_name": "runway-dep-d0123456789a" });
+        assert_eq!(
+            d.container_name().as_deref(),
+            Some("runway-dep-d0123456789a")
+        );
     }
 }

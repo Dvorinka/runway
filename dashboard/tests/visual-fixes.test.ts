@@ -155,7 +155,7 @@ test("Docker unavailable is a friendly structured state and legacy names are gon
   assert.match(settings, /data\.available === false/);
   assert.match(settings, /Docker is not reachable on this host\. Disk usage appears when the daemon is running\./);
   assert.doesNotMatch(settings, /devpush runners remaining/);
-  assert.match(settings, /runner images remaining:/);
+  assert.match(settings, /runtime base images remaining:/);
 
   const layout = src("components/Layout.tsx");
   assert.match(layout, /data\.available !== false/);
@@ -169,4 +169,14 @@ test("Docker unavailable is a friendly structured state and legacy names are gon
   const cli = read("../../crates/cli/src/commands.rs");
   assert.match(cli, /s\["runner_images_remaining"\]/);
   assert.doesNotMatch(cli, /devpush_runners_remaining/);
+});
+
+test("deployment details expose the runway-* container name", () => {
+  const dep = src("pages/Deployment.tsx");
+  assert.match(dep, /label="Container"/);
+  assert.match(dep, /dep\.container_name/);
+  const api = src("lib/api.ts");
+  assert.match(api, /container_name\?: string \| null/);
+  const backend = read("../../crates/api/src/routes/deployments.rs");
+  assert.match(backend, /"container_name": d\.container_name\(\)/);
 });

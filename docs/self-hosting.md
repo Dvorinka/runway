@@ -215,9 +215,11 @@ Upload/static deploys stay local (artifacts are host files).
 
 ## Runner images
 
-Common runtimes use official images pinned by digest (`node`, `python`,
-`pypy`, `golang`, `oven/bun`, `php-fpm`, `dunglas/frankenphp`, and
-`static-web-server`). The remaining specialized composite slugs still
+Runner images are the build/runtime base images for deployments, not
+long-lived app containers (those are `runway-dep-*`; see "Containers and
+labels" above). Common runtimes use official images pinned by digest
+(`node`, `python`, `pypy`, `golang`, `oven/bun`, `php-fpm`,
+`dunglas/frankenphp`, and `static-web-server`). The remaining specialized composite slugs still
 pull `ghcr.io/devpushhq/runner-*` on demand. Private registries, mirrors,
 or an air-gapped host override any runner and the two build helpers via
 `$DATA_DIR/runner-overrides.json`:
@@ -261,11 +263,12 @@ idempotent — never edit an applied migration.
   45 3 * * * find /opt/runway/backups -name 'runway-*.tar.gz' -mtime +14 -delete
   ```
 - `scripts/uninstall.sh` — removes the stack, Runway-managed
-  containers, data dir, and `.env` after a typed confirmation
-  (`--yes`, `--keep-data`, `--skip-backup`).
+  containers (including legacy `runner-*` deployment containers matched
+  by `runway.deployment_id`), data dir, and `.env` after a typed
+  confirmation (`--yes`, `--keep-data`, `--skip-backup`).
 - Deploy logs: `data/logs/<deployment>.log`, 7-day retention.
-- Retention sweep (daily, at boot): analytics >90d, expired/used
-  magic-link tokens, expired/revoked node tokens >7d, read
+- Retention sweep (daily, at boot): analytics and RUM events >90d,
+  expired/used magic-link tokens, expired/revoked node tokens >7d, read
   notifications >30d. Unread notifications are kept.
 - Metrics: sampled every 30s per running deployment; purge via
   `config.deployment_retention`.
@@ -273,3 +276,27 @@ idempotent — never edit an applied migration.
   feeds crash notifications + status pages.
 - Edge: Traefik file provider under `data/traefik/` — regenerated on
   edge-sensitive config changes; inspect there when routing surprises.
+
+### Containers and labels
+
+Runway application containers are named `runway-dep-<id12>` and carry
+`com.runway.role=deployment`, `runway.role=deployment`,
+`runway.deployment_id`, `runway.project_id`, `runway.team_id`, and
+`runway.display_name`. Throwaway build/fetch helpers are
+`runway-build-<id12>` / `runway-fetch-<id12>` with matching
+`runway.role=build|fetch` labels; every Runway-created container also has
+`runway.managed=true`. They are deployed apps, not CI runners.
+
+Containers created before the rename keep their old `runner-<id7>` name
+and continue serving until replaced or removed; both old and new names
+are matched by the `runway.deployment_id` label. A retry/redeploy removes
+the legacy container before creating the new one. To audit live
+deployments:
+
+```
+docker ps --filter label=com.runway.role=deployment \
+  --format 'table {{.Names}}\t{{.Image}}\t{{.Label "runway.display_name"}}'
+```
+
+The runner images documented below are build/runtime base images; they
+are not the long-lived containers serving your deployments.

@@ -2465,7 +2465,7 @@ fn print_dependencies(report: &Value) {
         },
     );
     println!(
-        "runner images: {} remaining / {} total, {} overrides active",
+        "runtime base images: {} remaining / {} total, {} overrides active",
         s["runner_images_remaining"].as_u64().unwrap_or(0),
         s["total_runners"].as_u64().unwrap_or(0),
         s["overrides_active"].as_u64().unwrap_or(0),

@@ -190,6 +190,7 @@ pub fn build_fingerprint(
             "build_key",
             "built_image",
             "source_archive",
+            "container_name",
         ] {
             obj.remove(k);
         }
@@ -759,14 +760,16 @@ pub async fn cancel(
     if let Some(container_id) = &deployment.container_id {
         let _ = docker.stop_container(container_id, None).await;
         update_status(db, bus, &deployment.id, None, None, None, Some("stopped")).await?;
-        enqueue(
-            db,
-            "delete_container",
-            json!({ "deployment_id": deployment.id }),
-            settings.container_delete_grace_seconds as i64,
-        )
-        .await?;
     }
+    // Always enqueue cleanup: a cancel before the serve container exists
+    // still leaves build artifacts, build/fetch helpers, and networks.
+    enqueue(
+        db,
+        "delete_container",
+        json!({ "deployment_id": deployment.id }),
+        settings.container_delete_grace_seconds as i64,
+    )
+    .await?;
     let _ = cleanup_edge_network(docker, &deployment.id).await;
     Ok(())
 }
@@ -1106,7 +1109,7 @@ mod tests {
         let cfg = serde_json::json!({"runner":"node-20","build_command":"npm run build","artifact_bytes":12});
         let env = vec![("B".into(), "2".into()), ("A".into(), "1".into())];
         let k1 = build_fingerprint(&d, &p, "node:20", &cfg, &env);
-        let cfg2 = serde_json::json!({"runner":"node-20","build_command":"npm run build","artifact_bytes":999,"build_key":"old","built_image":"x"});
+        let cfg2 = serde_json::json!({"runner":"node-20","build_command":"npm run build","artifact_bytes":999,"build_key":"old","built_image":"x","container_name":"runway-dep-old"});
         let env2 = vec![("A".into(), "1".into()), ("B".into(), "2".into())];
         assert_eq!(k1, build_fingerprint(&d, &p, "node:20", &cfg2, &env2));
         let cfg3 = serde_json::json!({"runner":"node-20","build_command":"npm run build 2"});

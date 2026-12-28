@@ -103,7 +103,7 @@ What the pictures decide:
 
 ### DF-06 Light lists
 
-- **Evidence.** `Projects.tsx:495` and `lib/tower.tsx:32` each load up to 500 deployments, with different ranges. Deployments draws all 188 rows. Metric samples reached 86,077 rows within the 24 hours that are kept, and the deployment page reads a full day of them every 30 seconds. Docker is asked for statistics every 5 seconds per viewer. Several timers run while the tab is hidden. Load-time events (`rum_event`) are never deleted.
+- **Evidence.** `Projects.tsx:495` and `lib/tower.tsx:32` each load up to 500 deployments, with different ranges. Deployments draws all 188 rows. Metric samples reached 86,077 rows within the 24 hours that are kept, and the deployment page reads a full day of them every 30 seconds. Docker is asked for statistics every 5 seconds per viewer. Several timers run while the tab is hidden. Load-time events (`rum_event`) had no deletion path (retention now prunes them after 90 days).
 - **Do.** One `GET /api/v1/home` with what the page shows. Lists come 30 at a time. Read samples from one-minute and one-hour summaries. Share one statistics reading between viewers. Stop timers in hidden tabs. Keep load-time events 90 days, like visits. The live stream says what changed.
 - **Accept.** Projects draws useful content in one API call, under 80 ms at the server. Settings loads only the open section.
 

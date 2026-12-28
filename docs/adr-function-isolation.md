@@ -88,7 +88,8 @@ usage rollups sum them so billing hooks already emitted by
 - Ship `isolated` behind the project config flag; default stays
   `shared` so no existing deployment changes behavior.
 - On deploy/redeploy, pools are torn down by the same cleanup path as
-  serve containers (`runner-*` prefix + `runway.deployment_id` label).
+  serve containers (`runway-dep-*` prefix + `runway.deployment_id` label;
+  legacy `runner-*` containers are matched by the same label).
 - `functions_warm_ttl_seconds = 0` provides the strict-isolation
   variant; roll back to `shared` by flipping the config and redeploying
   (bundled handlers are unchanged, so rollback needs no rebuild).

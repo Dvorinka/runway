@@ -511,14 +511,14 @@ async fn cancel_pending(state: &AppState, project: &Project, branch: &str) {
     .fetch_all(&state.db)
     .await
     .unwrap_or_default();
-    let docker = match runway_core::docker::connect(&state.settings) {
-        Ok(d) => d,
-        Err(e) => {
-            tracing::warn!(error = %e, "superseded cancel: docker connect failed");
-            return;
-        }
-    };
     for dep in pending {
+        let docker = match crate::routes::deployments::docker_for_deployment(state, &dep).await {
+            Ok(d) => d,
+            Err(e) => {
+                tracing::warn!(deployment_id = dep.id, error = %e.message, "superseded cancel: docker unavailable");
+                continue;
+            }
+        };
         if let Err(e) = deploy::cancel(&state.db, &state.bus, &state.settings, &docker, &dep).await
         {
             tracing::warn!(deployment_id = dep.id, error = %e, "superseded cancel failed");

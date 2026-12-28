@@ -599,6 +599,32 @@ async fn wait_concluded_http(env: &Env, dep_id: &str) -> Value {
                 value["conclusion"], "succeeded",
                 "deployment {dep_id} failed: {value}"
             );
+            let name = value["container_name"]
+                .as_str()
+                .expect("deployment exposes container_name");
+            assert!(
+                name.starts_with("runway-dep-"),
+                "deployment container must be runway-*: {name}"
+            );
+            let label = std::process::Command::new("docker")
+                .args([
+                    "inspect",
+                    "--format",
+                    "{{index .Config.Labels \"com.runway.role\"}}",
+                    name,
+                ])
+                .output()
+                .expect("docker inspect deployment container");
+            assert!(
+                label.status.success(),
+                "docker inspect failed for {name}: {}",
+                String::from_utf8_lossy(&label.stderr)
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&label.stdout).trim(),
+                "deployment",
+                "container {name} must carry com.runway.role=deployment"
+            );
             return value;
         }
         assert!(

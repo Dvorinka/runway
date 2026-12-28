@@ -79,7 +79,7 @@ These run on operator hardware under operator control, though the upstream binar
 2. **`tecnativa/docker-socket-proxy`** - privilege boundary in `compose/development.yml` and `compose/production.yml` so `runway` never mounts `/var/run/docker.sock` directly.
 3. **`traefik:v3.6`** - edge HTTP/HTTPS router reading atomic YAML files from `data_dir/traefik`.
 4. **`joseluisq/static-web-server:2-alpine`** - serves static deployment output directories (`static-web` runner slug).
-5. **Runner build images (`crates/core/src/presets.rs`)** - all 13 slugs are digest-pinned; 10 use official images and only 3 specialized composites still reference `ghcr.io/devpushhq`:
+5. **Runner build images (`crates/core/src/presets.rs`)** - build/runtime base images, not long-lived app containers (deployments run as `runway-dep-*` with `com.runway.role=deployment`). All 13 slugs are digest-pinned; 10 use official images and only 3 specialized composites still reference `ghcr.io/devpushhq`:
    - `python-3.12`: `python:3.12-bookworm@sha256:1881c05f...`
    - `pypy-3.11`: `pypy:3.11-bookworm@sha256:e204074b...`
    - `node-20`: `node:20-bookworm@sha256:8f693eaa...`

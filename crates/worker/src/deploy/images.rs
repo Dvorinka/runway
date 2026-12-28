@@ -540,10 +540,7 @@ where
             ));
         }
     }
-    let fetch_name = format!(
-        "runner-{}-fetch",
-        &deployment_id[..7.min(deployment_id.len())]
-    );
+    let fetch_name = dkr::fetch_container_name(deployment_id);
     let build_network = runway_core::deploy::build_network_name(deployment_id);
     dkr::ensure_network(
         docker,
@@ -554,16 +551,17 @@ where
         ]),
     )
     .await?;
+    let mut fetch_labels = dkr::workload_labels(dkr::ROLE_FETCH);
+    fetch_labels.extend([
+        ("runway.deployment_id".into(), deployment_id.clone()),
+        ("runway.project_id".into(), deployment.project_id.clone()),
+        ("runway.build_network".into(), build_network.clone()),
+    ]);
     let fetch_body = ContainerConfig {
         image: Some(fetch_image.to_string()),
         env: Some(env.to_vec()),
         working_dir: Some("/app".into()),
-        labels: Some(HashMap::from([
-            ("runway.deployment_id".into(), deployment_id.clone()),
-            ("runway.project_id".into(), deployment.project_id.clone()),
-            ("runway.role".into(), "fetch".into()),
-            ("runway.build_network".into(), build_network.clone()),
-        ])),
+        labels: Some(fetch_labels),
         networking_config: Some(NetworkingConfig {
             endpoints_config: Some(HashMap::from([(
                 build_network.clone(),
@@ -581,13 +579,16 @@ where
         cmd: Some(vec![source_cmds.join(" && ")]),
         ..Default::default()
     };
+    let _ =
+        dkr::remove_container_if_exists(docker, &dkr::legacy_fetch_container_name(deployment_id))
+            .await;
     let fetch_id = dkr::create_or_replace_container(docker, &fetch_name, fetch_body)
         .await
         .map_err(|e| anyhow::anyhow!("fetch container: {e}"))?;
     docker
         .start_container(&fetch_id, None::<StartContainerOptions>)
         .await?;
-    spawn_log_tailer(ctx, fetch_id.clone(), deployment_id.clone());
+    spawn_log_tailer(ctx, docker.clone(), fetch_id.clone(), deployment_id.clone());
     let exit = wait_exit(docker, &fetch_id, ctx.settings.deployment_timeout_seconds).await;
     if remote && matches!(exit, Ok(0)) {
         // The repo lives in the dead fetch container's layer — pull it

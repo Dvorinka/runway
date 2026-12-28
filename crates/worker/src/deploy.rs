@@ -638,7 +638,13 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
     let preview_mw = format!("{router}-preview");
     let preview_tok = runway_core::traefik::preview_token(&ctx.settings.secret_key, &project.id);
     let dash_origin = runway_core::traefik::dashboard_origin(&ctx.settings);
-    let mut labels = HashMap::from([
+    let display_name = format!(
+        "{} ({})",
+        project.name,
+        &deployment_id[..7.min(deployment_id.len())]
+    );
+    let mut labels = dkr::workload_labels(dkr::ROLE_DEPLOYMENT);
+    labels.extend([
         ("traefik.enable".into(), "true".into()),
         (
             format!("traefik.http.routers.{router}.rule"),
@@ -695,6 +701,10 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         ("runway.branch".into(), deployment.branch.clone()),
         ("runway.edge_network".into(), edge_network.clone()),
         ("runway.workspace_network".into(), workspace_network.clone()),
+        (
+            dkr::LABEL_DISPLAY_NAME.into(),
+            display_name.clone(),
+        ),
     ]);
     let meta_mw = format!("meta-{deployment_id}");
     let deployment_url = deployment.url(&project_slug, &ctx.settings);
@@ -803,7 +813,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         );
     }
     let Some(mut runner_image) = runner_image else {
-        anyhow::bail!("runner image not found for deployment");
+        anyhow::bail!("runtime image not found for deployment");
     };
 
     // Build-output cache for node/bun runners — persists incremental
@@ -912,7 +922,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         }
     }
 
-    log("Checking runner image availability...").await;
+    log("Checking runtime image availability...").await;
     if docker.inspect_image(&runner_image).await.is_err() {
         // Locally-built tags (runway-dep-*, override_image pointing at a
         // local image) can't be pulled from a registry — a pull attempt
@@ -920,27 +930,27 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         // actually happened instead.
         if is_local_image(&runner_image) {
             anyhow::bail!(
-                "runner image {runner_image} is missing locally and is not pullable — \
+                "runtime image {runner_image} is missing locally and is not pullable - \
                  rebuild the image on this node or redeploy with `runway deploy`"
             );
         }
-        log(&format!("Pulling runner image ({runner_image})...")).await;
+        log(&format!("Pulling runtime image ({runner_image})...")).await;
         pull_image(docker, &runner_image).await.map_err(|e| {
             anyhow::anyhow!(
                 "pull failed for {runner_image}: {e} — if this image was built locally, \
-                 rebuild it on this node; Runway does not push runner images to a registry"
+                 rebuild it on this node; Runway does not push runtime images to a registry"
             )
         })?;
-        log("Runner image pulled").await;
+        log("Runtime image pulled").await;
     } else {
-        log(&format!("Runner image already present ({runner_image})")).await;
+        log(&format!("Runtime image already present ({runner_image})")).await;
     }
 
     let serve_image = if static_mode {
         let img = presets::runner_image_resolved(&ctx.settings.data_dir, "static-web")
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "static-web runner is disabled in runner-overrides.json; enable it or remove the override"
+                    "static-web runtime image is disabled in runner-overrides.json; enable it or remove the override"
                 )
             })?;
         if docker.inspect_image(&img).await.is_err() {
@@ -981,7 +991,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
 
     // -- Container -----------------------------------------------------
     log("Preparing and starting container...").await;
-    let container_name = format!("runner-{}", &deployment_id[..7.min(deployment_id.len())]);
+    let container_name = dkr::deployment_container_name(deployment_id);
 
     let restart_policy = RestartPolicy {
         name: match ctx.settings.deployment_restart_policy.as_str() {
@@ -1161,7 +1171,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         } else {
             // Phase 1: throwaway build container — clones, builds, copies
             // output_directory into the host-mounted /out, then exits.
-            let build_name = format!("{container_name}-build");
+            let build_name = dkr::build_container_name(deployment_id);
             let build_network = deploy::build_network_name(deployment_id);
             dkr::ensure_network(
                 docker,
@@ -1172,17 +1182,19 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                 ]),
             )
             .await?;
+            let mut build_labels = dkr::workload_labels(dkr::ROLE_BUILD);
+            build_labels.extend([
+                ("runway.deployment_id".into(), deployment_id.clone()),
+                ("runway.project_id".into(), project.id.clone()),
+                ("runway.team_id".into(), project.team_id.clone()),
+                ("runway.build_network".into(), build_network.clone()),
+                (dkr::LABEL_DISPLAY_NAME.into(), display_name.clone()),
+            ]);
             let build_body = ContainerConfig {
                 image: Some(runner_image.clone()),
                 env: Some(env),
                 working_dir: Some("/app".into()),
-                labels: Some(HashMap::from([
-                    ("runway.deployment_id".into(), deployment_id.clone()),
-                    ("runway.project_id".into(), project.id.clone()),
-                    ("runway.team_id".into(), project.team_id.clone()),
-                    ("runway.role".into(), "build".into()),
-                    ("runway.build_network".into(), build_network.clone()),
-                ])),
+                labels: Some(build_labels),
                 networking_config: Some(NetworkingConfig {
                     endpoints_config: Some(HashMap::from([(
                         build_network.clone(),
@@ -1207,6 +1219,11 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
                 cmd: Some(cmd),
                 ..Default::default()
             };
+            let _ = dkr::remove_container_if_exists(
+                docker,
+                &dkr::legacy_build_container_name(deployment_id),
+            )
+            .await;
             let build_id =
                 match dkr::create_or_replace_container(docker, &build_name, build_body).await {
                     Ok(id) => id,
@@ -1231,7 +1248,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
             docker
                 .start_container(&build_id, None::<StartContainerOptions>)
                 .await?;
-            spawn_log_tailer(ctx, build_id.clone(), deployment_id.clone());
+            spawn_log_tailer(ctx, docker.clone(), build_id.clone(), deployment_id.clone());
             log("Building static output...").await;
             let exit = wait_exit(docker, &build_id, ctx.settings.deployment_timeout_seconds).await;
             if remote_node.is_some() && matches!(exit, Ok(0)) {
@@ -1500,6 +1517,14 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         }
     };
 
+    // Remove a pre-rename `runner-*` container for this deployment id before
+    // creating the `runway-dep-*` one, so retries cannot leave two containers
+    // with the same Traefik router labels.
+    dkr::remove_container_if_exists(
+        docker,
+        &dkr::legacy_deployment_container_name(deployment_id),
+    )
+    .await?;
     // Re-ensure immediately before create, then retry once if a shared-host
     // network janitor (`docker network prune`) removed an idle network during
     // the build window.
@@ -1537,11 +1562,14 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         .start_container(&container_id, None::<StartContainerOptions>)
         .await?;
 
-    sqlx::query("UPDATE deployment SET container_id = $1 WHERE id = $2")
-        .bind(&container_id)
-        .bind(deployment_id)
-        .execute(&ctx.db)
-        .await?;
+    sqlx::query(
+        "UPDATE deployment SET container_id = $1, config = config || $2::jsonb WHERE id = $3",
+    )
+    .bind(&container_id)
+    .bind(json!({ "container_name": container_name }))
+    .bind(deployment_id)
+    .execute(&ctx.db)
+    .await?;
     deploy::update_status(
         &ctx.db,
         &ctx.bus,
@@ -1577,7 +1605,12 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         .await;
     }
 
-    spawn_log_tailer(ctx, container_id.clone(), deployment_id.clone());
+    spawn_log_tailer(
+        ctx,
+        docker.clone(),
+        container_id.clone(),
+        deployment_id.clone(),
+    );
     Ok(())
 }
 
@@ -1675,10 +1708,15 @@ pub async fn pull_image(docker: &bollard::Docker, image: &str) -> anyhow::Result
 /// Bounded: a dead HTTP stream through docker-proxy can hang forever
 /// and wedge the API's docker connection pool, so a liveness poll ends
 /// the tail once the container exits or disappears.
-fn spawn_log_tailer(ctx: &Ctx, container_id: String, deployment_id: String) {
+fn spawn_log_tailer(
+    ctx: &Ctx,
+    docker: bollard::Docker,
+    container_id: String,
+    deployment_id: String,
+) {
     let ctx = ctx.clone();
     tokio::spawn(async move {
-        let mut stream = ctx.docker.logs(
+        let mut stream = docker.logs(
             &container_id,
             Some(LogsOptions {
                 follow: true,
@@ -1709,8 +1747,7 @@ fn spawn_log_tailer(ctx: &Ctx, container_id: String, deployment_id: String) {
                     }
                 }
                 _ = liveness.tick() => {
-                    let running = ctx
-                        .docker
+                    let running = docker
                         .inspect_container(&container_id, None::<InspectContainerOptions>)
                         .await
                         .ok()
@@ -1997,55 +2034,71 @@ pub async fn fail(
         .info(deployment_id, &format!("Error: {reason}"))
         .await;
 
+    let docker = dep_docker(ctx, deployment.remote_node_id.as_deref()).await;
     if let Some(container_id) = &deployment.container_id {
         if !["removed", "stopped"].contains(&deployment.container_status.as_deref().unwrap_or("")) {
-            match ctx
-                .docker
-                .inspect_container(container_id, None::<InspectContainerOptions>)
-                .await
-            {
-                Ok(info) => {
-                    let _ = ctx
-                        .docker
-                        .stop_container(container_id, None::<StopContainerOptions>)
-                        .await;
-                    deploy::enqueue(
-                        &ctx.db,
-                        "delete_container",
-                        json!({ "deployment_id": deployment_id }),
-                        ctx.settings.container_delete_grace_seconds as i64,
-                    )
-                    .await?;
-                    deploy::update_status(
-                        &ctx.db,
-                        &ctx.bus,
-                        deployment_id,
-                        None,
-                        None,
-                        None,
-                        Some("stopped"),
-                    )
-                    .await?;
-                    let _ = info;
+            if let Some(dkr_docker) = docker.as_ref() {
+                match dkr_docker
+                    .inspect_container(container_id, None::<InspectContainerOptions>)
+                    .await
+                {
+                    Ok(_) => {
+                        let _ = dkr_docker
+                            .stop_container(container_id, None::<StopContainerOptions>)
+                            .await;
+                        deploy::enqueue(
+                            &ctx.db,
+                            "delete_container",
+                            json!({ "deployment_id": deployment_id }),
+                            ctx.settings.container_delete_grace_seconds as i64,
+                        )
+                        .await?;
+                        deploy::update_status(
+                            &ctx.db,
+                            &ctx.bus,
+                            deployment_id,
+                            None,
+                            None,
+                            None,
+                            Some("stopped"),
+                        )
+                        .await?;
+                    }
+                    Err(e) if dkr::is_not_found(&e) => {
+                        deploy::update_status(
+                            &ctx.db,
+                            &ctx.bus,
+                            deployment_id,
+                            None,
+                            None,
+                            None,
+                            Some("removed"),
+                        )
+                        .await?;
+                        deploy::cleanup_edge_network(dkr_docker, deployment_id).await?;
+                        drop_artifacts(ctx, &deployment, dkr_docker).await;
+                    }
+                    Err(e) => return Err(e.into()),
                 }
-                Err(e) if dkr::is_not_found(&e) => {
-                    deploy::update_status(
-                        &ctx.db,
-                        &ctx.bus,
-                        deployment_id,
-                        None,
-                        None,
-                        None,
-                        Some("removed"),
-                    )
-                    .await?;
-                    deploy::cleanup_edge_network(&ctx.docker, deployment_id).await?;
-                }
-                Err(e) => return Err(e.into()),
+            } else {
+                tracing::warn!(
+                    deployment_id,
+                    "remote node unreachable during fail; scheduling deferred container cleanup"
+                );
+                deploy::enqueue(
+                    &ctx.db,
+                    "delete_container",
+                    json!({ "deployment_id": deployment_id }),
+                    ctx.settings.container_delete_grace_seconds as i64,
+                )
+                .await?;
             }
         }
+    } else if let Some(dkr_docker) = docker.as_ref() {
+        deploy::cleanup_edge_network(dkr_docker, deployment_id).await?;
+        drop_artifacts(ctx, &deployment, dkr_docker).await;
     } else {
-        deploy::cleanup_edge_network(&ctx.docker, deployment_id).await?;
+        drop_artifacts(ctx, &deployment, &ctx.docker).await;
     }
 
     deploy::update_status(
@@ -2262,83 +2315,107 @@ async fn dep_docker(ctx: &Ctx, remote_node_id: Option<&str>) -> Option<bollard::
     }
 }
 
-/// `delete_container` — remove a stopped deployment container + edge network.
+/// Remove residual containers, networks, volumes and artifacts belonging
+/// to a terminal deployment on its own daemon.
+async fn cleanup_removed_deployment(ctx: &Ctx, dep: &Deployment, docker: &bollard::Docker) {
+    if let Err(e) = deploy::cleanup_edge_network(docker, &dep.id).await {
+        tracing::warn!(deployment_id = dep.id, error = %e, "edge network cleanup failed");
+    }
+    if dep.remote_node_id.is_some() && dep.is_static() {
+        let volume = format!("runway-static-{}", dep.id);
+        let _ = docker
+            .remove_volume(&volume, None::<RemoveVolumeOptions>)
+            .await;
+    }
+    drop_artifacts(ctx, dep, docker).await;
+}
+
+/// `delete_container` - remove a stopped deployment container, any labelled
+/// legacy/build leftovers, networks and artifacts on the owning daemon.
 pub async fn delete_container(ctx: &Ctx, deployment_id: &str) -> anyhow::Result<()> {
     let Some(deployment) = deploy::get(&ctx.db, deployment_id).await? else {
         return Ok(());
     };
     let Some(docker) = dep_docker(ctx, deployment.remote_node_id.as_deref()).await else {
-        // Node unreachable — leave the row for a later retry.
         tracing::warn!(deployment_id, "remote node unreachable, delete deferred");
-        return Ok(());
+        anyhow::bail!("remote node unreachable; container cleanup deferred");
     };
 
-    // Remote static deploys leave their artifact volume on the node. It can
-    // only be removed after the serve container is gone — a mounted volume
-    // cannot be deleted while still in use.
-    let static_volume = (deployment.remote_node_id.is_some() && deployment.is_static())
-        .then(|| format!("runway-static-{deployment_id}"));
-
-    let Some(container_id) = &deployment.container_id else {
-        if let Some(volume) = &static_volume {
-            let _ = docker
-                .remove_volume(volume, None::<RemoveVolumeOptions>)
-                .await;
+    let mut removed_any = false;
+    if let Some(container_id) = &deployment.container_id {
+        match docker
+            .inspect_container(container_id, None::<InspectContainerOptions>)
+            .await
+        {
+            Ok(_) => {
+                let _ = docker
+                    .stop_container(container_id, None::<StopContainerOptions>)
+                    .await;
+                docker
+                    .remove_container(
+                        container_id,
+                        Some(RemoveContainerOptions {
+                            force: true,
+                            ..Default::default()
+                        }),
+                    )
+                    .await?;
+                removed_any = true;
+            }
+            Err(e) if dkr::is_not_found(&e) => {
+                removed_any = true;
+            }
+            Err(e) => return Err(e.into()),
         }
-        return Ok(());
-    };
+    }
 
+    // Remove any other container carrying this deployment's label: a
+    // pre-rename `runner-*` container, a crashed build/fetch helper, or a
+    // retry-orphaned `runway-dep-*` container. Only terminal deployment ids
+    // are passed to delete_container, so every match is stale.
+    let filters = HashMap::from([(
+        "label".to_string(),
+        vec![format!("runway.deployment_id={deployment_id}")],
+    )]);
     match docker
-        .inspect_container(container_id, None::<InspectContainerOptions>)
+        .list_containers(Some(ListContainersOptions {
+            all: true,
+            filters: Some(filters),
+            ..Default::default()
+        }))
         .await
     {
-        Ok(info) => {
-            let edge = dkr::container_label(&info, "runway.edge_network")
-                .unwrap_or_else(|| edge_network_name(deployment_id));
-            let _ = docker
-                .stop_container(container_id, None::<StopContainerOptions>)
-                .await;
-            docker
-                .remove_container(
-                    container_id,
-                    Some(RemoveContainerOptions {
-                        force: true,
-                        ..Default::default()
-                    }),
-                )
-                .await?;
-            sqlx::query("UPDATE deployment SET container_status = 'removed' WHERE id = $1")
-                .bind(deployment_id)
-                .execute(&ctx.db)
-                .await?;
-            if deployment.remote_node_id.is_none() {
-                let traefik_id = dkr::service_container_id(&ctx.docker, "traefik").await;
-                dkr::disconnect_from_network(&ctx.docker, traefik_id.as_deref(), Some(&edge))
-                    .await?;
-            }
-            let _ = dkr::remove_network_if_empty(&docker, &edge).await;
-        }
-        Err(e) if dkr::is_not_found(&e) => {
-            sqlx::query("UPDATE deployment SET container_status = 'removed' WHERE id = $1")
-                .bind(deployment_id)
-                .execute(&ctx.db)
-                .await?;
-            if deployment.remote_node_id.is_some() {
-                // Container already gone on the node — drop its empty
-                // edge network there.
-                let _ =
-                    dkr::remove_network_if_empty(&docker, &edge_network_name(deployment_id)).await;
-            } else {
-                deploy::cleanup_edge_network(&ctx.docker, deployment_id).await?;
+        Ok(containers) => {
+            for c in containers {
+                let Some(id) = c.id else { continue };
+                let _ = docker
+                    .stop_container(&id, None::<StopContainerOptions>)
+                    .await;
+                if docker
+                    .remove_container(
+                        &id,
+                        Some(RemoveContainerOptions {
+                            force: true,
+                            ..Default::default()
+                        }),
+                    )
+                    .await
+                    .is_ok()
+                {
+                    removed_any = true;
+                }
             }
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => tracing::warn!(deployment_id, error = %e, "stale container sweep failed"),
     }
-    if let Some(volume) = &static_volume {
-        let _ = docker
-            .remove_volume(volume, None::<RemoveVolumeOptions>)
-            .await;
+
+    if deployment.container_id.is_some() || removed_any {
+        sqlx::query("UPDATE deployment SET container_status = 'removed' WHERE id = $1")
+            .bind(deployment_id)
+            .execute(&ctx.db)
+            .await?;
     }
+    cleanup_removed_deployment(ctx, &deployment, &docker).await;
     Ok(())
 }
 
@@ -2406,22 +2483,15 @@ pub async fn cleanup_inactive(ctx: &Ctx, project_id: &str) -> anyhow::Result<()>
                     .bind(&dep.id)
                     .execute(&ctx.db)
                     .await?;
-                let edge = dkr::container_label(&info, "runway.edge_network")
-                    .unwrap_or_else(|| edge_network_name(&dep.id));
-                if dep.remote_node_id.is_none() {
-                    let traefik_id = dkr::service_container_id(&ctx.docker, "traefik").await;
-                    dkr::disconnect_from_network(&ctx.docker, traefik_id.as_deref(), Some(&edge))
-                        .await?;
-                }
-                let _ = dkr::remove_network_if_empty(&docker, &edge).await;
-                drop_artifacts(ctx, dep).await;
+                let _ = info;
+                cleanup_removed_deployment(ctx, dep, &docker).await;
             }
             Err(e) if dkr::is_not_found(&e) => {
                 sqlx::query("UPDATE deployment SET container_status = 'removed' WHERE id = $1")
                     .bind(&dep.id)
                     .execute(&ctx.db)
                     .await?;
-                drop_artifacts(ctx, dep).await;
+                cleanup_removed_deployment(ctx, dep, &docker).await;
             }
             Err(e) => {
                 tracing::warn!(deployment_id = dep.id, error = %e, "cleanup failed for container")
@@ -2467,12 +2537,16 @@ pub async fn cleanup_inactive(ctx: &Ctx, project_id: &str) -> anyhow::Result<()>
             let Some(dep) = deploy::get(&ctx.db, &id).await? else {
                 continue;
             };
-            drop_artifacts(ctx, &dep).await;
+            let docker = dep_docker(ctx, dep.remote_node_id.as_deref())
+                .await
+                .unwrap_or_else(|| ctx.docker.clone());
+            cleanup_removed_deployment(ctx, &dep, &docker).await;
             sqlx::query("DELETE FROM deployment_metric WHERE deployment_id = $1")
                 .bind(&dep.id)
                 .execute(&ctx.db)
                 .await?;
             let _ = tokio::fs::remove_file(ctx.logs.path(&dep.id)).await;
+            ctx.logs.clear_redactions(&dep.id);
             sqlx::query("DELETE FROM deployment WHERE id = $1")
                 .bind(&dep.id)
                 .execute(&ctx.db)
@@ -2502,25 +2576,41 @@ async fn set_build_meta(
     Ok(())
 }
 
+/// Locally built image tags owned by a deployment: its own tag plus any
+/// tag inherited through build-fingerprint reuse (`config.built_image`).
+fn artifact_image_tags(deployment_id: &str, built_image: Option<&str>) -> Vec<String> {
+    let mut tags = vec![format!(
+        "runway-dep-{}:latest",
+        &deployment_id[..12.min(deployment_id.len())]
+    )];
+    if let Some(reused) = built_image {
+        if reused.starts_with("runway-dep-") && !tags.iter().any(|t| t == reused) {
+            tags.push(reused.to_string());
+        }
+    }
+    tags
+}
+
 /// Remove host-side deployment artifacts: static output dir, upload
 /// tarball, dockerfile build context + built image.
 /// The upload tarball is retained until this point because `redeploy` of an
 /// upload deployment re-extracts it, and stays for as long as any other live
 /// deployment was created from the same archive.
-async fn drop_artifacts(ctx: &Ctx, dep: &Deployment) {
-    ctx.logs.clear_redactions(&dep.id);
+async fn drop_artifacts(ctx: &Ctx, dep: &Deployment, docker: &bollard::Docker) {
+    // Keep redactions registered while the log file is retained: a tailer
+    // draining a stopped container can still append lines after teardown.
     let data = std::path::Path::new(&ctx.settings.data_dir);
     let _ = tokio::fs::remove_dir_all(data.join("static").join(&dep.id)).await;
     let _ = tokio::fs::remove_dir_all(data.join("functions").join(&dep.id)).await;
     let _ = tokio::fs::remove_dir_all(data.join("buildctx").join(&dep.id)).await;
-    let _ = ctx
-        .docker
-        .remove_image(
-            &format!("runway-dep-{}:latest", &dep.id[..12.min(dep.id.len())]),
-            None::<RemoveImageOptions>,
-            None,
-        )
-        .await;
+    for tag in artifact_image_tags(
+        &dep.id,
+        dep.config.get("built_image").and_then(|v| v.as_str()),
+    ) {
+        let _ = docker
+            .remove_image(&tag, None::<RemoveImageOptions>, None)
+            .await;
+    }
     if let Some(archive) = dep.config.get("source_archive").and_then(|v| v.as_str()) {
         // `redeploy` reuses the archive, so sibling deployments may still
         // need it. On a failed lookup keep the file: a leaked tarball is
@@ -2663,6 +2753,7 @@ async fn select_node_by_labels(
 #[cfg(test)]
 mod tests {
     use super::artifact::sanitize_tree_links_blocking;
+    use super::artifact_image_tags;
     use super::commands::once;
     use super::sws::sws_config;
     use serde_json::json;
@@ -2720,6 +2811,31 @@ mod tests {
         assert!(sws_config(&json!({}), true)
             .unwrap()
             .contains("page-fallback"));
+    }
+
+    #[test]
+    fn artifact_image_tags_include_reused_runway_image_only() {
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            artifact_image_tags(id, None),
+            vec!["runway-dep-0123456789ab:latest".to_string()]
+        );
+        assert_eq!(
+            artifact_image_tags(id, Some("runway-dep-ffffffffffff:latest")),
+            vec![
+                "runway-dep-0123456789ab:latest".to_string(),
+                "runway-dep-ffffffffffff:latest".to_string()
+            ]
+        );
+        // Same tag is not duplicated; external images are not touched.
+        assert_eq!(
+            artifact_image_tags(id, Some("runway-dep-0123456789ab:latest")).len(),
+            1
+        );
+        assert_eq!(
+            artifact_image_tags(id, Some("nginx:latest")),
+            vec!["runway-dep-0123456789ab:latest".to_string()]
+        );
     }
 
     #[test]

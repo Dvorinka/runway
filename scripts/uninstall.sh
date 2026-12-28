@@ -70,9 +70,16 @@ say "Stopping the stack"
   || printf '\033[1;33mwarn:\033[0m compose down failed — continuing\n' >&2
 
 # Deployment containers aren't in the compose project — drop them by label.
-mapfile -t managed < <(docker ps -aq --filter label=runway.managed)
+# `runway.deployment_id` also catches pre-rename legacy `runner-*` containers
+# that predate the runway.managed label.
+mapfile -t managed < <(
+  {
+    docker ps -aq --filter label=runway.managed
+    docker ps -aq --filter label=runway.deployment_id
+  } | sort -u
+)
 if [[ ${#managed[@]} -gt 0 ]]; then
-  say "Removing ${#managed[@]} Runway-managed deployment container(s)"
+  say "Removing ${#managed[@]} Runway-managed container(s)"
   docker rm -f "${managed[@]}" >/dev/null
 fi
 if docker ps -aq --filter name='^/cloudflared-instance$' | grep -q .; then
@@ -88,4 +95,4 @@ else
 fi
 
 say "Uninstalled. The checkout at $ROOT and any backups/ remain — remove them manually."
-info "Runner images (ghcr.io/…/runway-runner-*) are kept; prune with \`docker image prune\`."
+info "Base runtime images and locally built runway-dep-* images are kept; prune with \`docker image prune -a\` when convenient."

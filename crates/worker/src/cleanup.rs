@@ -19,6 +19,15 @@ pub async fn delete_project(ctx: &Ctx, project_id: &str) -> anyhow::Result<()> {
         None => return Ok(()),
     }
 
+    // Capture every daemon that hosted this project's deployments before
+    // deleting rows, so build/dependency cache volumes can be removed too.
+    let node_ids: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT DISTINCT remote_node_id FROM deployment WHERE project_id = $1")
+            .bind(project_id)
+            .fetch_all(&ctx.db)
+            .await
+            .unwrap_or_default();
+
     // Deployment batches: container teardown reuses delete_container
     // (edge network + remote-node handling included).
     loop {
@@ -35,6 +44,9 @@ pub async fn delete_project(ctx: &Ctx, project_id: &str) -> anyhow::Result<()> {
                 tracing::warn!(deployment_id = dep_id, error = %e, "delete_project: container teardown failed");
             }
         }
+        for dep_id in &ids {
+            ctx.logs.clear_redactions(dep_id);
+        }
         sqlx::query("DELETE FROM alias WHERE deployment_id = ANY($1)")
             .bind(&ids)
             .execute(&ctx.db)
@@ -43,6 +55,29 @@ pub async fn delete_project(ctx: &Ctx, project_id: &str) -> anyhow::Result<()> {
             .bind(&ids)
             .execute(&ctx.db)
             .await?;
+    }
+
+    let mut dockers = vec![ctx.docker.clone()];
+    for node_id in node_ids.into_iter().flatten() {
+        if let Some(docker) = runway_core::docker::node_client(&ctx.db, &node_id, &ctx.crypto).await
+        {
+            dockers.push(docker);
+        }
+    }
+    for docker in dockers {
+        match runway_core::docker::remove_volumes_with_label(
+            &docker,
+            "runway.project_id",
+            project_id,
+        )
+        .await
+        {
+            Ok(n) if n > 0 => {
+                tracing::info!(project_id, volumes = n, "removed project cache volumes");
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(project_id, error = %e, "project volume cleanup failed"),
+        }
     }
 
     runway_core::traefik::remove_project_config(project_id, &ctx.settings).await?;

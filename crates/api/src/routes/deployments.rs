@@ -86,6 +86,7 @@ fn deployment_json(state: &AppState, d: &Deployment, project: &Project) -> Value
         },
         "error": d.error,
         "container_id": d.container_id,
+        "container_name": d.container_name(),
         "container_status": d.container_status,
         "public_inspect": d.public_inspect,
         "observed_status": d.observed_status,
@@ -807,13 +808,30 @@ async fn preview_body(
     }))
 }
 
+/// Docker daemon for a deployment: its remote node when pinned, otherwise
+/// the local daemon (fresh connection when the app has none cached).
+pub(crate) async fn docker_for_deployment(
+    state: &AppState,
+    dep: &Deployment,
+) -> ApiResult<bollard::Docker> {
+    if let Some(nid) = dep.remote_node_id.as_deref() {
+        return runway_core::docker::node_client(&state.db, nid, &state.crypto)
+            .await
+            .ok_or_else(|| ApiError::bad_request("deployment remote node is unreachable"));
+    }
+    match &state.docker {
+        Some(docker) => Ok(docker.clone()),
+        None => runway_core::docker::connect(&state.settings).map_err(ApiError::from),
+    }
+}
+
 pub async fn cancel(
     user: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     let (dep, project) = accessible_deployment(&state, user.user.id, &id).await?;
-    let docker = runway_core::docker::connect(&state.settings).map_err(ApiError::from)?;
+    let docker = docker_for_deployment(&state, &dep).await?;
     deploy::cancel(&state.db, &state.bus, &state.settings, &docker, &dep).await?;
     let dep = deploy::get(&state.db, &id)
         .await?
@@ -1307,6 +1325,7 @@ pub async fn stats(
     };
     Ok(Json(json!({
         "running": true,
+        "container_name": dep.container_name(),
         "cpu_pct": (s.cpu_pct * 100.0).round() / 100.0,
         "mem_used": s.mem_used,
         "mem_limit": s.mem_limit,
@@ -1386,7 +1405,11 @@ pub async fn metrics(
             })
         })
         .collect();
-    Ok(Json(json!({ "samples": samples })).into_response())
+    Ok(Json(json!({
+        "container_name": dep.container_name(),
+        "samples": samples,
+    }))
+    .into_response())
 }
 
 /// SSE stream of project-level deployment events.
