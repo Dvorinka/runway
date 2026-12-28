@@ -918,12 +918,12 @@ pub(crate) async fn collect_dependencies(state: &AppState) -> Value {
     );
     push(
         "runner-images",
-        "Runner base images",
+        "Runtime base images",
         "Backend",
         "self_hosted_third_party",
         if devpush_remaining > 0 { "active" } else { "overridden" },
         &format!(
-            "{devpush_remaining} of {total_runners} runner slugs still on ghcr.io/devpushhq"
+            "{devpush_remaining} of {total_runners} base image slugs still on ghcr.io/devpushhq"
         ),
         &format!(
             "{overridden} custom override(s), {disabled} disabled; static-web overridden={static_web_overridden}"
@@ -1258,7 +1258,7 @@ fn docker_unavailable_payload(reason: &str) -> Value {
 }
 
 /// `GET /api/v1/admin/system` — docker disk-usage inventory for the
-/// host node. Self-hosted ops surface: runner images and build cache
+/// host node. Self-hosted ops surface: deployment images and build cache
 /// accumulate; this is the only place that footprint is visible.
 /// Docker being unreachable is an expected state, returned as a
 /// structured 200 payload so status rail checks do not log 500s.

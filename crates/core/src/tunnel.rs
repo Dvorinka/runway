@@ -79,6 +79,12 @@ pub async fn ensure_cloudflared(
     tunnel_token: &str,
     network: &str,
 ) -> Result<String> {
+    let mut labels = dkr::workload_labels(dkr::ROLE_TUNNEL);
+    labels.extend([
+        ("runway.type".into(), "cloudflared".into()),
+        ("runway.name".into(), name.to_string()),
+        (dkr::LABEL_DISPLAY_NAME.into(), name.to_string()),
+    ]);
     let body = ContainerCreateBody {
         image: Some(CLOUDFLARED_IMAGE.to_string()),
         cmd: Some(vec![
@@ -88,11 +94,7 @@ pub async fn ensure_cloudflared(
             "--token".into(),
             tunnel_token.into(),
         ]),
-        labels: Some(HashMap::from([
-            ("runway.managed".into(), "true".into()),
-            ("runway.type".into(), "cloudflared".into()),
-            ("runway.name".into(), name.to_string()),
-        ])),
+        labels: Some(labels),
         networking_config: Some(NetworkingConfig {
             endpoints_config: Some(HashMap::from([(
                 network.to_string(),

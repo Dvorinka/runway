@@ -12,10 +12,17 @@
 # Set DISABLE_TLS=true when an upstream edge (Cloudflare Tunnel) terminates
 # TLS; set it to false with ACME_EMAIL for direct-IP + Let's Encrypt.
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   pgsql:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: runway
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -34,6 +41,9 @@ services:
   docker-proxy:
     image: tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
@@ -42,7 +52,6 @@ services:
       INFO: 1
       SYSTEM: 1
       POST: 1
-      EXEC: 1
       NETWORKS: 1
       VOLUMES: 1
       DISABLE_IPV6: 1
@@ -50,6 +59,9 @@ services:
   traefik:
     image: traefik:v3.6
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     command:
       - --api.dashboard=false
       - --providers.docker=true
@@ -80,6 +92,9 @@ services:
       args:
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       pgsql:
         condition: service_healthy

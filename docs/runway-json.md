@@ -3,7 +3,7 @@
 Two config surfaces:
 
 - **`runway.json`** — committed to the repo; overrides build-time
-  behavior inside the runner container.
+  behavior inside the build/deployment container.
 - **Project `config`** — server-side project settings, patched via
   `PATCH /api/v1/projects/{id}` or the dashboard Settings tab.
 
@@ -36,7 +36,7 @@ claim these in app routes):
 | Key | Type | Effect |
 |---|---|---|
 | `preset` | string | force preset slug |
-| `runner` | string | runner image slug |
+| `runner` | string | build/runtime image slug |
 | `dockerfile_path` | string | Dockerfile build (real context) |
 | `override_image` | string | run this image, skip build |
 | `output_directory` | string | static output dir override |

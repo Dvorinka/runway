@@ -62,7 +62,7 @@ pub fn runner_image(slug: &str) -> Option<&'static str> {
         }
         "frankenphp-node-8.3" => "ghcr.io/devpushhq/runner-frankenphp-node-8.3:1.0.2",
         "frankenphp-node-worker-8.3" => "ghcr.io/devpushhq/runner-frankenphp-node-worker-8.3:1.0.2",
-        // Static deployments: build in a runner container, then serve
+        // Static deployments: build in a throwaway build container, then serve
         // output_directory through this tiny file server.
         "static-web" => {
             "joseluisq/static-web-server:2-alpine@sha256:aea1e92c0356af5e512845dee98823bf684e6fa89959f274c62f9c052d27aa58"

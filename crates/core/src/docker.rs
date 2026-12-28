@@ -8,11 +8,86 @@ use bollard::models::{
 };
 use bollard::query_parameters::{
     CreateContainerOptions, CreateImageOptions, InspectContainerOptions, InspectNetworkOptions,
-    ListContainersOptions, RemoveContainerOptions, StatsOptions, StopContainerOptions,
+    ListContainersOptions, ListVolumesOptions, RemoveContainerOptions, StatsOptions,
+    StopContainerOptions,
 };
 use bollard::Docker;
 
 use crate::config::Settings;
+
+pub const LABEL_MANAGED: &str = "runway.managed";
+pub const LABEL_ROLE: &str = "runway.role";
+pub const LABEL_COM_ROLE: &str = "com.runway.role";
+pub const LABEL_DISPLAY_NAME: &str = "runway.display_name";
+
+pub const ROLE_DEPLOYMENT: &str = "deployment";
+pub const ROLE_BUILD: &str = "build";
+pub const ROLE_FETCH: &str = "fetch";
+pub const ROLE_STORAGE: &str = "storage";
+pub const ROLE_TUNNEL: &str = "tunnel";
+
+fn short_deployment_id(deployment_id: &str) -> &str {
+    &deployment_id[..12.min(deployment_id.len())]
+}
+
+fn legacy_short_deployment_id(deployment_id: &str) -> &str {
+    &deployment_id[..7.min(deployment_id.len())]
+}
+
+/// Docker container name for a serving deployment.
+pub fn deployment_container_name(deployment_id: &str) -> String {
+    format!("runway-dep-{}", short_deployment_id(deployment_id))
+}
+
+/// Docker container name for a throwaway static build container.
+pub fn build_container_name(deployment_id: &str) -> String {
+    format!("runway-build-{}", short_deployment_id(deployment_id))
+}
+
+/// Docker container name for a throwaway Dockerfile source fetch container.
+pub fn fetch_container_name(deployment_id: &str) -> String {
+    format!("runway-fetch-{}", short_deployment_id(deployment_id))
+}
+
+/// Pre-rename serving container name, kept only for compatibility cleanup.
+pub fn legacy_deployment_container_name(deployment_id: &str) -> String {
+    format!("runner-{}", legacy_short_deployment_id(deployment_id))
+}
+
+pub fn legacy_build_container_name(deployment_id: &str) -> String {
+    format!("{}-build", legacy_deployment_container_name(deployment_id))
+}
+
+pub fn legacy_fetch_container_name(deployment_id: &str) -> String {
+    format!("runner-{}-fetch", legacy_short_deployment_id(deployment_id))
+}
+
+/// Labels shared by every Runway-created container. The reverse-DNS role
+/// plus `runway.role` keep Docker UIs and filters unambiguous about
+/// deployment workloads versus CI runners.
+pub fn workload_labels(role: &str) -> HashMap<String, String> {
+    HashMap::from([
+        (LABEL_MANAGED.into(), "true".into()),
+        (LABEL_ROLE.into(), role.into()),
+        (LABEL_COM_ROLE.into(), role.into()),
+    ])
+}
+
+/// True for serving deployment containers, including pre-rename legacy
+/// `runner-*` containers that predate `runway.role` labels.
+pub fn is_deployment_container(labels: Option<&HashMap<String, String>>) -> bool {
+    matches!(
+        labels.and_then(|l| l.get(LABEL_ROLE)).map(String::as_str),
+        None | Some(ROLE_DEPLOYMENT)
+    )
+}
+
+fn ensure_managed_label(body: &mut ContainerCreateBody) {
+    let labels = body.labels.get_or_insert_with(HashMap::new);
+    labels
+        .entry(LABEL_MANAGED.into())
+        .or_insert_with(|| "true".into());
+}
 
 pub fn connect(settings: &Settings) -> Result<Docker> {
     docker_client(&settings.docker_host)
@@ -318,13 +393,9 @@ pub async fn pull_image(docker: &Docker, image: &str) -> Result<()> {
     Ok(())
 }
 
-/// Create a container, removing any stale container with the same name
-/// first (idempotent after a worker retry). Does not start it.
-pub async fn create_or_replace_container(
-    docker: &Docker,
-    name: &str,
-    body: ContainerCreateBody,
-) -> crate::Result<String> {
+/// Remove a container by name if it exists. Returns true when one was
+/// removed. Missing containers are not an error.
+pub async fn remove_container_if_exists(docker: &Docker, name: &str) -> crate::Result<bool> {
     match docker
         .inspect_container(name, None::<InspectContainerOptions>)
         .await
@@ -333,7 +404,7 @@ pub async fn create_or_replace_container(
             let _ = docker
                 .stop_container(name, None::<StopContainerOptions>)
                 .await;
-            let _ = docker
+            match docker
                 .remove_container(
                     name,
                     Some(RemoveContainerOptions {
@@ -341,11 +412,28 @@ pub async fn create_or_replace_container(
                         ..Default::default()
                     }),
                 )
-                .await;
+                .await
+            {
+                Ok(()) => Ok(true),
+                Err(e) if is_not_found(&e) => Ok(false),
+                Err(e) => Err(e.into()),
+            }
         }
-        Err(e) if is_not_found(&e) => {}
-        Err(e) => return Err(e.into()),
+        Err(e) if is_not_found(&e) => Ok(false),
+        Err(e) => Err(e.into()),
     }
+}
+
+/// Create a container, removing any stale container with the same name
+/// first (idempotent after a worker retry). Does not start it. Every
+/// container created here carries the `runway.managed` label.
+pub async fn create_or_replace_container(
+    docker: &Docker,
+    name: &str,
+    mut body: ContainerCreateBody,
+) -> crate::Result<String> {
+    ensure_managed_label(&mut body);
+    let _ = remove_container_if_exists(docker, name).await?;
     let created = docker
         .create_container(
             Some(CreateContainerOptions {
@@ -356,6 +444,38 @@ pub async fn create_or_replace_container(
         )
         .await?;
     Ok(created.id)
+}
+
+pub fn label_filter(label: &str, value: &str) -> HashMap<String, Vec<String>> {
+    HashMap::from([("label".to_string(), vec![format!("{label}={value}")])])
+}
+
+/// Remove every labelled volume matching `label=value` on one daemon.
+/// In-use volumes fail to remove and are skipped; returns removed count.
+pub async fn remove_volumes_with_label(
+    docker: &Docker,
+    label: &str,
+    value: &str,
+) -> crate::Result<usize> {
+    let list = docker
+        .list_volumes(Some(ListVolumesOptions {
+            filters: Some(label_filter(label, value)),
+        }))
+        .await?;
+    let mut removed = 0;
+    for volume in list.volumes.unwrap_or_default() {
+        if docker
+            .remove_volume(
+                &volume.name,
+                Some(bollard::query_parameters::RemoveVolumeOptions { force: false }),
+            )
+            .await
+            .is_ok()
+        {
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// Connect a container to a network with optional aliases. No-ops when
@@ -673,5 +793,76 @@ mod tests {
         assert!(!is_crash_looping(&state(true, true, 1, 1), 1));
         assert!(is_crash_looping(&state(true, true, 1, 1), 3));
         assert!(!is_crash_looping(&state(true, false, 0, 1), 5));
+    }
+
+    #[test]
+    fn deployment_container_names_are_runway_prefixed_and_legacy_names_are_known() {
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(deployment_container_name(id), "runway-dep-0123456789ab");
+        assert_eq!(build_container_name(id), "runway-build-0123456789ab");
+        assert_eq!(fetch_container_name(id), "runway-fetch-0123456789ab");
+        assert_eq!(legacy_deployment_container_name(id), "runner-0123456");
+        assert_eq!(legacy_build_container_name(id), "runner-0123456-build");
+        assert_eq!(legacy_fetch_container_name(id), "runner-0123456-fetch");
+        // Short ids must not panic.
+        assert_eq!(deployment_container_name("abc"), "runway-dep-abc");
+        assert_eq!(legacy_deployment_container_name("abc"), "runner-abc");
+    }
+
+    #[test]
+    fn workload_labels_mark_role_and_managed_state() {
+        let labels = workload_labels(ROLE_DEPLOYMENT);
+        assert_eq!(labels["runway.managed"], "true");
+        assert_eq!(labels["runway.role"], "deployment");
+        assert_eq!(labels["com.runway.role"], "deployment");
+    }
+
+    #[test]
+    fn legacy_serve_containers_count_as_deployments_but_build_fetch_do_not() {
+        assert!(is_deployment_container(None));
+        let legacy = HashMap::from([("runway.deployment_id".to_string(), "d1".into())]);
+        assert!(is_deployment_container(Some(&legacy)));
+        let serve = workload_labels(ROLE_DEPLOYMENT);
+        assert!(is_deployment_container(Some(&serve)));
+        assert!(!is_deployment_container(Some(&workload_labels(ROLE_BUILD))));
+        assert!(!is_deployment_container(Some(&workload_labels(ROLE_FETCH))));
+    }
+
+    #[test]
+    fn label_filter_shape_matches_docker_api() {
+        let filters = label_filter("runway.project_id", "proj123");
+        assert_eq!(filters["label"], vec!["runway.project_id=proj123"]);
+    }
+
+    #[test]
+    fn production_compose_rotates_logs_and_sets_no_new_privileges() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let prod = std::fs::read_to_string(root.join("compose/production.yml")).unwrap();
+        assert_eq!(prod.matches("logging: *default-logging").count(), 4);
+        assert!(prod.contains("max-size: \"10m\""));
+        assert!(prod.contains("max-file: \"5\""));
+        assert!(prod.contains("security_opt:\n      - no-new-privileges:true"));
+        assert!(!prod.contains("EXEC: 1"));
+        let dev = std::fs::read_to_string(root.join("compose/development.yml")).unwrap();
+        assert_eq!(dev.matches("logging: *default-logging").count(), 4);
+        assert!(!dev.contains("EXEC: 1"));
+        let uninstall = std::fs::read_to_string(root.join("scripts/uninstall.sh")).unwrap();
+        assert!(uninstall.contains("label=runway.deployment_id"));
+    }
+
+    #[test]
+    fn create_body_gets_managed_label_and_role_survives() {
+        let mut body = ContainerCreateBody {
+            labels: Some(workload_labels(ROLE_BUILD)),
+            ..Default::default()
+        };
+        ensure_managed_label(&mut body);
+        let labels = body.labels.unwrap();
+        assert_eq!(labels["runway.managed"], "true");
+        assert_eq!(labels["runway.role"], "build");
+        assert_eq!(labels["com.runway.role"], "build");
+        let mut empty = ContainerCreateBody::default();
+        ensure_managed_label(&mut empty);
+        assert_eq!(empty.labels.unwrap()["runway.managed"], "true");
     }
 }

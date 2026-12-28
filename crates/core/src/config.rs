@@ -52,10 +52,10 @@ pub struct Settings {
     pub reconcile_interval_seconds: u64,
     /// Seconds before a stopped container is deleted.
     pub container_delete_grace_seconds: u64,
-    /// Docker restart policy for runner containers.
+    /// Docker restart policy for deployment containers.
     pub deployment_restart_policy: String,
     pub deployment_restart_max_retries: i64,
-    /// Uid/gid for runner containers (injected as PUID/PGID).
+    /// Uid/gid for deployment containers (injected as PUID/PGID).
     pub service_uid: u32,
     pub service_gid: u32,
     /// Days to keep `audit_log` rows; 0 keeps them forever.

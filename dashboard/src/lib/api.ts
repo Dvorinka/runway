@@ -75,6 +75,7 @@ export interface Deployment {
   conclusion: string | null;
   computed_status?: string | null;
   container_id?: string | null;
+  container_name?: string | null;
   container_status: string | null;
   public_inspect?: boolean;
   trigger?: string;
@@ -691,6 +692,7 @@ export const api = {
   deploymentStats: (id: string) =>
     req<{
       running: boolean;
+      container_name?: string | null;
       cpu_pct?: number;
       mem_used?: number;
       mem_limit?: number;
@@ -721,6 +723,7 @@ export const api = {
     ),
   deploymentMetrics: (id: string) =>
     req<{
+      container_name?: string | null;
       samples: {
         ts: string;
         cpu_pct: number;

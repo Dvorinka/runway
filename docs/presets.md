@@ -38,7 +38,8 @@ static server at port 80); the rest run the start command on `PORT`.
 - `config.dockerfile_path` — build from a Dockerfile instead (real build
   context; `COPY` works). Auto-detected on project create.
 - `config.override_image` — skip building entirely, run a published image.
-- `config.runner` — swap the runner image slug.
+- `config.runner` - swap the build/runtime base image slug (not the
+  long-lived `runway-dep-*` deployment container name).
 - `data_dir/runner-overrides.json` — instance-level image remap or
   `{"enabled": false}` to block a runner; reread every deploy.
 

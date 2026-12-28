@@ -109,7 +109,7 @@ To deploy from GitHub, open **Settings > GitHub App** and register the app with 
 | Domains and TLS | Let's Encrypt through Traefik or Cloudflare Tunnel and DNS assignment, preview domains, redirect rules and status page badges |
 | Services and data | KV and blob storage under `/_runway`, HTTP and deploy cron, Postgres, MongoDB, Redis and volume storage per team, encrypted environment variables |
 | Observe and monitor | Built-in analytics without IP addresses, Core Web Vitals from visitors, runtime logs, deployment timeline, status pages, notifications and activity log |
-| Execution | Docker or BuildKit builds, preset runner images, remote Docker nodes over mTLS, optional KERN executor per team, `runner-overrides.json` image overrides |
+| Execution | Docker or BuildKit builds, preset runner build images (`runway-dep-*` app containers labelled `com.runway.role=deployment`), remote Docker nodes over mTLS, optional KERN executor per team, `runner-overrides.json` image overrides |
 | Teams and access | Owner, admin and member roles, emailed invites, sign-up allowlist, scoped API keys, deploy tokens and two-factor authentication |
 | Agents and automation | Task-shaped MCP server over Streamable HTTP at `/api/mcp` and stdio via `runway mcp serve`, checked-in OpenAPI at `/api/v1/openapi.json`, full `runway` CLI, Connect page with scoped keys and client configs, and embedded docs at `/docs` |
 

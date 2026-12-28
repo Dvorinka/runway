@@ -40,10 +40,14 @@ broker later without changing semantics.
    row (`status=prepare`) enqueued in Postgres.
 2. **Claim** — deploy worker locks the row, snapshots project config
    (runner image, commands, env vars, port, root directory).
-3. **Build & run** — runner container created on a per-deployment edge
-   network (`runway_edge_<id>`) + per-team workspace network
-   (`runway_ws_<team>`); inside: clone at commit → `devpush.json`-style
-   config file overrides → build → pre-deploy → start on `$PORT`.
+3. **Build & run** - a `runway-dep-<id>` deployment container is created
+   on a per-deployment edge network (`runway_edge_<id>`) + per-team
+   workspace network (`runway_ws_<team>`); inside: clone at commit ->
+   `runway.json`/`devpush.json`-style config overrides -> build ->
+   pre-deploy -> start on `$PORT`. Throwaway `runway-build-<id>` /
+   `runway-fetch-<id>` helpers carry build/fetch roles and are removed
+   when done. Pre-rename `runner-<id>` containers remain readable via
+   `runway.deployment_id`.
 4. **Probe** — monitor polls the configured port until ready or timeout.
 5. **Finalize** — mark `completed/succeeded`, swap aliases (branch,
    environment, environment_id), regenerate Traefik file config
@@ -57,9 +61,10 @@ Statuses: `prepare → deploy → finalize → completed` with conclusion
 
 - `runway_default` — Traefik, app, public-facing services.
 - `runway_internal` — Postgres, Docker socket proxy (internal-only).
-- `runway_edge_<deployment-id>` — Traefik ⇄ runner, per deployment.
+- `runway_edge_<deployment-id>` - Traefik to deployment container, per deployment.
 - `runway_ws_<team-id>` — east/west between a team's deployments.
-- No shared runner network; lateral movement is denied by topology.
+- `runway_build_<deployment-id>` - egress-only bridge for build/fetch helpers.
+- No shared deployment network; lateral movement is denied by topology.
 
 ## Domains & TLS
 
@@ -94,7 +99,8 @@ The platform manages cloudflared container lifecycle, tunnel credentials
 
 File-tailed, not Loki:
 
-- Runner containers log to Docker's json-file driver (default).
+- Deployment containers log to Docker's json-file driver (bounded:
+  10 MiB x 5 per container).
 - The worker streams `docker logs --follow` for live SSE and appends to
   `data/logs/<deployment_id>.log` for history.
 - Log queries = file reads; no extra containers, no retention daemon.
@@ -107,8 +113,9 @@ can be reintroduced behind a `LogStore` trait if ever needed.
 Three deployment modes share one pipeline:
 
 - **Service** — long-lived container behind Traefik (SSR/backend).
-- **Static** — build in the runner, extract `output_directory` (e.g.
-  `dist/`), serve via `static-web-server`.
+- **Static** - build in the `runway-build-*` helper (using the selected
+  runner image), extract `output_directory` (e.g. `dist/`), serve via
+  `static-web-server` in `runway-dep-*`.
 - **Static + `api/` functions shim** — static projects shipping
   `api/*.{js,ts,mjs,cjs}` bundle handlers via esbuild into a shared
   `node:http` dispatcher supporting `(req, res)` and Web

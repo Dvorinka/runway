@@ -1171,6 +1171,11 @@ function DeploymentDetail({ id }: { id: string }) {
               <span className="tabular">{active ? elapsed(dep.created_at) : (took ?? "–")}</span>
               {typical && <span className="text-muted-foreground">, usually {clock(typical / 1000)}</span>}
             </Fact>
+            {dep.container_name && (
+              <Fact label="Container">
+                <span className="break-all font-mono text-[12.5px]">{dep.container_name}</span>
+              </Fact>
+            )}
             {manifest && (
               <>
                 <Fact label="Runtime">

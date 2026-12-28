@@ -93,8 +93,8 @@ gains, only when the project has ≥1 active primitive link:
 
 These are injected at deploy time, never stored as `env_var` rows, so
 they never appear in `env list`/dashboard editors — same as the
-existing `RUNWAY_*` system vars. Reaches runner containers, serve
-containers (incl. the functions shim — verify env plumbing on the
+existing `RUNWAY_*` system vars. Reaches deployment containers
+(`runway-dep-*`, incl. the functions shim - verify env plumbing on the
 shim path at impl time), and SSR/dockerfile runtimes.
 
 ## Primitives

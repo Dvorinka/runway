@@ -964,9 +964,9 @@ function AirspaceDependencies() {
               <span>External active: {s.external_active_count}</span>
               <span>Dormant optional: {s.external_optional_off_count}</span>
               <span>
-                runner images remaining: {s.runner_images_remaining}/{s.total_runners}
+                runtime base images remaining: {s.runner_images_remaining}/{s.total_runners}
               </span>
-              <span>Runner overrides active: {s.overrides_active}</span>
+              <span>Runtime base image overrides active: {s.overrides_active}</span>
             </div>
           </div>
         )}
@@ -1094,7 +1094,7 @@ function System() {
   return (
     <Card className="p-5">
       <SectionHead title="Docker disk usage">
-        Host-node footprint from <code className="font-mono">docker system df</code>: runner
+        Host-node footprint from <code className="font-mono">docker system df</code>: deployment
         images and build cache accumulate with every deploy.
       </SectionHead>
       {data === null && !error && <Skeleton className="h-24" />}

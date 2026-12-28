@@ -30,6 +30,7 @@ Exceeding KV/blob quotas returns `413 {code:"quota_exceeded", bucket, current, l
 | Thing | Default |
 |---|---|
 | Deployment logs | 7 days (`monitor::prune_older_than(7)`) |
+| Analytics and RUM events | 90 days |
 | Container metrics samples | 24 hours |
 | Audit log | forever unless `AUDIT_RETENTION_DAYS` > 0 |
 | Deployment retention | off unless `config.deployment_retention` is set |
