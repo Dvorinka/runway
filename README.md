@@ -138,7 +138,13 @@ runway rollback --yes                                   # back to the previous d
 runway env pull                                         # write .env.local
 ```
 
-Get the CLI from the [latest release](https://github.com/Dvorinka/runway/releases/latest) for Linux and macOS. The same `runway` binary runs the server with `runway serve`. Full command reference and exit codes: [docs/cli.md](docs/cli.md).
+Install the CLI for Linux or macOS with one command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Dvorinka/runway/main/scripts/install-cli.sh | bash
+```
+
+This installs the checksum-verified binary into `~/.local/bin` (or `--prefix DIR`); `npm i -g @tdvorakdev/runway`, Homebrew and the [latest release](https://github.com/Dvorinka/runway/releases/latest) archives remain available. The same `runway` binary runs the server with `runway serve`. Full command reference and exit codes: [docs/cli.md](docs/cli.md).
 
 ## From an agent
 

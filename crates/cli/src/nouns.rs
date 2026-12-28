@@ -57,6 +57,40 @@ fn print(v: &Value) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn noun_help(noun: &str) -> Option<&'static str> {
+    Some(match noun {
+        "profile" => "Usage: runway profile <verb> [flags]\n\n  list                         List saved server profiles\n  show                         Show the active profile and config path\n  use <name>                   Select the active profile\n  delete <name>                Delete a saved profile\n\nFlags: --json\n",
+        "mcp" => "Usage: runway mcp <verb> [flags]\n\n  install <client>             Configure Claude, Codex, Cursor, OpenCode or VS Code\n  serve                        Run the stdio MCP bridge to /api/mcp\n\nFlags: --dry-run --json\nClients: claude | codex | cursor | opencode | vscode\n",
+        "project" => "Usage: runway project <verb> [flags]\n\n  list | ls                    List projects (default)\n  show | get <id>              Show one project\n  create <name>                Create an upload project [--preset P] [--link]\n  update <id>                  Update name/description/config\n  delete <id> --yes            Delete a project\n  bypass-secret | rotate-bypass-secret <id>\n  deploy-token create|delete <project-id> ...\n  speed|analytics <id> [--days N]\n  export|import <id> [--file|--out FILE]\n\nFlags: --json --yes --link\n",
+        "deployment" => "Usage: runway deployment <verb> [flags]\n\n  list [project-id]            List deployments [--global]\n  show <id>                    Show one deployment\n  create <project-id> --yes    Queue a deployment [--branch B]\n  watch <id>                   Wait for a deployment to settle\n  logs <id> [--follow]         Stream build logs\n  redeploy|cancel|skip <id> --yes\n  rollback|promote <id> ...    Change the served environment\n  manifest|preview|stats|metrics|og|files|diff|source <id>\n  reconcile|update <id> ...\n\nFlags: --json --yes --dry-run --follow --wait\n",
+        "team" => "Usage: runway team <verb> [flags]\n\n  list | ls                    List teams (default)\n  show|create|update|delete ...\n  usage <team-id> [--days N]\n  member role|remove ...\n  invite list|create|revoke|show|accept ...\n  kern get|set|delete <team-id>\n  cloudflare status|connect|disconnect|zones <team-id>\n\nFlags: --json --yes --dry-run\n",
+        "key" => "Usage: runway key <verb> [flags]\n\n  list                         List API keys\n  create <name>                Mint a scoped key [--project ID] [--scopes read,deploy]\n  revoke <id> --yes            Revoke a key\n\nFlags: --json --yes\n",
+        "hook" => "Usage: runway hook <verb> [flags]\n\n  list                         List deploy hooks\n  create --project ID ...      Create a deploy hook\n  delete <id> --yes            Delete a deploy hook\n\nFlags: --json --yes --dry-run\n",
+        "webhook" => "Usage: runway webhook <verb> [flags]\n\n  list | ls                    List outbound webhooks\n  create --url URL ...         Create a webhook (one-time secret)\n  delete <id> --yes            Delete a webhook\n\nFlags: --team ID --json --yes\n",
+        "redirect" => "Usage: runway redirect <verb> [flags]\n\n  list                         List redirect rules\n  create --source PATH --target URL ...\n  update <id> [--target URL] [--status N] [--enable|--disable]\n  delete <id> --yes            Delete a redirect rule\n\nFlags: --json --yes --dry-run\n",
+        "storage" => "Usage: runway storage <verb> [flags]\n\n  list|show|create|delete|reset|link|unlink ...\n  Team-owned databases, volumes, KV and queue primitives.\n\nFlags: --team ID --json --yes\n",
+        "notification" => "Usage: runway notification <verb> [flags]\n\n  list                         List notifications\n  read [id] [--all] --yes      Mark one or all notifications read\n\nFlags: --json --yes\n",
+        "git" => "Usage: runway git <verb> [flags]\n\n  connections <provider>        List Git connections\n  connect|disconnect <provider> ...\n  repos|branches <connection-id> ...\n  github-app [installations]   Inspect or set up the GitHub App\n\nFlags: --json --yes --dry-run\n",
+        "admin" => "Usage: runway admin <verb> [flags]\n\n  allowlist list|add|remove ...\n  jobs list|prune ...\n  system|nodes ...\n\nFlags: --json --yes --dry-run\n",
+        _ => return None,
+    })
+}
+
+fn print_noun_help(noun: &str, args: &[String]) -> bool {
+    if !args
+        .iter()
+        .any(|a| a == "--help" || a == "-h" || a.eq_ignore_ascii_case("help"))
+    {
+        return false;
+    }
+    if let Some(text) = noun_help(noun) {
+        print!("{text}");
+    } else {
+        println!("usage: runway {noun} <verb> [flags]");
+    }
+    true
+}
+
 pub(crate) fn confirm_or_bail(yes: bool, preview: &str, what: &str) -> anyhow::Result<()> {
     if yes {
         return Ok(());
@@ -94,6 +128,9 @@ async fn latest_dep(client: &Client, explicit: Option<String>) -> anyhow::Result
 
 /// `runway profile list|show|use <name>|delete <name>`
 pub async fn profile(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("profile", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     match args.first().map(String::as_str) {
         None | Some("list") | Some("ls") => {
@@ -157,6 +194,9 @@ pub async fn profile(mut args: Vec<String>) -> anyhow::Result<()> {
 /// `runway mcp install <claude|codex|cursor|opencode|vscode>` and
 /// `runway mcp serve` (stdio bridge to the Streamable HTTP endpoint).
 pub async fn mcp(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("mcp", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     match args.first().map(String::as_str) {
         Some("serve") => mcp_serve().await,
@@ -629,6 +669,9 @@ fn compact_line(text: &str) -> String {
 
 /// `runway project <verb>` - project operations.
 pub async fn project(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("project", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let client = Client::from_config()?;
     match args.first().map(String::as_str) {
@@ -837,6 +880,9 @@ pub async fn project(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway deployment <verb>`.
 pub async fn deployment(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("deployment", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let client = Client::from_config()?;
     let verb = args.first().cloned().unwrap_or_else(|| "list".into());
@@ -1134,6 +1180,9 @@ fn short_id(value: Option<&str>) -> String {
 
 /// `runway team <verb>` - teams, members, invites, KERN and Cloudflare.
 pub async fn team(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("team", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let client = Client::from_config()?;
     match args.first().map(String::as_str) {
@@ -1347,6 +1396,9 @@ pub async fn team(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway key <verb>` - scoped API keys (read-only by default).
 pub async fn key(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("key", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let client = Client::from_config()?;
     match args.first().map(String::as_str) {
@@ -1426,6 +1478,9 @@ pub async fn key(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway hook <verb>` - deploy hooks.
 pub async fn hook(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("hook", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let yes = strip(&mut args, "--yes");
     let client = Client::from_config()?;
@@ -1482,6 +1537,9 @@ pub async fn hook(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway webhook <verb>` - project or team outbound webhooks.
 pub async fn webhook(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("webhook", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let yes = strip(&mut args, "--yes");
     let team_mode = strip(&mut args, "--team");
@@ -1579,6 +1637,9 @@ pub async fn webhook(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway redirect <verb>` - redirect rules.
 pub async fn redirect(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("redirect", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let yes = strip(&mut args, "--yes");
     let client = Client::from_config()?;
@@ -1686,6 +1747,9 @@ pub async fn redirect(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway storage <verb>` - team storage.
 pub async fn storage(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("storage", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let yes = strip(&mut args, "--yes");
     let client = Client::from_config()?;
@@ -1827,6 +1891,9 @@ pub async fn storage(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway notification list|read [id]`
 pub async fn notification(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("notification", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let yes = strip(&mut args, "--yes");
     let client = Client::from_config()?;
@@ -1880,6 +1947,9 @@ pub async fn notification(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway git <verb>` - provider connections and GitHub App status.
 pub async fn git(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("git", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let yes = strip(&mut args, "--yes");
     let client = Client::from_config()?;
@@ -1972,6 +2042,9 @@ pub async fn git(mut args: Vec<String>) -> anyhow::Result<()> {
 
 /// `runway admin <area> <verb>` - instance administration.
 pub async fn admin(mut args: Vec<String>) -> anyhow::Result<()> {
+    if print_noun_help("admin", &args) {
+        return Ok(());
+    }
     let json = strip(&mut args, "--json");
     let yes = strip(&mut args, "--yes");
     let client = Client::from_config()?;
@@ -2198,5 +2271,35 @@ mod tests {
         let second = merge_codex_toml(&first, block);
         assert_eq!(second, first, "repeat install must be idempotent");
         assert_eq!(second.matches("[mcp_servers.runway]").count(), 1);
+    }
+}
+
+#[cfg(test)]
+mod help_tests {
+    use super::*;
+
+    #[test]
+    fn every_noun_has_help_text_and_help_is_detected() {
+        for noun in [
+            "profile",
+            "mcp",
+            "project",
+            "deployment",
+            "team",
+            "key",
+            "hook",
+            "webhook",
+            "redirect",
+            "storage",
+            "notification",
+            "git",
+            "admin",
+        ] {
+            let text = noun_help(noun).expect("help text");
+            assert!(text.contains(&format!("runway {noun}")), "{noun}: {text}");
+        }
+        assert!(noun_help("project")
+            .unwrap()
+            .contains("Usage: runway project"));
     }
 }

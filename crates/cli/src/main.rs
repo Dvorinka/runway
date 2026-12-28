@@ -126,9 +126,16 @@ enum Command {
         json: bool,
     },
     /// Print shell completions (bash|zsh|fish|powershell|elvish).
+    #[command(visible_alias = "completion")]
     Completions {
         /// Shell name.
         shell: String,
+    },
+    /// Print the CLI version.
+    Version {
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Stream logs for a deployment.
     Logs {
@@ -333,66 +340,79 @@ enum Command {
         args: Vec<String>,
     },
     /// Project operations: project <list|show|create|update|delete|...> [--json|--yes].
+    #[command(disable_help_flag = true)]
     Project {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Deployment operations: deployment <list|show|create|watch|rollback|promote|...> [--json|--yes].
+    #[command(disable_help_flag = true)]
     Deployment {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Team operations: team <list|show|create|member|invite|kern|cloudflare|...>.
+    #[command(disable_help_flag = true)]
     Team {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// API key operations: key <list|create|revoke> [--json|--yes].
+    #[command(disable_help_flag = true)]
     Key {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Deploy hook operations: hook <list|create|delete> [--json|--yes].
+    #[command(disable_help_flag = true)]
     Hook {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Outbound webhook operations: webhook <list|create|delete> [--team] [--json|--yes].
+    #[command(disable_help_flag = true)]
     Webhook {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Redirect rule operations: redirect <list|create|update|delete> [--json|--yes].
+    #[command(disable_help_flag = true)]
     Redirect {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Team storage operations: storage <list|show|create|delete|reset|link|unlink>.
+    #[command(disable_help_flag = true)]
     Storage {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Notification operations: notification <list|read> [--json|--yes].
+    #[command(disable_help_flag = true)]
     Notification {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Git provider operations: git <connections|connect|disconnect|repos|branches|github-app|installations>.
+    #[command(disable_help_flag = true)]
     Git {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Instance administration: admin <allowlist|jobs|system|nodes> <verb> [--json|--yes].
+    #[command(disable_help_flag = true)]
     Admin {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// MCP client setup and stdio bridge: mcp <install <client>|serve>.
+    #[command(disable_help_flag = true)]
     Mcp {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
     /// Server profiles: profile <list|show|use|delete>.
+    #[command(disable_help_flag = true)]
     Profile {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
@@ -590,6 +610,16 @@ async fn real_main() -> anyhow::Result<()> {
                 }
                 "elvish" => generate(Elvish, &mut cmd, "runway", &mut std::io::stdout()),
                 other => anyhow::bail!("unknown shell: {other} (bash|zsh|fish|powershell|elvish)"),
+            }
+        }
+        Command::Version { json } => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({"name": "runway", "version": env!("CARGO_PKG_VERSION")})
+                );
+            } else {
+                println!("runway {}", env!("CARGO_PKG_VERSION"));
             }
         }
         Command::Redeploy {
@@ -894,6 +924,16 @@ mod tests {
                 _ => panic!("unexpected command for {argv:?}"),
             }
         }
+    }
+
+    #[test]
+    fn version_command_parses_with_json_flag() {
+        let cli = Cli::try_parse_from(["runway", "version"]).unwrap();
+        assert!(matches!(cli.command, Command::Version { json: false }));
+        let cli = Cli::try_parse_from(["runway", "version", "--json"]).unwrap();
+        assert!(matches!(cli.command, Command::Version { json: true }));
+        let cli = Cli::try_parse_from(["runway", "completion", "bash"]).unwrap();
+        assert!(matches!(cli.command, Command::Completions { .. }));
     }
 
     #[test]
