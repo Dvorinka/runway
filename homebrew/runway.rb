@@ -11,22 +11,22 @@ class Runway < Formula
   on_macos do
     on_arm do
       url "https://github.com/Dvorinka/runway/releases/download/v#{version}/runway-darwin-arm64.tar.gz"
-      sha256 "1239cb6d6bae2a19ea06a1e8b1f90f0019b8379c5d3199ce5e8f3cdc4d8f1390"
+      sha256 "923d68f5c3cdf1a34a3fd2b35b7070e6078c7cea9cb604738da119e0af86e367"
     end
     on_intel do
       url "https://github.com/Dvorinka/runway/releases/download/v#{version}/runway-darwin-x64.tar.gz"
-      sha256 "eabc74ff6624eb54d830c102c7286c3d43a88f70bc8983856bd73d0caf96f705"
+      sha256 "f103496065f5b22b2639548e75d61f69d6f3822df3969e3b7ff3ee1f53c9a016"
     end
   end
 
   on_linux do
     on_arm do
       url "https://github.com/Dvorinka/runway/releases/download/v#{version}/runway-linux-arm64.tar.gz"
-      sha256 "1f3876aac3e1622a7fa00f3278e3e5757854e799dda391980cf0b2f412103958"
+      sha256 "382244d21bb9e42179dcc54ca01598ad0cbe9342ffc37addbdee13e7c20beb12"
     end
     on_intel do
       url "https://github.com/Dvorinka/runway/releases/download/v#{version}/runway-linux-x64.tar.gz"
-      sha256 "66c1d6b9c838f0a939ec0a11f4d7c8de11db1e09bf565bf0aa8dfc6dd4e1441f"
+      sha256 "9b425ddce40df110a6d08877f3b968b95a52c1c5428154aea80dbdf841e0ea3b"
     end
   end
 
