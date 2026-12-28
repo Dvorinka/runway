@@ -191,7 +191,7 @@ async fn tick(ctx: &Ctx) -> anyhow::Result<()> {
 async fn sweep_orphaned_containers(ctx: &Ctx) {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT id FROM deployment
-         WHERE container_status IN ('running', 'stopped')
+         WHERE container_status IS DISTINCT FROM 'removed'
            AND container_id IS NOT NULL
            AND (conclusion IS NOT NULL OR status IN ('fail','canceled'))
            AND id NOT IN (SELECT deployment_id FROM alias WHERE deployment_id IS NOT NULL

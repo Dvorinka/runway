@@ -46,7 +46,6 @@ services:
       INFO: 1
       SYSTEM: 1
       POST: 1
-      EXEC: 1
       NETWORKS: 1
       VOLUMES: 1
       DISABLE_IPV6: 1

@@ -416,11 +416,12 @@ async fn start_container_with(
     // the host path, which doesn't exist inside the app container.
     tokio::fs::create_dir_all(storage.data_dir(&ctx.settings.data_dir)).await?;
 
-    let mut labels = HashMap::from([
-        ("runway.managed".into(), "true".into()),
+    let mut labels = dkr::workload_labels(dkr::ROLE_STORAGE);
+    labels.extend([
         ("runway.storage_id".into(), storage.id.clone()),
         ("runway.storage_type".into(), storage.r#type.clone()),
         ("runway.team_id".into(), storage.team_id.clone()),
+        (dkr::LABEL_DISPLAY_NAME.into(), storage.name.clone()),
     ]);
     labels.insert("runway.storage_engine".into(), storage.engine().to_string());
 

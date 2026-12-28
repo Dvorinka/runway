@@ -1248,7 +1248,13 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
             docker
                 .start_container(&build_id, None::<StartContainerOptions>)
                 .await?;
-            spawn_log_tailer(ctx, docker.clone(), build_id.clone(), deployment_id.clone());
+            spawn_log_tailer(
+                ctx,
+                docker.clone(),
+                build_id.clone(),
+                deployment_id.clone(),
+                "all",
+            );
             log("Building static output...").await;
             let exit = wait_exit(docker, &build_id, ctx.settings.deployment_timeout_seconds).await;
             if remote_node.is_some() && matches!(exit, Ok(0)) {
@@ -1610,6 +1616,7 @@ async fn run_pipeline(ctx: &Ctx, deployment: &Deployment, project: &Project) -> 
         docker.clone(),
         container_id.clone(),
         deployment_id.clone(),
+        "all",
     );
     Ok(())
 }
@@ -1708,11 +1715,62 @@ pub async fn pull_image(docker: &bollard::Docker, image: &str) -> anyhow::Result
 /// Bounded: a dead HTTP stream through docker-proxy can hang forever
 /// and wedge the API's docker connection pool, so a liveness poll ends
 /// the tail once the container exits or disappears.
+/// Restore secret redaction and runtime log tailing for succeeded
+/// containers that survived a Runway restart.
+pub async fn resume_running_log_tailers(ctx: &Ctx) {
+    let deployments: Vec<Deployment> = match sqlx::query_as(
+        "SELECT * FROM deployment
+         WHERE container_status = 'running' AND conclusion = 'succeeded'
+           AND container_id IS NOT NULL",
+    )
+    .fetch_all(&ctx.db)
+    .await
+    {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::warn!(error = %e, "resume log tailers: deployment query failed");
+            return;
+        }
+    };
+    let mut resumed = 0usize;
+    for dep in deployments {
+        let mut secrets: Vec<String> = dep
+            .env_vars(&ctx.crypto)
+            .map(|vars| vars.into_iter().map(|v| v.value).collect())
+            .unwrap_or_default();
+        if let Ok(Some(tokens)) =
+            runway_core::service::runtime_pair(&ctx.db, &ctx.crypto, &dep.project_id).await
+        {
+            secrets.push(tokens.secret);
+        }
+        ctx.logs.set_redactions(&dep.id, &secrets);
+        let Some(container_id) = dep.container_id.clone() else {
+            continue;
+        };
+        let docker = match dep.remote_node_id.as_deref() {
+            Some(nid) => match dkr::node_client(&ctx.db, nid, &ctx.crypto).await {
+                Some(client) => client,
+                None => {
+                    tracing::warn!(deployment_id = %dep.id, node = nid, "resume log tailer: node unreachable");
+                    continue;
+                }
+            },
+            None => ctx.docker.clone(),
+        };
+        spawn_log_tailer(ctx, docker, container_id, dep.id.clone(), "0");
+        resumed += 1;
+    }
+    if resumed > 0 {
+        tracing::info!(deployments = resumed, "resumed deployment log tailers");
+    }
+}
+
 fn spawn_log_tailer(
     ctx: &Ctx,
     docker: bollard::Docker,
     container_id: String,
     deployment_id: String,
+    tail: &'static str,
 ) {
     let ctx = ctx.clone();
     tokio::spawn(async move {
@@ -1723,7 +1781,7 @@ fn spawn_log_tailer(
                 stdout: true,
                 stderr: true,
                 timestamps: false,
-                tail: "all".into(),
+                tail: tail.into(),
                 ..Default::default()
             }),
         );

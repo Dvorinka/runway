@@ -588,7 +588,13 @@ where
     docker
         .start_container(&fetch_id, None::<StartContainerOptions>)
         .await?;
-    spawn_log_tailer(ctx, docker.clone(), fetch_id.clone(), deployment_id.clone());
+    spawn_log_tailer(
+        ctx,
+        docker.clone(),
+        fetch_id.clone(),
+        deployment_id.clone(),
+        "all",
+    );
     let exit = wait_exit(docker, &fetch_id, ctx.settings.deployment_timeout_seconds).await;
     if remote && matches!(exit, Ok(0)) {
         // The repo lives in the dead fetch container's layer — pull it

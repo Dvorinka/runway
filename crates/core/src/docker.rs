@@ -23,6 +23,8 @@ pub const LABEL_DISPLAY_NAME: &str = "runway.display_name";
 pub const ROLE_DEPLOYMENT: &str = "deployment";
 pub const ROLE_BUILD: &str = "build";
 pub const ROLE_FETCH: &str = "fetch";
+pub const ROLE_STORAGE: &str = "storage";
+pub const ROLE_TUNNEL: &str = "tunnel";
 
 fn short_deployment_id(deployment_id: &str) -> &str {
     &deployment_id[..12.min(deployment_id.len())]
@@ -840,8 +842,10 @@ mod tests {
         assert!(prod.contains("max-size: \"10m\""));
         assert!(prod.contains("max-file: \"5\""));
         assert!(prod.contains("security_opt:\n      - no-new-privileges:true"));
+        assert!(!prod.contains("EXEC: 1"));
         let dev = std::fs::read_to_string(root.join("compose/development.yml")).unwrap();
         assert_eq!(dev.matches("logging: *default-logging").count(), 4);
+        assert!(!dev.contains("EXEC: 1"));
         let uninstall = std::fs::read_to_string(root.join("scripts/uninstall.sh")).unwrap();
         assert!(uninstall.contains("label=runway.deployment_id"));
     }

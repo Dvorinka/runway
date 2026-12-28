@@ -99,6 +99,7 @@ pub async fn run(
                 }
             }
         }
+        deploy::resume_running_log_tailers(&startup_ctx).await;
     });
 
     // CGNAT path: bring up the instance-level Cloudflare Tunnel when
