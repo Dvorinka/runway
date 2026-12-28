@@ -5,6 +5,8 @@ The `runway` binary is both the server (`runway serve`) and the CLI for every AP
 ## Install and sign in
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/Dvorinka/runway/main/scripts/install-cli.sh | bash
+runway version --json
 runway login --profile work --server https://runway.example.com
 runway login --profile work --server https://runway.example.com --token-stdin < key.txt
 RUNWAY_TOKEN=ak_... runway project list

@@ -185,6 +185,8 @@ jobs:
         run: |
           assets=(dist/runway-{linux,darwin}-{x64,arm64}.tar.gz)
           for asset in "${assets[@]}"; do test -s "$asset"; done
+          (cd dist && sha256sum runway-*.tar.gz > SHA256SUMS)
+          assets+=(dist/SHA256SUMS)
           # Main-push and tag-push runs can target the same version: the
           # release already exists on rerun, so replace its assets instead
           # of failing with "a release with the same tag name already exists".
