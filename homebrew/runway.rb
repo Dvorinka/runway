@@ -5,7 +5,7 @@
 class Runway < Formula
   desc "Runway — self-hosted deployment platform CLI"
   homepage "https://github.com/Dvorinka/runway"
-  version "1.3.1"
+  version "1.3.2"
   license "MIT"
 
   on_macos do
