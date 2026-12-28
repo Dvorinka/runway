@@ -31,7 +31,7 @@ usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --version) [[ $# -ge 2 ]] || die "--version needs a value, e.g. --version v1.3.2"; VERSION="$2"; shift ;;
+    --version) [[ $# -ge 2 ]] || die "--version needs a value, e.g. --version v1.3.3"; VERSION="$2"; shift ;;
     --version=*) VERSION="${1#--version=}" ;;
     --prefix) [[ $# -ge 2 ]] || die "--prefix needs a directory"; PREFIX="$2"; shift ;;
     --prefix=*) PREFIX="${1#--prefix=}" ;;
@@ -68,7 +68,7 @@ if [[ -z "$VERSION" ]]; then
     VERSION="vX.Y.Z"
   else
     loc=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null) ||
-      die "could not resolve the latest Runway release - check your network, or pin one: --version v1.3.2"
+      die "could not resolve the latest Runway release - check your network, or pin one: --version v1.3.3"
     VERSION=${loc##*/tag/}
     [[ -n "$VERSION" && "$VERSION" != "$loc" ]] || die "could not read version from '$loc'"
   fi
