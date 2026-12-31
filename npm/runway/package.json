@@ -11,7 +11,8 @@
   },
   "files": [
     "install.js",
-    "runway.js"
+    "runway.js",
+    "LICENSE"
   ],
   "repository": "https://github.com/Dvorinka/runway",
   "engines": {
